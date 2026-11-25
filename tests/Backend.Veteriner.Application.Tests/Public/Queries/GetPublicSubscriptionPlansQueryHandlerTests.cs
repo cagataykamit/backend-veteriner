@@ -31,7 +31,7 @@ public sealed class GetPublicSubscriptionPlansQueryHandlerTests
         result.Plans.Select(p => (p.PlanCode, p.MaxUsers)).Should().Equal(
             SubscriptionPlanCatalog.All.Select(p => (SubscriptionPlanCatalog.ToApiCode(p.Code), p.MaxUsers)));
         result.Plans.Select(p => p.MonthlyPriceMinor).Should().Equal(149_000L, 249_000L, 399_000L);
-        result.Plans.Select(p => p.YearlyPriceMinor).Should().Equal(1_490_000L, 2_490_000L, 3_990_000L);
+        result.Plans.Select(p => p.YearlyPriceMinor).Should().Equal(894_000L, 1_494_000L, 2_394_000L);
     }
 
     [Fact]

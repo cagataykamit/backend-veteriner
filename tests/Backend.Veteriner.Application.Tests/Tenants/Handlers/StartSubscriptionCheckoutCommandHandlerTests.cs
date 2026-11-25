@@ -802,7 +802,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_Should_Charge_Ten_Months_And_Mark_Session_Yearly_When_Expired_Renews_Yearly()
+    public async Task Handle_Should_Charge_Six_Months_And_Mark_Session_Yearly_When_Expired_Renews_Yearly()
     {
         var tid = Guid.NewGuid();
         var sub = CreateExpiredReadOnlyPaidSubscription(tid, SubscriptionPlanCode.Premium);
@@ -817,7 +817,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
             .Handle(new StartSubscriptionCheckoutCommand(tid, "Premium", "Yearly"), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        _chargedMinor.Should().Be(300_000L, "yıllık fiyat 10 aylık tutardır (2 ay hediye)");
+        _chargedMinor.Should().Be(180_000L, "yıllık fiyat 6 aylık tutardır (yıllık ödemede yarı fiyat)");
         created!.BillingPeriod.Should().Be(BillingPeriodKind.Yearly);
         result.Value!.BillingPeriod.Should().Be("Yearly");
     }
@@ -870,7 +870,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
             .Handle(new StartSubscriptionCheckoutCommand(tid, "Basic"), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        _chargedMinor.Should().Be(100_000L);
+        _chargedMinor.Should().Be(60_000L);
         result.Value!.BillingPeriod.Should().Be("Yearly");
     }
 
@@ -887,7 +887,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
             .Handle(new StartSubscriptionCheckoutCommand(tid, "Premium", "Yearly"), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        _chargedMinor.Should().BeInRange(300_000L - 30_000L, 300_000L - 1, "kalan aylık günler yıllık fiyattan düşülür");
+        _chargedMinor.Should().BeInRange(180_000L - 30_000L, 180_000L - 1, "kalan aylık günler yıllık fiyattan düşülür");
         result.Value!.BillingPeriod.Should().Be("Yearly");
     }
 
@@ -904,7 +904,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
             .Handle(new StartSubscriptionCheckoutCommand(tid, "Pro"), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        _chargedMinor.Should().BeInRange(90_000L, 100_000L, "yıllık fark (200.000 - 100.000) kalan oranla çarpılır");
+        _chargedMinor.Should().BeInRange(54_000L, 60_000L, "yıllık fark (120.000 - 60.000) kalan oranla çarpılır");
         result.Value!.BillingPeriod.Should().Be("Yearly");
     }
 

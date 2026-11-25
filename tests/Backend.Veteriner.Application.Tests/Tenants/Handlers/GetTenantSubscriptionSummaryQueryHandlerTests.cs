@@ -159,7 +159,7 @@ public sealed class GetTenantSubscriptionSummaryQueryHandlerTests
         result.IsSuccess.Should().BeTrue();
         var plans = result.Value!.AvailablePlans.ToDictionary(p => p.Code);
         plans["Basic"].MonthlyPriceMinor.Should().Be(149_000);
-        plans["Basic"].YearlyPriceMinor.Should().Be(1_490_000, "yıllık = 10 aylık ücret (SubscriptionPricing.YearlyBilledMonths)");
+        plans["Basic"].YearlyPriceMinor.Should().Be(894_000, "yıllık = 6 aylık ücret (SubscriptionPricing.YearlyBilledMonths)");
         plans["Pro"].MonthlyPriceMinor.Should().Be(249_000);
         plans["Premium"].MonthlyPriceMinor.Should().BeNull("fiyatı yapılandırılmamış plan fiyatsız döner");
         plans["Premium"].YearlyPriceMinor.Should().BeNull();

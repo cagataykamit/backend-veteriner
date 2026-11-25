@@ -130,9 +130,9 @@ public sealed class TenantSubscriptionBillingPeriodTests
     }
 
     [Fact]
-    public void PeriodPriceMinor_Should_Price_Yearly_As_Ten_Months()
+    public void PeriodPriceMinor_Should_Price_Yearly_As_Six_Months()
     {
-        SubscriptionPricing.PeriodPriceMinor(99_900, BillingPeriodKind.Yearly).Should().Be(999_000);
+        SubscriptionPricing.PeriodPriceMinor(99_900, BillingPeriodKind.Yearly).Should().Be(599_400);
         SubscriptionPricing.PeriodPriceMinor(99_900, BillingPeriodKind.Monthly).Should().Be(99_900);
     }
 }
