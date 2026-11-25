@@ -141,9 +141,9 @@ Tablo `CustomDevelopmentRequests`: `Id`, `TenantId`, `RequestTitle nvarchar(120)
 
 ## 11) Geçiş desteği ve kurulum görüşmesi — TIER-021
 
-Kaynak: ürün deposu backlog `TIER-021`, ADR-035 (2026-11-09 notu: geçiş desteği Kurumsal'da ücretsiz, diğer paketlerde ücretli; kurulum görüşmesi 1 saat), ADR-014 K8 ve ADR-019 (içe aktarma kapsamı ve 30 gün saklama). İçe aktarmadaki hazır eşleme profilleri: `IMPORT_API_CONTRACT.md` §4.5.
+Kaynak: ürün deposu backlog `TIER-021`, ADR-035 (2026-11-09 notu: kurulum görüşmesi 1 saat; 2026-11-25 notu: geçiş desteği üç pakette de ücretsiz), ADR-014 K8 ve ADR-019 (içe aktarma kapsamı ve 30 gün saklama). İçe aktarmadaki hazır eşleme profilleri: `IMPORT_API_CONTRACT.md` §4.5.
 
-> **Durum:** Uygulandı (kod + test), dal `feat/tier-021-veri-aktarimi`. Migration `AddDataMigrationSupport` (yalnız yerel DB). Yeni izin yok (`CustomDevelopmentRequests.Manage`). Yeni paket özelliği `FreeMigrationSupport` (yalnız Kurumsal; yalnız ücreti belirler). §11.6 maddeleri **çalışma varsayımıdır**. E-posta bildirimi yok.
+> **Durum:** Uygulandı (kod + test), dal `feat/tier-021-veri-aktarimi`. Migration `AddDataMigrationSupport` (yalnız yerel DB). Yeni izin yok (`CustomDevelopmentRequests.Manage`). Yeni paket özelliği `FreeMigrationSupport` (yalnız ücreti belirler; 2026-11-25 kullanıcı kararıyla üç pakette de var, dal `feature/gecis-destegi-herkese`, migration yok). §11.6 maddeleri **çalışma varsayımıdır**. E-posta bildirimi yok.
 
 ### 11.1 Neden aynı kayıt
 
@@ -168,8 +168,10 @@ Kayıtta: `requestTitle` sabit "Geçiş desteği ve kurulum görüşmesi", `requ
 
 | Paket | `fee` | Ekranda |
 |---|---|---|
-| Kurumsal (`Premium`) | `Free` | Ücretsiz |
-| Temel, Profesyonel | `Quoted` | Ücretli; fiyat size bildirilecek |
+| Temel (`Basic`), Profesyonel (`Pro`), Kurumsal (`Premium`) | `Free` | Ücretsiz |
+| Paketi özelliği içermeyen kiracı (bugün yalnız abonelik kaydı olmayan) | `Quoted` | Ücretli; fiyat size bildirilecek |
+
+2026-11-25 kullanıcı kararı (ADR-035): geçiş desteği ve kurulum görüşmesi üç pakette de ücretsizdir. `Quoted` değeri ve ekrandaki karşılığı, kural ileride bir pakette yeniden ücretli olabilsin diye durur; eski talepler kayıtlı ücret bilgisini korur.
 
 Kural `PlanFeature.FreeMigrationSupport` ve `SubscriptionPlanCatalog` tablosundadır; uygulamada tek okuyan `MigrationSupportRules.FeeForAsync`. Denemede seçilen pakete göre. **Tutar tutulmaz ve kodda yazılmaz** (fiyat ürün kararı değil). Ücret bilgisi talep anında kayda yazılır (`migration.fee`); sonradan paket değişse de değişmez.
 
@@ -203,7 +205,7 @@ Denetim: `CustomDevelopmentRequest.CreateMigrationSupport`, `TargetId = SourcePr
 ### 11.5 Kapsam ve KVKK (ekranda açıkça yazılır)
 
 - Kurulum görüşmesi **1 saattir** (`meetingDurationMinutes`; `CustomDevelopmentRequest.MeetingDurationMinutes`).
-- Geçiş desteğinin kapsamı **müşteri, hasta ve aşı geçmişidir** (ADR-014 K8). **Muayene ve ödeme geçmişi bu kapsamda yoktur.**
+- Geçiş desteğinin kapsamı içe aktarmanın bugün aktardığı her şeydir (`IMPORT_API_CONTRACT.md` §1 ve §12, ADR-048): **müşteriler, hastalar, aşı geçmişi, klinik geçmiş (muayene notları), açık bakiyeler ve hesap hareketleri, gelecek randevular, ürün ve hizmet kartları**. Ekranda olumlu dille yazılır (aktarılanlar sayılır; ADR-035 2026-11-23 eki).
 - Klinik dosyayı Vetinity personeline **e-postayla göndermez**. Dosyayı kendisi panele (içe aktarma sihirbazı) yükler. Destek ekibi gerekirse kliniğin izniyle **ekran paylaşımında** yardım eder; dosyayı devralmaz, kopyalamaz.
 - Yüklenen satır verisi içe aktarmanın saklama kuralına tabidir: işlem bittikten 30 gün sonra silinir (ADR-019 K9; `IMPORT_API_CONTRACT.md` §10).
 - Talep dosya eki ve kişisel veri almaz; not alanı denetimde maskelenir.
@@ -219,5 +221,5 @@ Denetim: `CustomDevelopmentRequest.CreateMigrationSupport`, `TargetId = SourcePr
 ### 11.7 Testler
 
 - Domain: `MigrationSupportRequestTests` (alanlar, gün ve saat zorunluluğu, not isteğe bağlı, `Create` ile Migration konusu açılamaz, aynı durum akışı).
-- Application: `MigrationSupportHandlerTests` (her pakette açılır ve pakete göre ücret, denemede seçilen paket, açık talep sınırı, program adı, özel geliştirme listesi ve sınırına karışmama, kiracı filtresi), `TenantPlanFeatureEvaluatorTests` (`FreeMigrationSupport` satırı).
-- Entegrasyon: `MigrationSupportIntegrationTests` (Temel/Profesyonel `Quoted`, Kurumsal `Free`; kiracılar arası görünmezlik; özel geliştirme listesinde yok; ikinci açık talep 409, tamamlanınca yer açılır; platform listesinde `targetKind` filtresiyle görünür; maskeli denetim; izin ve doğrulama).
+- Application: `MigrationSupportHandlerTests` (her pakette açılır ve üç pakette ücretsiz, özelliği içermeyen durumda `Quoted`, denemede seçilen paket, açık talep sınırı, program adı, özel geliştirme listesi ve sınırına karışmama, kiracı filtresi), `TenantPlanFeatureEvaluatorTests` (`FreeMigrationSupport` satırı).
+- Entegrasyon: `MigrationSupportIntegrationTests` (Temel, Profesyonel ve Kurumsal `Free`; kiracılar arası görünmezlik; özel geliştirme listesinde yok; ikinci açık talep 409, tamamlanınca yer açılır; platform listesinde `targetKind` filtresiyle görünür; maskeli denetim; izin ve doğrulama).
