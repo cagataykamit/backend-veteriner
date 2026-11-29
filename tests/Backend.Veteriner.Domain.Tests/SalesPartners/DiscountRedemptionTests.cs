@@ -105,20 +105,20 @@ public sealed class DiscountRedemptionTests
 
         var price = SubscriptionPricing.Calculate(99_900, BillingPeriodKind.Yearly, redemption, Now);
         price.ListAmountMinor.Should().Be(1_198_800);
-        price.PeriodDiscountMinor.Should().Be(599_400);
-        price.AmountBeforeCodeMinor.Should().Be(599_400);
-        price.CodeDiscountMinor.Should().Be(59_940);
-        price.NetAmountMinor.Should().Be(539_460);
+        price.PeriodDiscountMinor.Should().Be(199_800);
+        price.AmountBeforeCodeMinor.Should().Be(999_000);
+        price.CodeDiscountMinor.Should().Be(99_900);
+        price.NetAmountMinor.Should().Be(899_100);
 
         var collection = redemption.RecordCollection(
             Guid.NewGuid(), BillingPeriodKind.Yearly, price.AmountBeforeCodeMinor, price.CodeDiscountMinor, Now, Now)!;
-        collection.CommissionAmountMinor.Should().Be(107_892, "komisyon tüm indirimler sonrası net üzerinden");
+        collection.CommissionAmountMinor.Should().Be(179_820, "komisyon tüm indirimler sonrası net üzerinden");
 
         // Pencere içinde ikinci yıllık tahsilat indirimsiz ve komisyonsuz.
         var later = Now.AddMonths(6);
         redemption.IsEligible(later, BillingPeriodKind.Yearly).Should().BeFalse();
         SubscriptionPricing.Calculate(99_900, BillingPeriodKind.Yearly, redemption, later).CodeDiscountMinor.Should().Be(0);
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 599_400, 0, later, later).Should().BeNull();
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 999_000, 0, later, later).Should().BeNull();
     }
 
     [Fact]
@@ -136,8 +136,8 @@ public sealed class DiscountRedemptionTests
     [Theory]
     [InlineData(BillingPeriodKind.Monthly, false, 99_900, 0, 0, 99_900)]
     [InlineData(BillingPeriodKind.Monthly, true, 99_900, 0, 9_990, 89_910)]
-    [InlineData(BillingPeriodKind.Yearly, false, 1_198_800, 599_400, 0, 599_400)]
-    [InlineData(BillingPeriodKind.Yearly, true, 1_198_800, 599_400, 59_940, 539_460)]
+    [InlineData(BillingPeriodKind.Yearly, false, 1_198_800, 199_800, 0, 999_000)]
+    [InlineData(BillingPeriodKind.Yearly, true, 1_198_800, 199_800, 99_900, 899_100)]
     public void Pricing_Order_Should_Be_Plan_Then_Period_Then_Code(
         BillingPeriodKind period, bool withCode, long list, long periodDiscount, long codeDiscount, long net)
     {

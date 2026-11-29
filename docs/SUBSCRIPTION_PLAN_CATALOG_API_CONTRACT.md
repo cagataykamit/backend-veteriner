@@ -1,6 +1,6 @@
 # Paket kataloğu ve liste fiyatı API sözleşmesi — WEB-007
 
-Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `WEB-007`, ADR-034 karar 4 (fiyat belirlenince paket başına aylık TL; kullanıcı sınırlarının tek doğrusu backend kataloğu), ADR-035 (paketler), fiyat kararı (kullanıcı/koordinatör, 2026-11-05, geçici). İlgili: `SUBSCRIPTION_YEARLY_BILLING_API_CONTRACT.md` (yıllık = 6 ay, 2026-11-25), `SALES_PARTNER_DISCOUNT_API_CONTRACT.md` (fiyat KDV hariç), `BACKEND-CONTRACT-STANDARD.md` §20–24 (abonelik özeti ve checkout).
+Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `WEB-007`, ADR-034 karar 4 (fiyat belirlenince paket başına aylık TL; kullanıcı sınırlarının tek doğrusu backend kataloğu), ADR-035 (paketler), fiyat kararı (kullanıcı/koordinatör, 2026-11-05, geçici). İlgili: `SUBSCRIPTION_YEARLY_BILLING_API_CONTRACT.md` (yıllık = 10 ay), `SALES_PARTNER_DISCOUNT_API_CONTRACT.md` (fiyat KDV hariç), `BACKEND-CONTRACT-STANDARD.md` §20–24 (abonelik özeti ve checkout).
 
 > **Durum:** Uygulandı (kod + test), dal `feat/web-007-paketler`. Migration yok, yeni izin yok, **1 yeni anonim uç**; `subscription-summary` plan seçeneklerine iki alan eklendi (geriye uyumlu). 2026-11-23: `plans[]`'e `monthlyAiCredits` eklendi (geriye uyumlu; dal `feature/katalog-ai-kredisi`).
 
@@ -12,14 +12,14 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `WEB-007`, AD
 |---|---|
 | Fiyatın yeri | Yapılandırma `Billing:PlanPricesMinor` (aylık, kuruş, **KDV hariç**). Değer `appsettings.json`'dadır; ortam değişkeniyle (`Billing__PlanPricesMinor__Pro`) ezilebilir. Yoksa ya da `0` ise `Billing:Iyzico:PlanPricesTry` (TL) kuruşa çevrilerek okunur; o da yoksa "fiyat yapılandırılmamış". |
 | Okuyan kod | Yalnız `SubscriptionPlanPrices` (Application `Common/Billing`). Checkout tutarı (`StartSubscriptionCheckoutCommandHandler`, iyzico tutar verilmediğindeki geri dönüşü dahil), panel özeti ve bu uç aynı kuralı çağırır; sitede gösterilen fiyat ile çekilen tutar ayrışmaz. |
-| Yıllık | `SubscriptionPricing.PeriodPriceMinor` = aylık × `SubscriptionPricing.YearlyBilledMonths` (6; 2026-11-25 kullanıcı kararı, önce 10). İkinci bir yıllık sayı tutulmaz. |
+| Yıllık | `SubscriptionPricing.PeriodPriceMinor` = aylık × `SubscriptionPricing.YearlyBilledMonths` (10). İkinci bir yıllık sayı tutulmaz. |
 | Kullanıcı sınırı | `SubscriptionPlanCatalog.MaxUsers` (Basic 3, Pro 5, Premium 15). |
 | Klinik sınırı | Backend'de yok; uç döndürmez. |
 | Ödemenin açılması | Fiyat ödemeyi **açmaz**. iyzico ancak anahtarlar ve `Billing:Iyzico:PlanPricesTry` tüm planlar için dolu olduğunda etkindir (`IyzicoCheckoutPrerequisites`); canlıda `PlanPricesTry` `0` kaldığı sürece ücretli checkout başlamaz (`Billing.IyzicoConfigurationIncomplete`, 503). |
 
 Fiyat değişince yalnız `appsettings.json` `Billing:PlanPricesMinor` (ya da ortam değişkeni) değişir; site, panel ve checkout yeniden başlatmadan sonra yeni değeri okur.
 
-Fiyat (2026-11-06, kullanıcı onayı; ilk geçici değerlerin yerine): Basic `89000` (890 TL), Pro `179000` (1.790 TL), Premium `379000` (3.790 TL) / ay, KDV hariç. Yıllık: 5.340 / 10.740 / 22.740 TL (2026-11-25 kullanıcı kararı: yıllık ödemede 6 ay ücreti; önce 8.900 / 17.900 / 37.900).
+Fiyat (2026-11-06, kullanıcı onayı; ilk geçici değerlerin yerine): Basic `89000` (890 TL), Pro `179000` (1.790 TL), Premium `379000` (3.790 TL) / ay, KDV hariç. Yıllık: 8.900 / 17.900 / 37.900 TL.
 
 ## 2) `GET /api/v1/public/subscription-plans` — anonim
 
@@ -29,11 +29,11 @@ Yetki yok (`AllowAnonymous`), hız sınırı yok (statik okuma; genel sınır ge
 {
   "currency": "TRY",
   "vatIncluded": false,
-  "yearlyBilledMonths": 6,
+  "yearlyBilledMonths": 10,
   "plans": [
-    { "planCode": "Basic", "name": "Basic", "maxUsers": 3, "monthlyPriceMinor": 89000, "yearlyPriceMinor": 534000, "monthlyAiCredits": 0 },
-    { "planCode": "Pro", "name": "Pro", "maxUsers": 5, "monthlyPriceMinor": 179000, "yearlyPriceMinor": 1074000, "monthlyAiCredits": 500 },
-    { "planCode": "Premium", "name": "Premium", "maxUsers": 15, "monthlyPriceMinor": 379000, "yearlyPriceMinor": 2274000, "monthlyAiCredits": 2000 }
+    { "planCode": "Basic", "name": "Basic", "maxUsers": 3, "monthlyPriceMinor": 89000, "yearlyPriceMinor": 890000, "monthlyAiCredits": 0 },
+    { "planCode": "Pro", "name": "Pro", "maxUsers": 5, "monthlyPriceMinor": 179000, "yearlyPriceMinor": 1790000, "monthlyAiCredits": 500 },
+    { "planCode": "Premium", "name": "Premium", "maxUsers": 15, "monthlyPriceMinor": 379000, "yearlyPriceMinor": 3790000, "monthlyAiCredits": 2000 }
   ]
 }
 ```
@@ -42,7 +42,7 @@ Yetki yok (`AllowAnonymous`), hız sınırı yok (statik okuma; genel sınır ge
 |---|---|
 | `currency` | `Billing:PlanPriceCurrency` (boşsa `TRY`). |
 | `vatIncluded` | Her zaman `false`: tutarlar KDV hariçtir, ödemeye KDV eklenmez. |
-| `yearlyBilledMonths` | Yıllık ödemede ücretlendirilen ay sayısı (bugün 6: yıllık ödemede yarı fiyat). |
+| `yearlyBilledMonths` | Yıllık ödemede ücretlendirilen ay sayısı (12 − bu = hediye ay). |
 | `plans[]` | Katalog sırası (Basic, Pro, Premium). |
 | `planCode` | API kodu (`owner-signup` `planCode`, checkout `targetPlanCode` ile aynı). |
 | `name` | Katalog adı (`subscription-summary` `planName` ile aynı). Tanıtım sitesi görünen paket adını kendi metninden alır (Temel/Profesyonel/Kurumsal). |

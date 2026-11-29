@@ -20,8 +20,8 @@ public static class SubscriptionPricing
 {
     public const int MonthsPerYear = 12;
 
-    /// <summary>Yıllık ödemede ücretlendirilen ay sayısı ("yıllık ödemede yarı fiyat"; ADR-037, 2026-11-25 kullanıcı kararı).</summary>
-    public const int YearlyBilledMonths = 6;
+    /// <summary>Yıllık ödemede ücretlendirilen ay sayısı ("2 ay hediye").</summary>
+    public const int YearlyBilledMonths = 10;
 
     /// <summary>Plan aylık fiyatından dönem tutarı ve indirimleri hesaplar.</summary>
     public static SubscriptionPriceBreakdown Calculate(
