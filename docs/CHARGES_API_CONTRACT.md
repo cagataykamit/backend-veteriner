@@ -114,3 +114,18 @@ Kurallar:
 - Okuma/yazma Command DB'dedir. Query DB projeksiyonu, outbox olayı ve rapor entegrasyonu **yoktur** (bakiye Command DB'den okunacak; ADR-012, keşif madde 3).
 - Veri modeli: `Charges` tablosu; `(TenantId, ClientId)`, `(TenantId, ClinicId, CreatedAtUtc)`, `(TenantId, VisitId)`, `(TenantId, ExaminationId)` indeksleri; `(TenantId, RequestId)` filtreli benzersiz indeks (`RequestId IS NOT NULL`). Tutar `decimal(18,2)`, miktar `decimal(18,3)`.
 - Dilim 2 `Charge`'a ödenen tutar sayacı ve eşzamanlılık belirteci ekler (migration o dilimde).
+
+## Çok kalemli ücret (ADR-055 K2, süreç denetimi 30, 2026-11-29)
+
+`POST /api/v1/charges/batch` — `Charges.Create`. Aynı müşteri, hasta, geliş ve muayene için birden çok satır tek istekte:
+
+```json
+{ "clinicId": "guid?", "clientId": "guid", "petId": "guid?", "visitId": "guid?", "examinationId": "guid?", "requestId": "guid",
+  "lines": [ { "description": "Genel muayene", "quantity": 1, "unitPrice": 500, "tax": { "lineKind": "Service", "vatRate": 20 } } ] }
+```
+
+- 1–50 satır; her satır `POST /charges` ile aynı kurallardan geçer (açıklama, miktar, fiyat sınırları, geliş/muayene bağı, KDV).
+- Satırlar **tek transaction'dadır**: biri geçersizse hiçbiri kaydedilmez; hata mesajı `"2. satır: …"` biçiminde satır numarasıyla başlar.
+- `requestId` zorunlu; satırın ücret `requestId`'si ondan ve satır sırasından türetilir. Aynı istek tekrar edilince aynı ücretler döner.
+- Yanıt `200`: `{ "created": true|false, "charges": [ChargeDto…], "totalAmount": 650.00 }`; `created: false` = tamamı önceki istekte yazılmıştı.
+- Fiyat önerisi mevcut ürün listesi aramasıdır (`GET /products?search=…&isActive=true`): hizmet ve ürün adları, fiyat ve KDV ile.

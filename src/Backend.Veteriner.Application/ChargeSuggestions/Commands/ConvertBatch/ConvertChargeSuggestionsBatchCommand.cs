@@ -1,8 +1,8 @@
-using System.Security.Cryptography;
 using Backend.Veteriner.Application.Charges.Contracts.Dtos;
 using Backend.Veteriner.Application.ChargeSuggestions.Commands.Convert;
 using Backend.Veteriner.Application.ChargeSuggestions.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Idempotency;
 using Backend.Veteriner.Domain.ChargeSuggestions;
 using Backend.Veteriner.Domain.Shared;
 using FluentValidation;
@@ -23,17 +23,6 @@ public sealed record ConvertChargeSuggestionsBatchCommand(IReadOnlyList<Guid> Id
 
     public string AuditAction => "ChargeSuggestion.ConvertBatch";
     public string? AuditTarget => $"Count={Ids.Count};RequestId={RequestId}";
-
-    /// <summary>Kalemin ücret requestId'si: toplu istek kimliği ve kalem kimliğinden sabit türetilir (tekrar istekte aynı kalır).</summary>
-    public static Guid ItemRequestId(Guid batchRequestId, Guid suggestionId)
-    {
-        Span<byte> source = stackalloc byte[32];
-        batchRequestId.TryWriteBytes(source[..16]);
-        suggestionId.TryWriteBytes(source[16..]);
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(source, hash);
-        return new Guid(hash[..16]);
-    }
 }
 
 /// <param name="Charges">Oluşan (ya da tekrar istekte dönen) ücretler, istek sırasıyla.</param>
@@ -85,7 +74,7 @@ public sealed class ConvertChargeSuggestionsBatchCommandHandler
         foreach (var id in ids)
         {
             var converted = await _sender.Send(
-                new ConvertChargeSuggestionCommand(id, null, null, null, ConvertChargeSuggestionsBatchCommand.ItemRequestId(request.RequestId, id)),
+                new ConvertChargeSuggestionCommand(id, null, null, null, DerivedRequestId.For(request.RequestId, id)),
                 ct);
             if (!converted.IsSuccess)
                 return Fail(converted.Error.Code, $"\"{items[id].Description}\": {converted.Error.Message} Hiçbir kalem çevrilmedi.");

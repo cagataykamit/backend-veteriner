@@ -38,3 +38,24 @@ public sealed class VoidRecordBody
 {
     public string? Reason { get; init; }
 }
+
+/// <summary>POST /charges/batch gövdesi (çok kalemli ücret).</summary>
+public sealed class CreateChargesBody
+{
+    public Guid? ClinicId { get; init; }
+    public Guid ClientId { get; init; }
+    public Guid? PetId { get; init; }
+    public Guid? VisitId { get; init; }
+    public Guid? ExaminationId { get; init; }
+    public Guid RequestId { get; init; }
+    public IReadOnlyList<CreateChargeLineBody>? Lines { get; init; }
+}
+
+/// <summary>Çok kalemli ücretin satırı.</summary>
+public sealed class CreateChargeLineBody
+{
+    public string? Description { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public ChargeTaxDto? Tax { get; init; }
+}
