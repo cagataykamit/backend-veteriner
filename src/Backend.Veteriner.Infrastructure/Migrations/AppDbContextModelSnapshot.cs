@@ -1019,6 +1019,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<Guid?>("HospitalizationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("LastEmailedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LastEmailedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("PetId")
                         .HasColumnType("uniqueidentifier");
 

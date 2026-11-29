@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.CareInstructions.Commands.SendEmail;
 using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
@@ -74,6 +75,24 @@ public sealed class CareInstructionsController : ControllerBase
 
         var result = await _mediator.Send(new UpdateCareInstructionCommand(id, body.Text, body.RowVersion), ct);
         return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Talimatı hasta sahibinin kayıtlı e-postasına gönderir (süreç denetimi bulgu 41). E-posta yoksa 400
+    /// <c>CareInstructions.ClientEmailMissing</c>. Talimatı gören kullanıcı gönderebilir (taburcuda resepsiyon iletir).
+    /// </summary>
+    [HttpPost("{id:guid}/send-email")]
+    [Authorize(Policy = PermissionCatalog.CareInstructions.Read)]
+    [ProducesResponseType(typeof(CareInstructionEmailResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SendEmail([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        return (await _mediator.Send(new SendCareInstructionEmailCommand(id), ct)).ToActionResult(this);
     }
 
     [HttpGet("{id:guid}")]

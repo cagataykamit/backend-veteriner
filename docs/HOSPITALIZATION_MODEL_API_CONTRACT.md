@@ -288,3 +288,9 @@ Yatışta ilaç/tedavi talimatı ve dozun uygulandı/atlandı kaydı. **Planlı 
 | Uygulama hataları (`Products.InsufficientStock` vb.) | uygulamayla aynı | İşlem geri alınır, doz yazılmaz |
 
 Audit: `Hospitalization.MedicationOrder.Create`, `.Stop`, `Hospitalization.MedicationDose.Record`, `.Void`; stoklu dozda ayrıca `Administration.Create` / `Administration.Void`. Migration `AddHospitalizationMedicationChart` (yalnız yerel DB).
+
+## 13) Bakım talimatını hasta sahibine iletme (2026-11-30, süreç denetimi bulgu 41)
+
+- **Yazdır:** panelde (sunucu ucu yok).
+- **E-posta:** `POST /api/v1/care-instructions/{id}/send-email` (`CareInstructions.Read`; taburcuda resepsiyon de iletir). Hasta sahibinin kayıtlı e-postasına klinik adı, telefonu, hayvan adı ve talimat metniyle gider; işlemsel iletidir (hatırlatma tercihine bakılmaz), outbox'a talimatın gönderim iziyle aynı commit'te yazılır. Yanıt `{ sentAtUtc, maskedEmail }`. Talimatta `lastEmailedAtUtc` (+ `LastEmailedByUserId`); alıcı adresi saklanmaz. Hatalar: `400 CareInstructions.ClientEmailMissing`, `404 CareInstructions.NotFound`, `409 Clients.Deleted`. Audit `CareInstruction.SendEmail`. Migration `AddCareInstructionEmailTrace`.
+- **Portal:** `GET /api/portal/v1/links/{linkId}/pets/{petId}/care-instructions` → `[{ id, text, createdAtUtc, updatedAtUtc, hospitalizationAdmittedAtUtc, hospitalizationDischargedAtUtc }]`, en yeni önce, en çok 20; iptal edilmiş yatışın talimatı gösterilmez. Audit `Portal.Read.CareInstructions`. Ayrıntı `PORTAL_API_CONTRACT.md` §6.4.

@@ -76,5 +76,6 @@ internal static class CareInstructionMapping
             x.UpdatedByUserId,
             x.UpdatedAtUtc,
             ExaminationRowVersion.Encode(x.RowVersion),
-            aiProvenance);
+            aiProvenance,
+            x.LastEmailedAtUtc);
 }

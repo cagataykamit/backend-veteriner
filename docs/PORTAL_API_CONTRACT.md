@@ -702,3 +702,7 @@ Tablo `OwnerPushDevices`: `Id`, `OwnerAccountId` (FK, hesap silinince cascade), 
 |---|---|---|
 | PUT | `/api/portal/v1/me/push-devices` | Portal |
 | POST | `/api/portal/v1/me/push-devices/revoke` | Portal |
+
+### 6.4 Bakım ve taburcu talimatları (2026-11-30, süreç denetimi bulgu 41)
+
+`GET /api/portal/v1/links/{linkId}/pets/{petId}/care-instructions` → `PortalCareInstructionDto[]` (`id`, `text`, `createdAtUtc`, `updatedAtUtc`, `hospitalizationAdmittedAtUtc`, `hospitalizationDischargedAtUtc`). Bağın müşterisinin hayvanı değilse `404 Portal.Pets.NotFound`. En yeni önce, en çok 20; iptal edilmiş yatışın talimatı dönmez. Oluşturan kullanıcı ve kayıt sürümü dönmez.
