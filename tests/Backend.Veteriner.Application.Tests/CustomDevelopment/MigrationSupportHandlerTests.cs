@@ -12,7 +12,7 @@ using Moq;
 namespace Backend.Veteriner.Application.Tests.CustomDevelopment;
 
 /// <summary>
-/// TIER-021: geçiş desteği talebi her pakette açılır; ücret bilgisi pakete göre (Kurumsal ücretsiz, diğerleri ücretli), açık talep sınırı
+/// TIER-021: geçiş desteği talebi her pakette açılır; ücret bilgisi pakete göre (ADR-035 2026-11-25: üç pakette ücretsiz), açık talep sınırı
 /// özel geliştirme sınırından ayrıdır.
 /// </summary>
 public sealed class MigrationSupportHandlerTests
@@ -33,7 +33,7 @@ public sealed class MigrationSupportHandlerTests
             .ReturnsAsync([new CustomDevelopmentUser(UserId, "Selin", "selin@example.com")]);
     }
 
-    private CreateMigrationSupportRequestCommandHandler Handler(SubscriptionPlanCode plan, bool trialing = false)
+    private CreateMigrationSupportRequestCommandHandler Handler(SubscriptionPlanCode? plan, bool trialing = false)
         => new(_tenant.Object, _client.Object, PlanFeatureTestFactory.ForPlan(plan, trialing: trialing), _requests.Object, _users.Object,
             TimeProvider.System);
 
@@ -46,12 +46,14 @@ public sealed class MigrationSupportHandlerTests
         => new(program, otherName, MigrationRecordVolume.UpTo5000, MigrationMeetingDays.Tuesday, MigrationMeetingTimes.Afternoon, "Not");
 
     [Theory]
-    [InlineData(SubscriptionPlanCode.Basic, false, MigrationSupportFee.Quoted)]
-    [InlineData(SubscriptionPlanCode.Pro, false, MigrationSupportFee.Quoted)]
+    [InlineData(SubscriptionPlanCode.Basic, false, MigrationSupportFee.Free)]
+    [InlineData(SubscriptionPlanCode.Pro, false, MigrationSupportFee.Free)]
     [InlineData(SubscriptionPlanCode.Premium, false, MigrationSupportFee.Free)]
     [InlineData(SubscriptionPlanCode.Premium, true, MigrationSupportFee.Free)]
-    [InlineData(SubscriptionPlanCode.Basic, true, MigrationSupportFee.Quoted)]
-    public async Task Create_Should_Open_In_Every_Plan_With_Plan_Fee(SubscriptionPlanCode plan, bool trialing, MigrationSupportFee fee)
+    [InlineData(SubscriptionPlanCode.Basic, true, MigrationSupportFee.Free)]
+    // Paket özelliği içermeyen durum (abonelik kaydı yok): ücretli, fiyat bildirilir.
+    [InlineData(null, false, MigrationSupportFee.Quoted)]
+    public async Task Create_Should_Open_In_Every_Plan_With_Plan_Fee(SubscriptionPlanCode? plan, bool trialing, MigrationSupportFee fee)
     {
         OpenMigrationCount(0);
         CustomDevelopmentRequest? saved = null;
@@ -107,7 +109,7 @@ public sealed class MigrationSupportHandlerTests
 
         var result = await handler.Handle(new GetMigrationSupportQuery(), CancellationToken.None);
 
-        result.Value!.Fee.Should().Be(MigrationSupportFee.Quoted);
+        result.Value!.Fee.Should().Be(MigrationSupportFee.Free);
         result.Value.MeetingDurationMinutes.Should().Be(60);
         result.Value.OpenCount.Should().Be(1);
         result.Value.MaxOpen.Should().Be(CustomDevelopmentRequest.MaxOpenMigrationPerTenant);

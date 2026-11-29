@@ -18,12 +18,16 @@ public static class SubscriptionPlanCatalog
     public static IReadOnlyList<PlanEntry> All { get; } =
     [
         new(SubscriptionPlanCode.Basic, "Basic", "Temel özellikler.", 3,
-            new HashSet<PlanFeature> { PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.MobileBarcode }),
+            new HashSet<PlanFeature>
+            {
+                PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.MobileBarcode, PlanFeature.FreeMigrationSupport,
+            }),
         new(SubscriptionPlanCode.Pro, "Pro", "Gelişmiş özellikler.", 5,
             new HashSet<PlanFeature>
             {
                 PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.AutomatedReminders, PlanFeature.AdvancedReports,
                 PlanFeature.VaccinationWizard, PlanFeature.MobileBarcode, PlanFeature.Waitlist, PlanFeature.CashManagement,
+                PlanFeature.FreeMigrationSupport,
             }),
         new(SubscriptionPlanCode.Premium, "Premium", "Kurumsal özellikler.", 15,
             new HashSet<PlanFeature>

@@ -75,7 +75,7 @@ public sealed class OpenMigrationSupportRequestsByTenantSpec : Specification<Cus
 internal static class MigrationSupportRules
 {
     /// <summary>
-    /// Ücret kuralı: paket <see cref="PlanFeature.FreeMigrationSupport"/> içeriyorsa (Kurumsal) ücretsiz, değilse ücretli ve fiyat
+    /// Ücret kuralı: paket <see cref="PlanFeature.FreeMigrationSupport"/> içeriyorsa (bugün üç paket) ücretsiz, değilse ücretli ve fiyat
     /// bildirilir. Paket farkı yalnız <see cref="SubscriptionPlanCatalog"/> tablosundadır; denemede seçilen pakete göre.
     /// </summary>
     public static async Task<MigrationSupportFee> FeeForAsync(TenantPlanFeatureEvaluator planFeatures, Guid tenantId, CancellationToken ct)
