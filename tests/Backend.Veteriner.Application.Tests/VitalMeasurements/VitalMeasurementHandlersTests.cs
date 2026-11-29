@@ -299,6 +299,30 @@ public sealed class VitalMeasurementHandlersTests
         result.Error.Code.Should().Be("Hospitalizations.NotFound");
     }
 
+    [Fact]
+    public void Series_Spec_Should_Include_Measurements_Linked_To_The_Stay_Even_Outside_The_Window()
+    {
+        // Süreç denetimi 37: taburcu 20:37:00 yazıldı, yatışa bağlı ölçüm 20:37:25'te; yatış kaydında "Vital ölçümü yok" görünüyordu.
+        var stayId = Guid.NewGuid();
+        var dischargedAt = Now.AddHours(-1);
+        var linkedAfterDischarge = Measurement(stayId, dischargedAt.AddSeconds(25));
+        var freeAfterDischarge = Measurement(null, dischargedAt.AddMinutes(5));
+        var freeInside = Measurement(null, dischargedAt.AddMinutes(-30));
+        var all = new[] { linkedAfterDischarge, freeAfterDischarge, freeInside };
+
+        var window = new VitalSeriesWindow(_tenantId, _petId, _clinicId, null, Now.AddDays(-1), dischargedAt.AddTicks(1), 10);
+
+        new VitalMeasurementSeriesSpec(window with { LinkedHospitalizationId = stayId }).Evaluate(all).Select(p => p.SourceId)
+            .Should().BeEquivalentTo([linkedAfterDischarge.Id, freeInside.Id]);
+        new VitalMeasurementSeriesSpec(window).Evaluate(all).Select(p => p.SourceId)
+            .Should().Equal(freeInside.Id);
+    }
+
+    private VitalMeasurement Measurement(Guid? hospitalizationId, DateTime at)
+        => VitalMeasurement.Create(
+            _tenantId, _clinicId, _petId, hospitalizationId, null, at,
+            VitalSigns.Create(39.0m, null, null, null).Value!, null, _userId, Now).Value!;
+
     private VitalSeriesPointDto Point(string source, DateTime at, decimal? weight, Guid? id = null)
         => new(source, id ?? Guid.NewGuid(), _clinicId, at, 38.5m, null, null, weight, null, null);
 }

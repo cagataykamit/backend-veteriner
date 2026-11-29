@@ -77,6 +77,7 @@ public sealed class GetVitalSeriesQueryHandler : IRequestHandler<GetVitalSeriesQ
                 return Fail("Hospitalizations.NotFound", "Yatış kaydı bulunamadı.");
 
             // Yatış süresi (Hospitalization.CoversInstant): kabul ve taburcu dahil; üst uç yarı açık pencereye bir tik eklenerek çevrilir.
+            // Yatışa bağlı ölçümler pencere dışında kalsa da gelir (süreç denetimi 37: taburcu saati ölçümden önce yazılınca kayboluyordu).
             clinicId = h.ClinicId;
             accessibleClinicIds = null;
             fromUtc = Max(fromUtc, h.AdmittedAtUtc);
@@ -90,7 +91,7 @@ public sealed class GetVitalSeriesQueryHandler : IRequestHandler<GetVitalSeriesQ
             return Result<VitalSeriesDto>.Success(new VitalSeriesDto([], false, omitted));
 
         var limit = request.Limit ?? GetVitalSeriesQuery.DefaultLimit;
-        var window = new VitalSeriesWindow(tenantId, request.PetId, clinicId, accessibleClinicIds, fromUtc, toExclusiveUtc, limit + 1);
+        var window = new VitalSeriesWindow(tenantId, request.PetId, clinicId, accessibleClinicIds, fromUtc, toExclusiveUtc, limit + 1, request.HospitalizationId);
         var points = new List<VitalSeriesPointDto>(await _measurements.ListAsync(new VitalMeasurementSeriesSpec(window), ct));
         if (canReadExaminations)
             points.AddRange(await _examinations.ListAsync(new ExaminationVitalSeriesSpec(window), ct));

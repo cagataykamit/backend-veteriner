@@ -55,7 +55,12 @@ public sealed class CreateVisitCommandHandlerTests
             .ReturnsAsync(new Clinic(_tenantId, "K", "Istanbul"));
         _pets.Setup(r => r.FirstOrDefaultAsync(It.IsAny<PetByIdSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Pet(_tenantId, Guid.NewGuid(), "Pamuk", Guid.NewGuid()));
+        ReturnTodaysAppointments();
     }
+
+    private void ReturnTodaysAppointments(params Appointment[] appointments)
+        => _appointments.Setup(r => r.ListAsync(It.IsAny<AppointmentsAwaitingArrivalForPetSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(appointments.ToList());
 
     private CreateVisitCommandHandler CreateHandler()
         => new(
@@ -265,6 +270,52 @@ public sealed class CreateVisitCommandHandlerTests
             It.IsAny<AppointmentUpdatedIntegrationEvent>(),
             It.IsAny<CancellationToken>()), Times.Once);
         _visitsWrite.Verify(r => r.AddAsync(It.IsAny<Visit>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_Walkin_Should_Attach_Todays_NoShow_Appointment_And_Revert_It_To_Scheduled()
+    {
+        // Süreç denetimi 11: gelmedi işaretli hasta randevusuz geliş ile alınınca Bugün'de iki satır ve yanlış Gelmedi sayısı çıkıyordu.
+        var noShow = new Appointment(
+            _tenantId, _clinicId, _petId, VisitHandlerTestSupport.FixedNowUtc.AddHours(-1), 30, AppointmentType.Other, AppointmentStatus.NoShow, null);
+        ReturnTodaysAppointments(noShow);
+        ReturnVisitForAppointment(null);
+        ReturnActiveVisitForPet(null);
+
+        var result = await CreateHandler().Handle(
+            new CreateVisitCommand(_clinicId, _petId, null, null), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Visit.AppointmentId.Should().Be(noShow.Id);
+        noShow.Status.Should().Be(AppointmentStatus.Scheduled);
+        _eventOutbox.Verify(o => o.EnqueueAsync(
+            AppointmentIntegrationEventTypes.Updated,
+            It.IsAny<AppointmentUpdatedIntegrationEvent>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_Walkin_Should_Skip_Todays_Appointment_That_Already_Has_A_Visit_And_Prefer_The_Nearest()
+    {
+        var done = new Appointment(
+            _tenantId, _clinicId, _petId, VisitHandlerTestSupport.FixedNowUtc.AddMinutes(-10), 30, AppointmentType.Other, null, null);
+        var far = new Appointment(
+            _tenantId, _clinicId, _petId, VisitHandlerTestSupport.FixedNowUtc.AddHours(6), 30, AppointmentType.Other, null, null);
+        var near = new Appointment(
+            _tenantId, _clinicId, _petId, VisitHandlerTestSupport.FixedNowUtc.AddHours(1), 30, AppointmentType.Other, null, null);
+        ReturnTodaysAppointments(far, done, near);
+        ReturnActiveVisitForPet(null);
+        _visitsRead.Setup(r => r.FirstOrDefaultAsync(It.IsAny<VisitByAppointmentIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((VisitByAppointmentIdSpec spec, CancellationToken _) =>
+                spec.Evaluate([new Visit(_tenantId, _clinicId, _petId, done.Id, null, _userId, VisitHandlerTestSupport.FixedNowUtc.AddMinutes(-20))])
+                    .FirstOrDefault());
+
+        var result = await CreateHandler().Handle(
+            new CreateVisitCommand(_clinicId, _petId, null, null), CancellationToken.None);
+
+        result.Value!.Visit.AppointmentId.Should().Be(near.Id);
+        _eventOutbox.Verify(o => o.EnqueueAsync(
+            It.IsAny<string>(), It.IsAny<AppointmentUpdatedIntegrationEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

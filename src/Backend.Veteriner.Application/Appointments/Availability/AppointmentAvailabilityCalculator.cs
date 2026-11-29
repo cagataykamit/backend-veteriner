@@ -21,8 +21,12 @@ public sealed record AvailabilityInput(
     DateTime EarliestUtc,
     DateTime LatestUtc);
 
-/// <summary>Müsait başlangıç; <see cref="FreeVeterinarianIds"/> o saatte boş uygun hekimler (sahibe gösterilmez).</summary>
-public sealed record AvailableSlot(DateTime StartUtc, DateTime EndUtc, IReadOnlyList<Guid> FreeVeterinarianIds);
+/// <summary>
+/// Müsait başlangıç; <see cref="FreeVeterinarianIds"/> o saatte boş uygun hekimler (sahibe gösterilmez).
+/// <see cref="BookableWithoutVeterinarian"/>: hekimsiz randevu da bu saate kaydedilebilir mi (randevu oluşturmanın klinik çakışması
+/// kuralı, <see cref="AppointmentSlotRules.ClinicOverlapBlocks"/>); personel formunda hekim seçilmemişken yalnız bu saatler önerilir.
+/// </summary>
+public sealed record AvailableSlot(DateTime StartUtc, DateTime EndUtc, IReadOnlyList<Guid> FreeVeterinarianIds, bool BookableWithoutVeterinarian);
 
 public sealed record AvailabilityDay(DateOnly LocalDate, IReadOnlyList<AvailableSlot> Slots);
 
@@ -52,7 +56,7 @@ public static class AppointmentAvailabilityCalculator
 
                 var endUtc = startUtc.AddMinutes(input.DurationMinutes);
                 if (TryFindFreeVeterinarians(input, startUtc, endUtc, out var free))
-                    slots.Add(new AvailableSlot(startUtc, endUtc, free));
+                    slots.Add(new AvailableSlot(startUtc, endUtc, free, !ClinicBusyForUnassigned(input, startUtc, endUtc)));
             }
 
             days.Add(new AvailabilityDay(date, slots));
@@ -96,6 +100,14 @@ public static class AppointmentAvailabilityCalculator
             yield return localStart;
         }
     }
+
+    /// <summary>
+    /// Hekimsiz randevu bu aralıkta klinik çakışmasına takılır mı: randevu oluşturmayla aynı kural (<see cref="AppointmentSlotRules.ClinicOverlapBlocks"/>,
+    /// hekimsiz) — klinik üst üste binmeye kapalıysa bu klinikteki her planlı randevu saati doldurur.
+    /// </summary>
+    private static bool ClinicBusyForUnassigned(AvailabilityInput input, DateTime startUtc, DateTime endUtc)
+        => AppointmentSlotRules.ClinicOverlapBlocks(input.AllowOverlap, hasVeterinarian: false)
+           && input.Busy.Any(b => b.ClinicId == input.ClinicId && b.StartUtc < endUtc && startUtc < b.EndUtc);
 
     /// <summary>
     /// Aralık için kapasite: uygun hekim yoksa klinik tek kaynaktır ve üst üste binmeye kapalıysa klinikteki her randevu doldurur;

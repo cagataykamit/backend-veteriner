@@ -114,6 +114,23 @@ public sealed class AppointmentAvailabilityCalculatorTests
     }
 
     [Fact]
+    public void Slot_Should_Say_Whether_Unassigned_Booking_Passes_The_Clinic_Conflict_Rule()
+    {
+        var at = Local(Monday, 9);
+        var busy = new[] { new BusyInterval(ClinicId, VetA, at, at.AddMinutes(30)) };
+
+        // Süreç denetimi 51: hekim seçilmeden listelenen saat kaydedilemiyordu; liste ile kayıt aynı kuralı kullanır.
+        var blocked = Slots(Input(allowOverlap: false, busy: busy)).Single(s => s.StartUtc == at);
+        blocked.FreeVeterinarianIds.Should().Equal(VetB);
+        blocked.BookableWithoutVeterinarian.Should().BeFalse("hekimsiz randevu klinikteki her planlı randevuyla çakışır");
+
+        Slots(Input(allowOverlap: false, busy: busy)).Single(s => s.StartUtc == at.AddMinutes(30)).BookableWithoutVeterinarian.Should().BeTrue();
+        Slots(Input(allowOverlap: true, busy: busy)).Single(s => s.StartUtc == at).BookableWithoutVeterinarian.Should().BeTrue("üst üste binmeye açık klinik");
+        Slots(Input(allowOverlap: false, busy: [new BusyInterval(Guid.NewGuid(), VetA, at, at.AddMinutes(30))]))
+            .Single(s => s.StartUtc == at).BookableWithoutVeterinarian.Should().BeTrue("başka klinikteki randevu bu kliniği doldurmaz");
+    }
+
+    [Fact]
     public void Request_Window_Should_Filter_Slots()
     {
         var input = Input(days: 2) with { EarliestUtc = Local(Monday, 12), LatestUtc = Local(Monday.AddDays(1), 10) };
