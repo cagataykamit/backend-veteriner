@@ -32,6 +32,9 @@ public sealed class AuditBehavior<TRequest, TResponse> : IPipelineBehavior<TRequ
         // KVKK veri talebi metni ve kliniğin yanıtı kişisel/sağlık bilgisi taşıyabilir (PORTAL-007); denetimde yalnız tür ve durum kalır.
         "RequestText", "ResponseNote",
 
+        // KVKK anonimleştirme onayında elle yazılan müşteri adı (ADR-055 K4); anonimleştirilen veri denetime geri yazılmaz.
+        "ConfirmationName",
+
         // Özel geliştirme talebi (TIER-010): serbest metinler yanlışlıkla kişisel ya da hasta verisi taşıyabilir; denetimde yalnız tür,
         // öncelik ve durum kalır. "RequestText" ve "ResponseNote" yukarıda.
         "RequestTitle", "RequestTarget", "DecisionReason",

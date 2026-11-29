@@ -2,6 +2,7 @@ using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
+using Backend.Veteriner.Application.Clients.Anonymization;
 using Backend.Veteriner.Application.Clients.Commands.Create;
 using Backend.Veteriner.Application.Clients.Commands.QuickRegister;
 using Backend.Veteriner.Application.Clients.Commands.SetKvkkConsent;
@@ -335,6 +336,59 @@ public sealed class ClientsController : ControllerBase
         return (await _mediator.Send(new RestoreClientCommand(id), ct)).ToActionResult(this);
     }
 
+    /// <summary>
+    /// Silme ön kontrolü: silme penceresi açılırken engeller, borç tutarı, en yakın randevu ve açık KVKK silme talebi (süreç denetimi
+    /// bulgu 53). Engeller silme komutuyla aynı kuraldan gelir. Bkz. docs/CLIENT_PET_DELETION_API_CONTRACT.md §2.
+    /// </summary>
+    [HttpGet("{id:guid}/deletion-check")]
+    [Authorize(Policy = PermissionCatalog.Clients.Delete)]
+    [ProducesResponseType(typeof(ClientDeletionCheckDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetDeletionCheck([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        return (await _mediator.Send(new GetClientDeletionCheckQuery(id), ct)).ToActionResult(this);
+    }
+
+    /// <summary>
+    /// KVKK anonimleştirme önizlemesi (ADR-055 K4, birinci adım): silinecek/saklanacak kümelerin sayıları, engeller, açık talepler ve
+    /// onayda geri gönderilecek <c>rowVersion</c>. Bkz. docs/CLIENT_ANONYMIZATION_API_CONTRACT.md.
+    /// </summary>
+    [HttpGet("{id:guid}/anonymization-preview")]
+    [Authorize(Policy = PermissionCatalog.Clients.Anonymize)]
+    [ProducesResponseType(typeof(ClientAnonymizationPreviewDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAnonymizationPreview([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        return (await _mediator.Send(new GetClientAnonymizationPreviewQuery(id), ct)).ToActionResult(this);
+    }
+
+    /// <summary>
+    /// KVKK anonimleştirme (ADR-055, ikinci adım): geri alınamaz. <c>confirmationName</c> karttaki adla aynı olmalı; isteğe bağlı
+    /// <c>dataRequestId</c> + <c>responseNote</c> talebi aynı işlemde tamamlar ve yanıtı hasta sahibine gönderir. 204.
+    /// </summary>
+    [HttpPost("{id:guid}/anonymize")]
+    [Authorize(Policy = PermissionCatalog.Clients.Anonymize)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Anonymize([FromRoute] Guid id, [FromBody] AnonymizeClientBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        return (await _mediator.Send(
+            new AnonymizeClientCommand(id, body.ConfirmationName, body.RowVersion, body.DataRequestId, body.ResponseNote), ct))
+            .ToActionResult(this);
+    }
+
     /// <summary>"Silinenler": silinen müşteriler, en son silinen önce; <c>search</c> müşteri listesiyle aynı kural.</summary>
     [HttpGet("deleted")]
     [Authorize(Policy = PermissionCatalog.Clients.Delete)]
@@ -365,3 +419,6 @@ public sealed class SetClientKvkkConsentBody
     /// <summary>GET /clients/{id} yanıtındaki Base64 sürüm; zorunlu.</summary>
     public string? RowVersion { get; init; }
 }
+
+/// <summary>POST /clients/{id}/anonymize gövdesi (ADR-055 K4/K5).</summary>
+public sealed record AnonymizeClientBody(string? ConfirmationName, string? RowVersion, Guid? DataRequestId, string? ResponseNote);

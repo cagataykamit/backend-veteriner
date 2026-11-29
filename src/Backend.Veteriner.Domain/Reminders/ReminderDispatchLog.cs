@@ -63,6 +63,14 @@ public sealed class ReminderDispatchLog : AggregateRoot, ITenantOwned
         UpdatedAtUtc = null;
     }
 
+    /// <summary>Müşteri anonimleştirildi (ADR-055 K2): alıcı adı ve e-postası kimliksiz değere döner; gönderim sayısı ve tarihi kalır.</summary>
+    public void Anonymize(DateTime utcNow)
+    {
+        RecipientEmail = AnonymizedValues.Email;
+        RecipientName = AnonymizedValues.ClientFullName;
+        UpdatedAtUtc = utcNow;
+    }
+
     public void MarkEnqueued(DateTime utcNow, Guid? outboxMessageId = null)
     {
         Status = ReminderDispatchStatus.Enqueued;

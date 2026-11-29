@@ -43,7 +43,8 @@ public sealed record DeletedClientListItemDto(
     string? Email,
     DateTime DeletedAtUtc,
     Guid? DeletedByUserId,
-    string? DeletedByUserName);
+    string? DeletedByUserName,
+    bool IsAnonymized = false);
 
 public sealed class DeleteClientCommandHandler : IRequestHandler<DeleteClientCommand, Result>
 {
@@ -185,6 +186,8 @@ public sealed class RestoreClientCommandHandler : IRequestHandler<RestoreClientC
             return Result.Failure("Clients.NotFound", "Müşteri bulunamadı.");
         if (!client.IsDeleted)
             return Result.Success();
+        if (client.IsAnonymized)
+            return client.Restore(_timeProvider.GetUtcNow().UtcDateTime);
 
         if (await FindConflictingClientAsync(tenantId, client, ct) is { } conflictingId)
         {
@@ -195,7 +198,9 @@ public sealed class RestoreClientCommandHandler : IRequestHandler<RestoreClientC
         }
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        client.Restore(utcNow);
+        var restored = client.Restore(utcNow);
+        if (!restored.IsSuccess)
+            return restored;
 
         foreach (var pet in await _pets.ListAsync(PetsForDeletionSpec.ByClient(tenantId, client.Id), ct))
         {
@@ -302,7 +307,8 @@ public sealed class GetDeletedClientsQueryHandler
                 r.Email,
                 r.DeletedAtUtc,
                 r.DeletedByUserId,
-                r.DeletedByUserId is { } by ? names.GetValueOrDefault(by) : null))
+                r.DeletedByUserId is { } by ? names.GetValueOrDefault(by) : null,
+                r.IsAnonymized))
             .ToList();
 
         return Result<PagedResult<DeletedClientListItemDto>>.Success(PagedResult<DeletedClientListItemDto>.Create(items, total, page, pageSize));

@@ -23,7 +23,7 @@ namespace Backend.Veteriner.Application.Auth;
 ///   <item><c>Veteriner</c>: tıbbi operasyon rolü. Klinik kayıtlarının (muayene, aşı, tedavi, reçete, lab,
 ///   yatış, vital ölçümü) Read/Create/Update; randevu Read/Create/Complete/Reschedule (Cancel verilmez); pet okuma + güncelleme
 ///   (kilo/medikal not); müşteri ve hasta açma (Create). <b>Verilmez:</b> müşteri güncelleme, ödeme C/U, klinik/tenant/abonelik ve sistem yetkileri,
-    ///   düzeltme izinleri (<c>*.Correct</c>; yönetici düzeyi: Admin, Owner, ClinicAdmin), müşteri/hasta silme (<c>Clients.Delete</c>, <c>Pets.Delete</c>; ADR-054).</item>
+    ///   düzeltme izinleri (<c>*.Correct</c>; yönetici düzeyi: Admin, Owner, ClinicAdmin), müşteri/hasta silme (<c>Clients.Delete</c>, <c>Pets.Delete</c>; ADR-054), KVKK anonimleştirme (<c>Clients.Anonymize</c>; ADR-055).</item>
 ///   <item><c>Sekreter</c>: resepsiyon/operasyon rolü. Müşteri/pet R/C/U; randevu R/C/Cancel/Reschedule
 ///   (Complete verilmez); ödeme R/C/U; tıbbi modüller sadece Read. <b>Verilmez:</b> randevu Complete,
 ///   muayene/aşı/tedavi/reçete/lab/yatış C/U, müşteri/hasta silme (ADR-054), klinik/tenant/abonelik ve sistem yetkileri.</item>
@@ -62,6 +62,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Create,
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.Clients.Delete,
+                PermissionCatalog.Clients.Anonymize,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -231,6 +232,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Create,
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.Clients.Delete,
+                PermissionCatalog.Clients.Anonymize,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -414,6 +416,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Create,
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.Clients.Delete,
+                PermissionCatalog.Clients.Anonymize,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,

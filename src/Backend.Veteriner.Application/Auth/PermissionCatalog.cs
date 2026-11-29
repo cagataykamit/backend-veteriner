@@ -73,6 +73,9 @@ public static class PermissionCatalog
 
         /// <summary>Yumuşak silme, "Silinenler" listesi ve geri yükleme (ADR-054 K8).</summary>
         public const string Delete = "Clients.Delete";
+
+        /// <summary>KVKK silme talebi için geri alınamaz anonimleştirme ve önizlemesi (ADR-055 K7).</summary>
+        public const string Anonymize = "Clients.Anonymize";
     }
 
     public static class Pets

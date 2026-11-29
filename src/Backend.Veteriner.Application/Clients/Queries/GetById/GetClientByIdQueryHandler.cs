@@ -66,7 +66,8 @@ public sealed class GetClientByIdQueryHandler : IRequestHandler<GetClientByIdQue
             client.Notes,
             client.DeletedAtUtc,
             client.DeletedByUserId,
-            deletedByName);
+            deletedByName,
+            client.AnonymizedAtUtc);
         return Result<ClientDetailDto>.Success(dto);
     }
 }

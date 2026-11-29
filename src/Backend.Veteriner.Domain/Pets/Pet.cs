@@ -94,6 +94,12 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
 
     public bool IsDeleted => DeletedAtUtc is not null;
 
+    /// <summary>KVKK anonimleştirme anı (ADR-055); müşteriyle birlikte, geri alınamaz.</summary>
+    public DateTime? AnonymizedAtUtc { get; private set; }
+
+    public bool IsAnonymized => AnonymizedAtUtc is not null;
+
+
     /// <summary>Silinmemiş hasta koşulu (tek kural; liste, arama, seçici ve sayım sorguları bunu kullanır, ADR-054 K2).</summary>
     public static readonly Expression<Func<Pet, bool>> NotDeleted = p => p.DeletedAtUtc == null;
 
@@ -359,6 +365,8 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
     /// </summary>
     public Result Restore(bool clientIsDeleted)
     {
+        if (IsAnonymized)
+            return Result.Failure("Pets.Anonymized", "Hasta KVKK talebiyle anonimleştirildi; geri yüklenemez.");
         if (!IsDeleted)
             return Result.Success();
         if (clientIsDeleted)
@@ -366,6 +374,27 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
 
         ClearDeletion();
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Müşteri anonimleştirilirken çağrılır (ADR-055 K2): ad sabit değere döner; notlar ve sahibine götüren kimlik numaraları silinir;
+    /// tür, ırk, cinsiyet, doğum tarihi, renk, kilo, kısırlaştırma, uyarı bayrakları ve yaşam durumu klinik veri olarak kalır.
+    /// Silinmemişse müşteriyle birlikte silinir. Zaten anonimse değişiklik yapılmaz.
+    /// </summary>
+    public void Anonymize(Guid userId, DateTime utcNow)
+    {
+        if (IsAnonymized)
+            return;
+
+        Name = AnonymizedValues.PetName;
+        Notes = null;
+        AlertNote = null;
+        MicrochipNumber = null;
+        PassportOrTagNumber = null;
+        SpecialProtocolNumber = null;
+        HbsAnimalId = null;
+        DeleteWithClient(userId, utcNow);
+        AnonymizedAtUtc = utcNow;
     }
 
     /// <summary>Müşteri geri yüklenince yalnız onunla birlikte silinen hastalar geri gelir (ADR-054 K6).</summary>

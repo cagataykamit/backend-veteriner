@@ -19,6 +19,7 @@ public sealed class AppointmentRequest : AggregateRoot, ITenantOwned, IClinicSco
     public const int PetSpeciesMaxLength = 60;
     public const int PetBreedMaxLength = 100;
     public const int NoteMaxLength = 500;
+    public const string AnonymizedRejectionReason = "Müşteri kaydı KVKK talebiyle anonimleştirildi.";
     public const int RejectionReasonMinLength = 3;
     public const int RejectionReasonMaxLength = 500;
 
@@ -195,6 +196,22 @@ public sealed class AppointmentRequest : AggregateRoot, ITenantOwned, IClinicSco
         DecidedByUserId = userId;
         Transition(AppointmentRequestStatus.Rejected, AppointmentRequestActorKind.Staff, userId, trimmed, utcNow);
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Müşteri anonimleştirildi (ADR-055 K2): bekleyen talep gerekçeyle reddedilir (sahibe e-posta gitmez; adres artık yok), iletişim
+    /// bilgisi, not ve hayvan adı silinir. Talep satırı randevu geçmişinin izi olarak kalır.
+    /// </summary>
+    public void Anonymize(Guid userId, DateTime utcNow)
+    {
+        if (IsPending)
+            Reject(AnonymizedRejectionReason, userId, utcNow);
+
+        ContactName = AnonymizedValues.ClientFullName;
+        ContactEmail = AnonymizedValues.Email;
+        ContactPhone = null;
+        OwnerNote = null;
+        PetName = null;
     }
 
     /// <summary>Sahip vazgeçti; yalnız bekleyen talep.</summary>

@@ -210,6 +210,14 @@ public sealed class WaitlistEntry : ITenantOwned, IClinicScoped
         return Result.Success();
     }
 
+    /// <summary>Müşteri anonimleştirildi (ADR-055 K2): sıradaki kayıt kapanır, not silinir.</summary>
+    public void Anonymize(Guid userId, DateTime utcNow)
+    {
+        if (IsWaiting)
+            Close(userId, "Müşteri anonimleştirildi", utcNow);
+        Note = null;
+    }
+
     /// <summary>Teklif kabul edildi, randevu oluştu; kayıt kapanır.</summary>
     public Result MarkBooked(Guid appointmentId, DateTime utcNow)
     {

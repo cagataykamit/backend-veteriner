@@ -103,5 +103,13 @@ public sealed class OwnerPortalInvite : ITenantOwned
         return Result.Success();
     }
 
+    /// <summary>Müşteri anonimleştirildi: bekleyen davet iptal edilir, e-posta yer tutucuya döner (ADR-055 K2).</summary>
+    public void Anonymize(Guid userId, DateTime utcNow)
+    {
+        if (Status == OwnerPortalInviteStatus.Pending)
+            Revoke(userId, utcNow);
+        Email = AnonymizedValues.Email;
+    }
+
     private static DateTime ToUtc(DateTime value) => value.Kind == DateTimeKind.Utc ? value : value.ToUniversalTime();
 }

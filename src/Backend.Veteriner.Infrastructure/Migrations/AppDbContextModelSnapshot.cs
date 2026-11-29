@@ -2569,6 +2569,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateTime?>("AnonymizedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AnonymizedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("BillingAddressLine")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -6044,6 +6050,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<string>("AlertNote")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("AnonymizedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date");

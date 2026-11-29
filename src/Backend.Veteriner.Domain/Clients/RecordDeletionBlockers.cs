@@ -39,7 +39,7 @@ public sealed record RecordDeletionBlockers(
     }
 
     /// <summary><c>reasons</c>, <c>activeHospitalizationCount</c>, <c>openVisitCount</c> ve <c>futureAppointmentCount</c> yanıt eklerinde döner.</summary>
-    public Error ToError(string code, string subject)
+    public Error ToError(string code, string subject, string verb = "silinemez")
     {
         var parts = new List<string>(4);
         if (HasOpenAccount)
@@ -53,7 +53,7 @@ public sealed record RecordDeletionBlockers(
 
         return new Error(
             code,
-            $"{subject} silinemez: {string.Join("; ", parts)}.",
+            $"{subject} {verb}: {string.Join("; ", parts)}.",
             new Dictionary<string, object?>
             {
                 ["reasons"] = Reasons,

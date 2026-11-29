@@ -47,7 +47,8 @@ public sealed class ActiveClientByEmailAndPhoneSpec : Specification<Client>
     }
 }
 
-public sealed record DeletedClientRow(Guid Id, string FullName, string? Phone, string? Email, DateTime DeletedAtUtc, Guid? DeletedByUserId);
+public sealed record DeletedClientRow(
+    Guid Id, string FullName, string? Phone, string? Email, DateTime DeletedAtUtc, Guid? DeletedByUserId, bool IsAnonymized);
 
 /// <summary>"Silinenler" listesi (ADR-054 K6): en son silinen önce; arama müşteri listesiyle aynı kural.</summary>
 public sealed class DeletedClientsSpec : Specification<Client, DeletedClientRow>
@@ -67,7 +68,8 @@ public sealed class DeletedClientsSpec : Specification<Client, DeletedClientRow>
                 .Take(p.PageSize);
         }
 
-        Query.Select(c => new DeletedClientRow(c.Id, c.FullName, c.Phone, c.Email, c.DeletedAtUtc!.Value, c.DeletedByUserId));
+        Query.Select(c => new DeletedClientRow(
+            c.Id, c.FullName, c.Phone, c.Email, c.DeletedAtUtc!.Value, c.DeletedByUserId, c.AnonymizedAtUtc != null));
     }
 }
 
