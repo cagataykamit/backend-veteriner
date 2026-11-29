@@ -21,7 +21,7 @@ using Moq;
 
 namespace Backend.Veteriner.Application.Tests.Appointments.Handlers;
 
-public sealed class CreateAppointmentCommandHandlerTests
+public sealed partial class CreateAppointmentCommandHandlerTests
 {
     private readonly Mock<ITenantContext> _tenantContext = new();
     private readonly Mock<IClinicContext> _clinicContext = new();
@@ -30,6 +30,8 @@ public sealed class CreateAppointmentCommandHandlerTests
     private readonly Mock<IReadRepository<Clinic>> _clinics = new();
     private readonly Mock<IReadRepository<Pet>> _pets = new();
     private readonly Mock<IReadRepository<Appointment>> _appointmentsRead = new();
+
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
 
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
@@ -68,6 +70,7 @@ public sealed class CreateAppointmentCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
     }
 

@@ -75,6 +75,8 @@ public static class DependencyInjection
         services.AddScoped<ClinicDefinitionAccess>();
         services.AddScoped<VaccinationScheduleReader>();
         services.AddScoped<AppointmentAssignment>();
+        // Gerekçeli planlama kuralı aşma (süreç denetimi bulgu 5/52).
+        services.AddScoped<AppointmentScheduleOverridePolicy>();
         services.AddScoped<AppointmentAvailabilityService>();
         services.AddScoped<OnlineBookingClinicResolver>();
         services.AddScoped<AppointmentOwnerLinkIssuer>();

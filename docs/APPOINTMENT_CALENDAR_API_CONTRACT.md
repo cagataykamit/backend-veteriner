@@ -303,3 +303,40 @@ Klinik başına tek ayar: `ClinicAppointmentSettings.EnforceWorkingHours` (varsa
 Takvim yanıtına `roomResourceId`, `roomResourceName`, `equipmentResourceId`, `equipmentResourceName` eklendi; randevuda oda ve cihaz,
 kaynak çakışması (409 `Appointments.ResourceTimeConflict`) ve tanım uçları `APPOINTMENT_RESOURCES_API_CONTRACT.md` içindedir. §2 sırası:
 klinik → hasta → hekim → oda ve cihaz.
+
+## 11) Gerekçeli "yine de kaydet" (2026-11-30, süreç denetimi bulgu 5 ve 52)
+
+Kural tek yer: `AppointmentScheduleOverride` (hangi kural aşılır, `overridable` eki) ve `AppointmentScheduleOverridePolicy` (izin, randevuya yazma, denetim).
+
+### 11.1 İstek
+
+`POST /api/v1/appointments`, `PUT /api/v1/appointments/{id}` ve `POST /api/v1/appointments/{id}/reschedule` gövdesine isteğe bağlı `overrideReason` (5–500 karakter).
+
+- **Aşılabilen kurallar:** `Appointments.ClinicTimeConflict` (hekimsiz çift randevu), `Appointments.VeterinarianTimeConflict` (aynı hekime aynı saat), `Appointments.OutsideWorkingHours` (mesai dışı), `Appointments.ClinicClosed` (kapalı gün), `Appointments.BreakTimeConflict` (mola).
+- **Aşılamayanlar:** `Appointments.PetTimeConflict`, oda/cihaz kapasitesi, slot hizası, randevunun tek yerel günde kalması (`OutsideWorkingHours` aynı kodla döner ama ek taşımaz), geçmiş/gelecek pencere.
+- İzin: **`Appointments.Override`** (varsayılan Admin, Owner, ClinicAdmin, Veteriner; Sekreter almaz). `overrideReason` gönderilip izin yoksa **403** `Appointments.OverrideForbidden`.
+- `overrideReason` yokken aşılabilir bir kural ihlal edilirse hata eskisi gibi döner, ek olarak `extensions.overridable: true`. Panel bu ekle ve kullanıcının izniyle "Yine de kaydet" sorar ve aynı isteği gerekçeyle yeniden gönderir.
+- Düzenlemede plan (saat, süre, hekim, klinik) değişmiyorsa önceki aşma gerekçesiyle taşınır (not değiştirmek yeni gerekçe istemez). Plan değişirse yeni gerekçe gerekir; kurallara uyan saate taşınan randevunun aşma izi temizlenir.
+
+### 11.2 Yanıt
+
+`GET /api/v1/appointments/{id}` ve `GET /api/v1/appointments/calendar` öğelerine:
+
+```json
+{ "overriddenRules": ["ClinicClosed", "OutsideWorkingHours"], "overrideReason": "Acil zehirlenme vakası" }
+```
+
+Boş liste = kurallara uyan randevu. Takvim işaretli çizer.
+
+### 11.3 İz ve denetim
+
+- Randevuda kalıcı: `OverriddenRules` (bayrak, int), `OverrideReason`, `OverriddenByUserId`, `OverriddenAtUtc`. Migration `AddAppointmentScheduleOverride` (yalnız yerel DB).
+- Denetim kaydı: `Appointment.ScheduleOverride`, hedef randevu kimliği, yük `{ rules, reason, scheduledAtUtc }`. Yalnız istekte yazılan yeni gerekçe denetime gider (taşınan aşma yeniden yazılmaz).
+
+### 11.4 Kapalı gün doğrulaması (bulgu 52)
+
+Müsaitlik kapalı ya da saatleri boş günde saat üretmez (`AppointmentAvailabilityCalculator.SlotStarts`). Denetimdeki "Pazar tüm gün boş / portal Pazar 22:00" görüntüsünün nedeni veri: yerel test kliniği Merkez Pati'de Pazar satırı **açık, 01:00–23:59** (2026-10-11 kaydı). Kod değişmedi.
+
+### 11.5 Testler
+
+Domain `AppointmentScheduleOverrideTests`; Application `CreateAppointmentCommandHandlerTests.Override` (kapalı gün `overridable`, gerekçe + izinle kayıt ve denetim, izinsiz 403, hayvan çakışması aşılamaz, tek gün kuralı aşılamaz).

@@ -30,6 +30,7 @@ public sealed class UpdateAppointmentCommandHandler : IRequestHandler<UpdateAppo
     private readonly IAppointmentProjectionSnapshotFactory _snapshotFactory;
     private readonly IAppointmentIntegrationEventOutbox _eventOutbox;
     private readonly AppointmentAssignment _assignment;
+    private readonly AppointmentScheduleOverridePolicy _overridePolicy;
     private readonly TimeProvider _timeProvider;
 
     public UpdateAppointmentCommandHandler(
@@ -45,6 +46,7 @@ public sealed class UpdateAppointmentCommandHandler : IRequestHandler<UpdateAppo
         IAppointmentProjectionSnapshotFactory snapshotFactory,
         IAppointmentIntegrationEventOutbox eventOutbox,
         AppointmentAssignment assignment,
+        AppointmentScheduleOverridePolicy overridePolicy,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -59,6 +61,7 @@ public sealed class UpdateAppointmentCommandHandler : IRequestHandler<UpdateAppo
         _snapshotFactory = snapshotFactory;
         _eventOutbox = eventOutbox;
         _assignment = assignment;
+        _overridePolicy = overridePolicy;
         _timeProvider = timeProvider;
     }
 
@@ -118,6 +121,17 @@ public sealed class UpdateAppointmentCommandHandler : IRequestHandler<UpdateAppo
         var durationMinutes = request.DurationMinutes ?? appointment.DurationMinutes;
         var endUtc = scheduledUtc.AddMinutes(durationMinutes);
 
+        // Planı (saat, süre, hekim, klinik) değişmeyen randevunun önceki gerekçeli aşması taşınır; yeni aşma yeni gerekçe ister.
+        var scheduleUnchanged = scheduledUtc == appointment.ScheduledAtUtc
+                                && durationMinutes == appointment.DurationMinutes
+                                && request.VeterinarianUserId == appointment.VeterinarianUserId
+                                && clinicId == appointment.ClinicId;
+        var scheduleOverride = scheduleUnchanged
+            ? _overridePolicy.Resolve(request.OverrideReason, appointment.OverriddenRules, appointment.OverrideReason)
+            : _overridePolicy.Resolve(request.OverrideReason);
+        if (!scheduleOverride.IsSuccess)
+            return Result.Failure(scheduleOverride.Error);
+
         if (request.Status == AppointmentStatus.Scheduled)
         {
             var appointmentSettingsRow = await _clinicAppointmentSettings.FirstOrDefaultAsync(
@@ -153,15 +167,21 @@ public sealed class UpdateAppointmentCommandHandler : IRequestHandler<UpdateAppo
                 scheduledUtc,
                 endUtc,
                 appointment.Id,
-                ct);
+                ct,
+                scheduleOverride.Value);
             if (!conflicts.IsSuccess)
                 return conflicts;
 
             var hoursRows = await _clinicWorkingHoursRead.ListAsync(
                 new ClinicWorkingHoursByClinicSpec(tenantId, clinicId), ct);
-            var workingHours = AppointmentWorkingHoursValidation.Validate(scheduledUtc, durationMinutes, hoursRows, appointmentSettingsRow);
+            var workingHours = AppointmentWorkingHoursValidation.Validate(
+                scheduledUtc, durationMinutes, hoursRows, appointmentSettingsRow, scheduleOverride.Value);
             if (!workingHours.IsSuccess)
                 return Result.Failure(workingHours.Error);
+
+            var overrideApplied = _overridePolicy.ApplyTo(scheduleOverride.Value!, appointment, utcNow);
+            if (!overrideApplied.IsSuccess)
+                return overrideApplied;
         }
 
         var previous = await _snapshotFactory.CreateAsync(appointment, ct);
@@ -213,6 +233,8 @@ public sealed class UpdateAppointmentCommandHandler : IRequestHandler<UpdateAppo
                 "Randevu eşzamanlı olarak güncellendi; işlem tekrarlanmalı.");
         }
 
+        if (request.Status == AppointmentStatus.Scheduled)
+            await _overridePolicy.AuditAsync(scheduleOverride.Value!, appointment, utcNow, ct);
         return Result.Success();
     }
 

@@ -7,6 +7,8 @@ using Mediator;
 
 namespace Backend.Veteriner.Application.Appointments.Commands.Create;
 
+/// <param name="OverrideReason">Gerekçeyle çakışan, çift, mesai dışı ya da kapalı günde randevu (izin <c>Appointments.Override</c>;
+/// süreç denetimi bulgu 5/52). Boşsa aşılabilir kural hatası <c>overridable: true</c> ekiyle döner.</param>
 public sealed record CreateAppointmentCommand(
     Guid? ClinicId,
     Guid PetId,
@@ -18,7 +20,8 @@ public sealed record CreateAppointmentCommand(
     Guid? ReasonId = null,
     Guid? VeterinarianUserId = null,
     Guid? RoomResourceId = null,
-    Guid? EquipmentResourceId = null)
+    Guid? EquipmentResourceId = null,
+    string? OverrideReason = null)
     : IRequest<Result<Guid>>, IActivationSignalRequest, ITransactionalRequest
 {
     [JsonIgnore]

@@ -132,7 +132,9 @@ public sealed class GetAppointmentByIdQueryHandler
             a.VeterinarianUserId,
             a.OwnerConfirmedAtUtc,
             a.RoomResourceId,
-            a.EquipmentResourceId);
+            a.EquipmentResourceId,
+            AppointmentRuleOverrideNames.From(a.OverriddenRules),
+            a.OverrideReason);
         return Result<AppointmentDetailDto>.Success(dto);
     }
 }

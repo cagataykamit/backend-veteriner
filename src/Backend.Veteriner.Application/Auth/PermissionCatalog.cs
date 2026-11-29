@@ -110,6 +110,9 @@ public static class PermissionCatalog
         public const string NoShow = "Appointments.NoShow";
         public const string Complete = "Appointments.Complete";
         public const string Reschedule = "Appointments.Reschedule";
+
+        /// <summary>Gerekçeyle çakışan, çift, mesai dışı ya da kapalı günde randevu (süreç denetimi bulgu 5/52).</summary>
+        public const string Override = "Appointments.Override";
     }
 
     public static class Dashboard
@@ -430,6 +433,7 @@ public static class PermissionCatalog
         new(Appointments.NoShow, "Randevulu hastanın gelmediğini işaretleme ve geri alma yetkisi", "Appointments"),
         new(Appointments.Complete, "Planlanmış randevuyu tamamlama yetkisi", "Appointments"),
         new(Appointments.Reschedule, "Planlanmış randevuyu yeniden zamanlama yetkisi", "Appointments"),
+        new(Appointments.Override, "Gerekçe yazarak çakışan, çift, mesai dışı ya da kapalı günde randevu kaydetme yetkisi", "Appointments"),
 
         new(Dashboard.Read, "Klinik paneli özet dashboard verilerini görüntüleme yetkisi", "Dashboard"),
 

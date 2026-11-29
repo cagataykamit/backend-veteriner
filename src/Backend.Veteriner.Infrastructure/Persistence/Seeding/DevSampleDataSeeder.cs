@@ -404,6 +404,12 @@ public static class DevSampleDataSeeder
                     clientContext,
                     new NoTransactionLock(),
                     new EfReadRepository<AppointmentResource>(db)),
+                // Örnek veri kuralları aşmaz: izin yok, denetim yazılmaz.
+                new AppointmentScheduleOverridePolicy(
+                    new NoPermissionChecker(),
+                    new NoAuditLogWriter(),
+                    clientContext,
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<AppointmentScheduleOverridePolicy>.Instance),
                 TimeProvider.System);
 
             CreateCharge = new CreateChargeCommandHandler(
@@ -466,6 +472,16 @@ public static class DevSampleDataSeeder
         public string? Path => null;
         public string? Method => null;
         public string? CorrelationId => null;
+    }
+
+    private sealed class NoPermissionChecker : ICurrentUserPermissionChecker
+    {
+        public bool HasPermission(string permissionCode) => false;
+    }
+
+    private sealed class NoAuditLogWriter : Application.Common.Auditing.IAuditLogWriter
+    {
+        public Task WriteAsync(Application.Common.Auditing.AuditLogEntry entry, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     /// <summary>Seed tek iş parçacığında ve transaction'sız yazar; eşzamanlı yazım olmadığından takvim kilidi gerekmez.</summary>

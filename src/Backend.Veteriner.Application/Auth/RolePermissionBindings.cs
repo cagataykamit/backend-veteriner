@@ -21,10 +21,11 @@ namespace Backend.Veteriner.Application.Auth;
 ///   <c>Tenants.InviteCreate</c> dışındaki <c>Tenants.*</c> (davet ve üye yönetimi kendi kliniğiyle sınırlı, <c>TenantMemberManagementAccess</c>) / <c>Subscriptions.Manage</c> / <c>Roles.*</c> / <c>Permissions.*</c> / <c>Users.*</c>
 ///   / <c>Outbox.*</c> / <c>Admin.Diagnostics</c>.</item>
 ///   <item><c>Veteriner</c>: tıbbi operasyon rolü. Klinik kayıtlarının (muayene, aşı, tedavi, reçete, lab,
-///   yatış, vital ölçümü) Read/Create/Update; randevu Read/Create/Complete/Reschedule (Cancel verilmez); pet okuma + güncelleme
+///   yatış, vital ölçümü) Read/Create/Update; randevu Read/Create/Complete/Reschedule ve gerekçeli kural aşma (Override; acil vaka)
+///   (Cancel verilmez); pet okuma + güncelleme
 ///   (kilo/medikal not); müşteri ve hasta açma (Create). <b>Verilmez:</b> müşteri güncelleme, ödeme C/U, klinik/tenant/abonelik ve sistem yetkileri,
     ///   düzeltme izinleri (<c>*.Correct</c>; yönetici düzeyi: Admin, Owner, ClinicAdmin), müşteri/hasta silme (<c>Clients.Delete</c>, <c>Pets.Delete</c>; ADR-054), KVKK anonimleştirme (<c>Clients.Anonymize</c>; ADR-055).</item>
-///   <item><c>Sekreter</c>: resepsiyon/operasyon rolü. Müşteri/pet R/C/U; randevu R/C/Cancel/Reschedule
+///   <item><c>Sekreter</c>: resepsiyon/operasyon rolü. Müşteri/pet R/C/U; randevu R/C/Cancel/Reschedule (gerekçeli kural aşma verilmez)
 ///   (Complete verilmez); ödeme R/C/U; tıbbi modüller sadece Read. <b>Verilmez:</b> randevu Complete,
 ///   muayene/aşı/tedavi/reçete/lab/yatış C/U, müşteri/hasta silme (ADR-054), klinik/tenant/abonelik ve sistem yetkileri.</item>
 /// </list>
@@ -75,6 +76,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Appointments.NoShow,
                 PermissionCatalog.Appointments.Complete,
                 PermissionCatalog.Appointments.Reschedule,
+                PermissionCatalog.Appointments.Override,
 
                 PermissionCatalog.Examinations.Read,
                 PermissionCatalog.Examinations.Create,
@@ -245,6 +247,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Appointments.NoShow,
                 PermissionCatalog.Appointments.Complete,
                 PermissionCatalog.Appointments.Reschedule,
+                PermissionCatalog.Appointments.Override,
 
                 PermissionCatalog.Examinations.Read,
                 PermissionCatalog.Examinations.Create,
@@ -411,6 +414,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Appointments.NoShow,
                 PermissionCatalog.Appointments.Complete,
                 PermissionCatalog.Appointments.Reschedule,
+                PermissionCatalog.Appointments.Override,
 
                 PermissionCatalog.Clients.Read,
                 PermissionCatalog.Clients.Create,
@@ -576,6 +580,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Appointments.Create,
                 PermissionCatalog.Appointments.Complete,
                 PermissionCatalog.Appointments.Reschedule,
+                PermissionCatalog.Appointments.Override,
 
                 PermissionCatalog.Examinations.Read,
                 PermissionCatalog.Examinations.Create,
