@@ -4,6 +4,7 @@ using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Pets.Specs;
 using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Application.Visits.Contracts;
@@ -189,6 +190,10 @@ public sealed class CreateVisitCommandHandler : IRequestHandler<CreateVisitComma
         if (existingActive is not null)
             return await ExistingAsync(existingActive, ct);
 
+        // Randevusuz geliş hastanın bugünkü randevusunu tanır: geliş ona bağlanır, gelmedi işareti kalkar (süreç denetimi 11; aksi
+        // halde hasta Bugün'de iki satırda kalıyor ve Gelmedi sayısı yanlış çıkıyordu).
+        appointment ??= await FindTodaysAppointmentAsync(tenantId, clinicId, petId, ct);
+
         if (request.ResponsibleVeterinarianUserId is { } vetId
             && !await _veterinarians.IsClinicVeterinarianAsync(vetId, tenantId, clinicId, ct))
         {
@@ -251,6 +256,25 @@ public sealed class CreateVisitCommandHandler : IRequestHandler<CreateVisitComma
         }
 
         return Result<VisitCreateResultDto>.Success(new VisitCreateResultDto(true, await visit.ToDtoAsync(_veterinarians, ct)));
+    }
+
+    /// <summary>
+    /// Hastanın bu klinikte bugün (İstanbul günü) gelişi beklenen ve gelişi açılmamış randevusu; birden fazlaysa saati şimdiye en yakın olan.
+    /// </summary>
+    private async Task<Appointment?> FindTodaysAppointmentAsync(Guid tenantId, Guid clinicId, Guid petId, CancellationToken ct)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var (dayStartUtc, dayEndUtc) = OperationDayBounds.ForUtcNow(utcNow);
+        var candidates = await _appointments.ListAsync(
+            new AppointmentsAwaitingArrivalForPetSpec(tenantId, clinicId, petId, dayStartUtc, dayEndUtc), ct);
+
+        foreach (var candidate in candidates.OrderBy(a => Math.Abs((a.ScheduledAtUtc - utcNow).Ticks)))
+        {
+            if (await _visitsRead.FirstOrDefaultAsync(new VisitByAppointmentIdSpec(tenantId, candidate.Id), ct) is null)
+                return candidate;
+        }
+
+        return null;
     }
 
     private async Task RevertNoShowOnArrivalAsync(Appointment appointment, CancellationToken ct)

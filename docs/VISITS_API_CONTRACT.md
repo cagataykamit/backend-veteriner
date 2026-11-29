@@ -77,7 +77,7 @@ Kurallar:
 
 - **Acil (opsiyonel):** `isUrgent` verilmezse `false`. Yalnızca **yeni** kayıtta uygulanır; idempotent tekrar mevcut kaydı döndürür ve `isUrgent` değerini değiştirmez (sonradan işaretleme madde 4.4).
 - **Randevulu:** `appointmentId` dolu. `clinicId`/`petId` randevudan türetilir; gönderilirse randevu ile aynı olmalı, değilse `Visits.AppointmentPetClinicMismatch`. Randevu `Scheduled` olmalı: `NoShow` (gelmedi) randevu için geliş engellenmez, randevu aynı işlemde `Scheduled`'a döner ve normal akış sürer (`APPOINTMENT_NOSHOW_API_CONTRACT.md` madde 4); `Cancelled` → `Visits.AppointmentCancelled`; `Completed` ve o randevu için Visit yoksa → `Visits.AppointmentNotScheduled`.
-- **Randevusuz:** `appointmentId` yok; `petId` ve aktif klinik (`clinicId` veya bağlam) zorunlu, aksi halde `Visits.Validation`. Randevu **oluşturulmaz**.
+- **Randevusuz:** `appointmentId` yok; `petId` ve aktif klinik (`clinicId` veya bağlam) zorunlu, aksi halde `Visits.Validation`. Randevu **oluşturulmaz**. Hayvanın bu klinikte bugün (İstanbul günü) gelişi beklenen randevusu (`Scheduled` ya da `NoShow`, o randevu için Visit yok) varsa geliş ona bağlanır (yanıtta `appointmentId` dolu), `NoShow` randevu aynı işlemde `Scheduled`'a döner; birden fazlaysa saati şimdiye en yakın olan seçilir (2026-11-29, süreç denetimi 11: hasta Bugün'de iki satırda kalıyor, Gelmedi sayısı yanlış çıkıyordu).
 - Hayvan ve klinik kiracıya ait olmalı (`Pets.NotFound`, `Clinics.NotFound`, `Appointments.NotFound`).
 
 ### 3.1) Sorumlu hekim: seçim ve doğrulama
