@@ -188,7 +188,7 @@ Hasta kartı ve yatış detayı grafiği için iki kaynağı birleştirir. Yaln�
 |---|---|
 | `petId` | **Zorunlu**. Hasta kiracıda yoksa 404 `Pets.NotFound`. |
 | `clinicId` | Opsiyonel; verilmezse kullanıcının erişebildiği klinikler. |
-| `hospitalizationId` | Opsiyonel. Verilirse yatış aynı hastanın olmalı ve kapsamda olmalı (yoksa 404 `Hospitalizations.NotFound`); pencere `[admittedAtUtc, dischargedAtUtc]` (taburcu yoksa üst sınırsız) olur ve klinik **yatışın kliniğine** daraltılır. |
+| `hospitalizationId` | Opsiyonel. Verilirse yatış aynı hastanın olmalı ve kapsamda olmalı (yoksa 404 `Hospitalizations.NotFound`); pencere `[admittedAtUtc, dischargedAtUtc]` (taburcu yoksa üst sınırsız) olur ve klinik **yatışın kliniğine** daraltılır. Bu yatışa bağlı (`hospitalizationId` eşit) ölçümler pencere dışında kalsa da döner (2026-11-29: taburcu saati ölçümden önce yazılınca yatış kaydında kayboluyordu). |
 | `fromUtc`, `toUtc` | Opsiyonel: `fromUtc <= measuredAtUtc < toUtc` (yarı açık; zaman çizelgesi ile aynı). Yatış penceresiyle kesişimi alınır. `fromUtc >= toUtc` → 400. |
 | `limit` | Varsayılan 500, en çok 1000. Daha fazla nokta varsa **en yeni** `limit` nokta döner ve `truncated: true`. |
 
