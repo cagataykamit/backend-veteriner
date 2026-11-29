@@ -1,5 +1,6 @@
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Pets.Commands.Create;
 using Backend.Veteriner.Application.Pets.IntegrationEvents;
 using Backend.Veteriner.Application.Pets.Specs;
@@ -306,7 +307,8 @@ public sealed class CreatePetCommandHandlerTests
         captured.MicrochipNumber.Should().BeNull();
         captured.PassportOrTagNumber.Should().BeNull();
         captured.SpecialProtocolNumber.Should().BeNull();
-        captured.IsNeutered.Should().BeFalse();
+        captured.IsNeutered.Should().BeNull();
+        captured.BirthDateIsApproximate.Should().BeFalse();
 
         _petsWrite.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -352,6 +354,36 @@ public sealed class CreatePetCommandHandlerTests
         captured.PassportOrTagNumber.Should().Be("TR-12345");
         captured.SpecialProtocolNumber.Should().Be("PROT-001");
         captured.IsNeutered.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Handle_Should_Convert_Approximate_Age_To_First_Of_Month_And_Mark_Approximate()
+    {
+        var handler = CreateHandler();
+        var tid = Guid.NewGuid();
+        var cmd = new CreatePetCommand(Guid.NewGuid(), "Pamuk", TestSpeciesIds.Cat, ApproximateAgeMonths: 24);
+
+        var tenant = new Tenant("X", DateTime.UtcNow);
+        AlignTenantId(tenant, tid);
+        _tenantContext.SetupGet(t => t.TenantId).Returns(tid);
+        _tenantsRead.Setup(r => r.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        _clientsRead.Setup(r => r.FirstOrDefaultAsync(It.IsAny<ClientByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Client(tid, "Ali", DateTime.UtcNow, null));
+        _speciesRead.Setup(r => r.FirstOrDefaultAsync(It.IsAny<SpeciesByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Species("CAT", "Kedi"));
+        _petsRead.Setup(r => r.FirstOrDefaultAsync(It.IsAny<PetByClientNameAndSpeciesIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Pet?)null);
+        Pet? captured = null;
+        _petsWrite.Setup(r => r.AddAsync(It.IsAny<Pet>(), It.IsAny<CancellationToken>()))
+            .Callback<Pet, CancellationToken>((p, _) => captured = p);
+
+        var result = await handler.Handle(cmd, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var expected = Pet.BirthDateFromApproximateAge(24, OperationDayBounds.ToLocalDate(DateTime.UtcNow));
+        captured!.BirthDate.Should().Be(expected);
+        captured.BirthDateIsApproximate.Should().BeTrue();
     }
 
     [Fact]

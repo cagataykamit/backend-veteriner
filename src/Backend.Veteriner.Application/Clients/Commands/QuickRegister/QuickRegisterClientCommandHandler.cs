@@ -22,7 +22,7 @@ public sealed class QuickRegisterClientCommandHandler
         QuickRegisterClientCommand request, CancellationToken ct)
     {
         var client = await _sender.Send(
-            new CreateClientCommand(request.FullName, Phone: request.Phone), ct);
+            new CreateClientCommand(request.FullName, Email: request.Email, Phone: request.Phone), ct);
         if (!client.IsSuccess)
             return Result<QuickRegisterClientResultDto>.Failure(client.Error);
 
@@ -36,7 +36,8 @@ public sealed class QuickRegisterClientCommandHandler
                 request.BreedId,
                 request.Gender,
                 MicrochipNumber: request.MicrochipNumber,
-                IsNeutered: request.IsNeutered),
+                IsNeutered: request.IsNeutered,
+                ApproximateAgeMonths: request.ApproximateAgeMonths),
             ct);
         if (!pet.IsSuccess)
             return Result<QuickRegisterClientResultDto>.Failure(pet.Error);

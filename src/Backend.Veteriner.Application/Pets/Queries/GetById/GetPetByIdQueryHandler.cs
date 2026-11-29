@@ -88,7 +88,8 @@ public sealed class GetPetByIdQueryHandler : IRequestHandler<GetPetByIdQuery, Re
             pet.DeletedAtUtc,
             pet.DeletedWithClient,
             pet.DeletedByUserId,
-            deletedByName);
+            deletedByName,
+            pet.BirthDateIsApproximate);
         return Result<PetDetailDto>.Success(dto);
     }
 }

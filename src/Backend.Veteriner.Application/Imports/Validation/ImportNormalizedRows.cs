@@ -69,7 +69,7 @@ public sealed record ImportNormalizedPet(
     string? Breed,
     PetGender? Gender,
     DateOnly? BirthDate,
-    bool IsNeutered,
+    bool? IsNeutered,
     string? Microchip,
     Guid? ColorId,
     decimal? Weight,

@@ -60,7 +60,7 @@ public sealed class QuickRegisterClientCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_Should_Send_Client_Command_With_Name_And_Phone_Only()
+    public async Task Handle_Should_Send_Client_Command_With_Name_And_Phone_And_No_Email_By_Default()
     {
         SetupClientSuccess(Guid.NewGuid());
         CreateClientCommand? clientCommand = null;
@@ -129,5 +129,29 @@ public sealed class QuickRegisterClientCommandHandlerTests
         validator.Validate(new QuickRegisterClientCommand("Ali Veli", "0555 111 22 33", "Pamuk", Guid.Empty))
             .Errors.Should().Contain(e => e.PropertyName == "SpeciesId");
         validator.Validate(Command()).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Handle_Should_Pass_Optional_Email_To_Client_And_Approximate_Age_And_Unknown_Neutered_To_Pet()
+    {
+        CreateClientCommand? clientCommand = null;
+        CreatePetCommand? petCommand = null;
+        _sender.Setup(s => s.Send(It.IsAny<CreateClientCommand>(), It.IsAny<CancellationToken>()))
+            .Callback<IRequest<Result<ClientCreatedDto>>, CancellationToken>((c, _) => clientCommand = (CreateClientCommand)c)
+            .ReturnsAsync(Result<ClientCreatedDto>.Success(
+                new ClientCreatedDto(Guid.NewGuid(), _tenantId, "Ali Veli", "ali@example.com", "905551112233")));
+        _sender.Setup(s => s.Send(It.IsAny<CreatePetCommand>(), It.IsAny<CancellationToken>()))
+            .Callback<IRequest<Result<Guid>>, CancellationToken>((c, _) => petCommand = (CreatePetCommand)c)
+            .ReturnsAsync(Result<Guid>.Success(Guid.NewGuid()));
+
+        await CreateHandler().Handle(
+            new QuickRegisterClientCommand(
+                "Ali Veli", "0555 111 22 33", "Pamuk", _speciesId, Email: "ali@example.com", ApproximateAgeMonths: 30),
+            CancellationToken.None);
+
+        clientCommand!.Email.Should().Be("ali@example.com");
+        petCommand!.ApproximateAgeMonths.Should().Be(30);
+        petCommand.BirthDate.Should().BeNull();
+        petCommand.IsNeutered.Should().BeNull();
     }
 }

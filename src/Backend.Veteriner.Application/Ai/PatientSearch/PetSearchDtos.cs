@@ -43,7 +43,7 @@ public sealed record PetSearchItemDto(
     string SpeciesName,
     string? Breed,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetGender? Sex,
-    bool IsNeutered,
+    bool? IsNeutered,
     int? AgeYears,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetStatus Status,
     Guid ClientId,

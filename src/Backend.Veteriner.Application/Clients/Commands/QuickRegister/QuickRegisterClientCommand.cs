@@ -9,10 +9,12 @@ using System.Text.Json.Serialization;
 namespace Backend.Veteriner.Application.Clients.Commands.QuickRegister;
 
 /// <summary>
-/// Randevusuz gelişte müşteri + hayvan tek işlemde. Telefon zorunludur. Alan kuralları mevcut
-/// <c>CreateClientCommand</c> / <c>CreatePetCommand</c> doğrulayıcı ve handler'larından gelir; burada yeniden yazılmaz.
-/// Başarısız sonuçta işlem geri alınır (yarım kayıt kalmaz).
+/// Randevusuz gelişte müşteri + hayvan tek işlemde. Telefon zorunludur; e-posta isteğe bağlıdır (yoksa hatırlatma ve portal
+/// daveti gönderilemez). Alan kuralları mevcut <c>CreateClientCommand</c> / <c>CreatePetCommand</c> doğrulayıcı ve
+/// handler'larından gelir; burada yeniden yazılmaz. Başarısız sonuçta işlem geri alınır (yarım kayıt kalmaz).
 /// </summary>
+/// <param name="IsNeutered"><c>null</c> = bilinmiyor.</param>
+/// <param name="ApproximateAgeMonths">Doğum tarihi bilinmiyorsa yaklaşık yaş (ay); <paramref name="BirthDate"/> ile birlikte gelemez.</param>
 public sealed record QuickRegisterClientCommand(
     string FullName,
     string Phone,
@@ -23,7 +25,9 @@ public sealed record QuickRegisterClientCommand(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetGender? Gender = null,
     DateOnly? BirthDate = null,
     string? MicrochipNumber = null,
-    bool IsNeutered = false)
+    bool? IsNeutered = null,
+    string? Email = null,
+    int? ApproximateAgeMonths = null)
     : IRequest<Result<QuickRegisterClientResultDto>>, ITransactionalRollbackOnFailureRequest, IActivationSignalRequest
 {
     public ActivationSignalKind ActivationSignal => ActivationSignalKind.ClientCreated;

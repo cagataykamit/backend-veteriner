@@ -333,7 +333,7 @@ Detay örneği:
 
 - `breedName`: katalog ırkı varsa onun adı, yoksa serbest metin ırk; ikisi de yoksa `null`. `gender`: `Male`/`Female`/`null`. `status`: `Active`/`Deceased`. `weightKg`: listede hasta profilindeki kilo; ayrıntıda (`GET …/pets/{petId}`) son kilo ölçülmüş muayenenin kilosu, yoksa profil kilosu (kg; 2026-11-22) veya `null`.
 
-Detay: liste öğesi + `isNeutered` (bool), `colorName` (katalog rengi veya `null`). Karne/küpe ve özel protokol numarası, uyarı bayrakları/notu, klinik notu, vefat tarihi **dönmez**.
+Detay: liste öğesi + `isNeutered` (bool?; `null` = bilinmiyor), `colorName` (katalog rengi veya `null`). Karne/küpe ve özel protokol numarası, uyarı bayrakları/notu, klinik notu, vefat tarihi **dönmez**.
 
 ### 6.3 `GET /links/{linkId}/pets/{petId}/vaccinations`
 

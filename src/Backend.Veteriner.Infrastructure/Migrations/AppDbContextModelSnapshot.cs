@@ -6048,6 +6048,11 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date");
 
+                    b.Property<bool>("BirthDateIsApproximate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Breed")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
@@ -6087,10 +6092,8 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<bool>("IsNeutered")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
+                    b.Property<bool?>("IsNeutered")
+                        .HasColumnType("bit");
 
                     b.Property<string>("MicrochipNumber")
                         .HasMaxLength(50)
