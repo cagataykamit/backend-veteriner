@@ -136,3 +136,28 @@ Yeni izin **yok**; seed gerekmez.
 - Tekrar koruması: her kalemin ücret `requestId`'si toplu `requestId` ve kalem kimliğinden sabit türetilir; aynı istek tekrar edilirse aynı ücretler döner.
 - Yanıt `200`: `{ "charges": [ChargeDto, …], "totalAmount": 750.00 }` (istek sırasıyla).
 - "Tümünü ücrete çevir" istemcide listedeki fiyatlı bekleyen kalemlerin kimlikleriyle aynı uçtur (kullanıcı neyin çevrildiğini görür).
+
+## Yeni kaynaklar: tedavi ve muayene ücreti (ADR-055 K3/K4, süreç denetimi 16 ve 29, 2026-11-29)
+
+| `sourceType` | Doğduğu yer | Kural |
+|---|---|---|
+| `Treatment` | `POST /treatments` gövdesinde `serviceProductId` (+ `serviceQuantity`, varsayılan 1) | Hizmet kiracının aktif `Service` ürünü olmalı; fiyatlıysa tedaviyle aynı işlemde kalem doğar. Tedavi iptal edilince bekleyen kalem düşer (`Cancelled`); çevrilmiş kalem değişmez. Tedavinin hizmeti sonradan değişmez. |
+| `ExaminationFee` | `POST /examinations` (klinik kuralı ya da `examinationFee`), `PUT /examinations/{id}/fee` | Muayenede en çok bir bekleyen ücret kalemi. `sourceId` = kalemin kendisi. Değiştirince bekleyen düşer, yenisi doğar; çevrilmiş ya da ücretsiz sayılmış ücret değişmez (`409 Examinations.FeeAlreadyDecided`). |
+
+**Muayene ücreti kuralı (tek yer: `ClinicChargeSettings`):** randevunun nedeni için tanımlı ücret hizmeti, yoksa kliniğin varsayılan muayene ücreti
+hizmeti; ikisi de yoksa ücret önerilmez. `examinationFee` verilmeyen oluşturmada kural yalnız **bugünkü** muayeneye uygulanır (geçmiş tarihli
+muayene arşiv kaydıdır). `examinationFee: { "productId": null }` = ücret yok. Bedelsiz hizmet kalem doğurmaz (K4).
+
+**Uçlar:**
+- `GET /api/v1/clinics/{clinicId}/charge-settings` → `{ defaultExaminationFeeProductId, reasonFees: [{ appointmentReasonId, productId }] }` (kayıt yoksa boş).
+- `PUT /api/v1/clinics/{clinicId}/charge-settings` (`Clinics.Update`) — aynı gövde, tamamı yazılır; ürün aktif hizmet olmalı
+  (`400 Examinations.FeeServiceInvalid`), neden bu kliniğin olmalı (`404 AppointmentReasons.NotFound`). Mevcut kalemler değişmez.
+- `GET /api/v1/examinations/fee-default?clinicId&appointmentId&visitId` (`Examinations.Read`) → `{ productId, name, unitPrice } | null`.
+- `GET /api/v1/examinations/{id}/fee` (`Examinations.Read`) → `{ fee: { productId, name, unitPrice } | null, status: "None"|"Pending"|"Converted"|"Waived", chargeSuggestionId }`.
+- `PUT /api/v1/examinations/{id}/fee` (`Examinations.Update`) `{ productId | null }` → aynı durum nesnesi.
+
+**Kesinleştirme kontrolü:** `GET /examinations/{id}/related-summary` yanıtına `chargeCount` eklendi (muayeneye bağlı iptal edilmemiş ücret sayısı;
+`Charges.Read` yoksa `null`). `chargeCount + pendingChargeCount = 0` ise panel "muayeneye ücret yazılmadı" uyarısı gösterir (engel değil).
+
+Migration: `20261129200241_AddServiceChargeSources` (`Treatments.ServiceProductId/ServiceQuantity`, `ClinicChargeSettings`,
+`ClinicReasonExaminationFees`) — yalnız yerel veritabanında.

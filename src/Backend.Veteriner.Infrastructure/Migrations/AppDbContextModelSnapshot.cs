@@ -3005,6 +3005,42 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.ToTable("ClinicAppointmentSettings", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicChargeSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DefaultExaminationFeeProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClinicId");
+
+                    b.HasIndex("DefaultExaminationFeeProductId");
+
+                    b.HasIndex("TenantId", "ClinicId")
+                        .IsUnique();
+
+                    b.ToTable("ClinicChargeSettings", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicKvkkFormTemplate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7872,6 +7908,13 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("ServiceProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ServiceQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -9283,6 +9326,66 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasForeignKey("ClinicId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicChargeSettings", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultExaminationFeeProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.OwnsMany("Backend.Veteriner.Domain.Clinics.ReasonExaminationFee", "ReasonFees", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<Guid>("AppointmentReasonId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("ClinicChargeSettingsId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("AppointmentReasonId");
+
+                            b1.HasIndex("ProductId");
+
+                            b1.HasIndex("ClinicChargeSettingsId", "AppointmentReasonId")
+                                .IsUnique();
+
+                            b1.ToTable("ClinicReasonExaminationFees", (string)null);
+
+                            b1.HasOne("Backend.Veteriner.Domain.Appointments.AppointmentReason", null)
+                                .WithMany()
+                                .HasForeignKey("AppointmentReasonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+
+                            b1.WithOwner()
+                                .HasForeignKey("ClinicChargeSettingsId");
+
+                            b1.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                                .WithMany()
+                                .HasForeignKey("ProductId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+                        });
+
+                    b.Navigation("ReasonFees");
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicKvkkFormTemplate", b =>

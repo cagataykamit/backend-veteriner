@@ -79,6 +79,7 @@ public sealed class GetExaminationRelatedSummaryQueryHandlerTests
             _imaging.Object,
             _payments.Object,
             _chargeSuggestions.Object,
+            new Mock<IReadRepository<Backend.Veteriner.Domain.Charges.Charge>>().Object,
             _permissions.Object);
 
     private void SetupTenant(Guid tenantId) => _tenantContext.SetupGet(x => x.TenantId).Returns(tenantId);

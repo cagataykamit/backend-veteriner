@@ -54,3 +54,11 @@ Backend tek doğruluk kaynağıdır. Bu belge tedavi kaydının yaşam döngüs�
 ## Güncellemede hasta ve klinik değişmez (ADR-043 AK-10) `[DEĞİŞTİ]`
 
 Kaydın hastası ve kliniği oluşturulduktan sonra değişmez (ADR-043 K6 / AK-10, 2026-11-14; kural `RecordSubjectRule`). `PUT` gövdesindeki `petId` ya da `clinicId` kayıttakinden farklıysa 400 `Treatments.SubjectChangeNotAllowed`. Yanlış hasta için kayıt gerekçeyle iptal edilir ve doğru hastaya yeni kayıt açılır. Muayene bağı aynı hasta içinde değişebilir (kilit kuralına tabi).
+
+## Hizmet kataloğundan tedavi (ADR-055 K3, süreç denetimi 16, 2026-11-29)
+
+- `POST /treatments` gövdesine isteğe bağlı `serviceProductId` (kiracının aktif `Service` ürünü) ve `serviceQuantity` (varsayılan 1) eklendi.
+  Hizmet seçilirse `title` boş bırakılabilir (hizmetin adı yazılır). Hizmet fiyatlıysa tedaviyle aynı işlemde `Treatment` kaynaklı
+  "ücret bekliyor" kalemi doğar (bkz. `CHARGE_SUGGESTION_API_CONTRACT.md`). Tedavinin hizmeti sonradan değişmez; iptal bekleyen kalemi düşürür.
+- `description` artık **isteğe bağlı** (oluşturma ve güncelleme); boşsa boş metin saklanır. `title` hizmetsiz tedavide zorunlu.
+- `GET /treatments/{id}` yanıtına `serviceProductId` ve `serviceQuantity` eklendi (hizmetsiz tedavide `null`).

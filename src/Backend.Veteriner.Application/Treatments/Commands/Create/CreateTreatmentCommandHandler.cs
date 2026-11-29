@@ -5,10 +5,13 @@ using Backend.Veteriner.Application.Treatments.Access;
 using Backend.Veteriner.Application.Examinations.Access;
 using Backend.Veteriner.Application.Examinations.Specs;
 using Backend.Veteriner.Application.Pets.Specs;
+using Backend.Veteriner.Application.Products.Specs;
 using Backend.Veteriner.Application.Tenants.Specs;
+using Backend.Veteriner.Domain.ChargeSuggestions;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Pets;
+using Backend.Veteriner.Domain.Products;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
 using Backend.Veteriner.Domain.Treatments;
@@ -26,6 +29,8 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
     private readonly IReadRepository<Pet> _pets;
     private readonly IReadRepository<Examination> _examinations;
     private readonly IRepository<Treatment> _treatmentsWrite;
+    private readonly IReadRepository<Product> _products;
+    private readonly IRepository<ChargeSuggestion> _chargeSuggestions;
     private readonly TimeProvider _timeProvider;
 
     public CreateTreatmentCommandHandler(
@@ -37,6 +42,8 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
         IReadRepository<Pet> pets,
         IReadRepository<Examination> examinations,
         IRepository<Treatment> treatmentsWrite,
+        IReadRepository<Product> products,
+        IRepository<ChargeSuggestion> chargeSuggestions,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -47,6 +54,8 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
         _pets = pets;
         _examinations = examinations;
         _treatmentsWrite = treatmentsWrite;
+        _products = products;
+        _chargeSuggestions = chargeSuggestions;
         _timeProvider = timeProvider;
     }
 
@@ -105,6 +114,7 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
         if (pet is null)
             return Result<Guid>.Failure("Pets.NotFound", "Hayvan kaydı bulunamadı veya kiracıya ait değil.");
 
+        Guid? visitId = null;
         if (request.ExaminationId is { } eid)
         {
             var exam = await _examinations.FirstOrDefaultAsync(new ExaminationByIdSpec(tenantId, eid), ct);
@@ -128,6 +138,16 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
                     "Treatments.ExaminationPetMismatch",
                     "Seçilen muayene bu hastaya ait değil.");
             }
+
+            visitId = exam.VisitId;
+        }
+
+        Product? service = null;
+        if (request.ServiceProductId is { } serviceId)
+        {
+            service = await _products.FirstOrDefaultAsync(new ProductByIdSpec(tenantId, serviceId), ct);
+            if (service is null)
+                return Result<Guid>.Failure("Products.NotFound", "Hizmet bulunamadı veya kiracıya ait değil.");
         }
 
         // Kesinleşmiş muayene yeni tedaviyi reddetmez (ADR-043 AK-6): gerekçeli sonradan ekleme olarak yazılır.
@@ -140,7 +160,7 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
             request.PetId,
             request.ExaminationId,
             treatmentUtc,
-            request.Title,
+            string.IsNullOrWhiteSpace(request.Title) && service is not null ? service.Name : request.Title!,
             request.Description,
             request.Notes,
             request.FollowUpDateUtc,
@@ -153,7 +173,25 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
                 return Result<Guid>.Failure(late.Error);
         }
 
+        if (service is not null)
+        {
+            var linked = treatment.LinkService(service, request.ServiceQuantity ?? 1m);
+            if (!linked.IsSuccess)
+                return Result<Guid>.Failure(linked.Error);
+        }
+
         await _treatmentsWrite.AddAsync(treatment, ct);
+
+        // Fiyatlı hizmet "ücret bekliyor" kalemi doğurur (ADR-018, ADR-055 K3); tedaviyle aynı SaveChanges'te yazılır.
+        if (service is not null && ChargeSuggestion.IsChargeable(service))
+        {
+            var suggestion = ChargeSuggestion.ForTreatment(treatment, service, visitId);
+            if (!suggestion.IsSuccess)
+                return Result<Guid>.Failure(suggestion.Error);
+
+            await _chargeSuggestions.AddAsync(suggestion.Value!, ct);
+        }
+
         await _treatmentsWrite.SaveChangesAsync(ct);
         return Result<Guid>.Success(treatment.Id);
     }

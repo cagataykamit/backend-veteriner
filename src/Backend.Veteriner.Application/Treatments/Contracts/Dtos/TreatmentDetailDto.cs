@@ -20,4 +20,6 @@ public sealed record TreatmentDetailDto(
     DateTime? CancelledAtUtc = null,
     string? CancelReason = null,
     bool AddedAfterFinalization = false,
-    string? LateEntryReason = null);
+    string? LateEntryReason = null,
+    Guid? ServiceProductId = null,
+    decimal? ServiceQuantity = null);

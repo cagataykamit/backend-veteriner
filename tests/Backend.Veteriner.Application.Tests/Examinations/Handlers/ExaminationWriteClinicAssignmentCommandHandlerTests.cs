@@ -53,7 +53,8 @@ public sealed class ExaminationWriteClinicAssignmentCommandHandlerTests
             new Mock<IRepository<Visit>>().Object,
             Mock.Of<IClientContext>(c => c.UserId == (Guid?)Guid.Parse("00000000-0000-0000-0000-0000000000aa")),
             new Mock<Backend.Veteriner.Application.Clinics.Veterinarians.IClinicVeterinarianReader>().Object,
-            TimeProvider.System);
+            TimeProvider.System,
+            Backend.Veteriner.Application.Tests.TestHelpers.ExaminationFeeServiceMock.WithoutSettings());
 
     private UpdateExaminationCommandHandler CreateUpdateHandler(IClinicReadScopeResolver? resolver = null)
         => new(

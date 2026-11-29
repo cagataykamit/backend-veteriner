@@ -1,3 +1,5 @@
+using Backend.Veteriner.Domain.Charges;
+using Backend.Veteriner.Domain.Products;
 using Backend.Veteriner.Domain.Shared;
 
 namespace Backend.Veteriner.Domain.Treatments;
@@ -14,7 +16,17 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
     public Guid? ExaminationId { get; private set; }
     public DateTime TreatmentDateUtc { get; private set; }
     public string Title { get; private set; } = default!;
+    /// <summary>Serbest açıklama; hizmet seçilen tedavide isteğe bağlı (boş metin, ADR-055 K3).</summary>
     public string Description { get; private set; } = default!;
+
+    /// <summary>
+    /// Tedavinin hizmet kataloğundaki karşılığı (ADR-055 K3, süreç denetimi 16): yalnız oluşturmada bağlanır, sonra değişmez. Fiyatlıysa
+    /// tedavi "ücret bekliyor" kalemi doğurur; yanlış hizmet için tedavi iptal edilip yeniden girilir (bekleyen kalem düşer).
+    /// </summary>
+    public Guid? ServiceProductId { get; private set; }
+
+    /// <summary>Hizmet miktarı (<see cref="ServiceProductId"/> doluyken dolu).</summary>
+    public decimal? ServiceQuantity { get; private set; }
     public string? Notes { get; private set; }
     public DateTime? FollowUpDateUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
@@ -49,7 +61,7 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
         Guid? examinationId,
         DateTime treatmentDateUtc,
         string title,
-        string description,
+        string? description,
         string? notes,
         DateTime? followUpDateUtc,
         DateTime utcNow)
@@ -62,8 +74,6 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
             throw new ArgumentException("PetId is invalid.", nameof(petId));
         if (string.IsNullOrWhiteSpace(title))
             throw new ArgumentException("Title is required.", nameof(title));
-        if (string.IsNullOrWhiteSpace(description))
-            throw new ArgumentException("Description is required.", nameof(description));
 
         TenantId = tenantId;
         ClinicId = clinicId;
@@ -71,7 +81,7 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
         ExaminationId = examinationId;
         TreatmentDateUtc = NormalizeUtc(treatmentDateUtc);
         Title = title.Trim();
-        Description = description.Trim();
+        Description = description?.Trim() ?? string.Empty;
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         FollowUpDateUtc = followUpDateUtc.HasValue ? NormalizeUtc(followUpDateUtc.Value) : null;
         CreatedAtUtc = utcNow;
@@ -84,7 +94,7 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
         Guid? examinationId,
         DateTime treatmentDateUtc,
         string title,
-        string description,
+        string? description,
         string? notes,
         DateTime? followUpDateUtc,
         DateTime utcNow)
@@ -100,15 +110,13 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
             return Result.Failure("Treatments.Validation", "Geçerli bir hasta seçin.");
         if (string.IsNullOrWhiteSpace(title))
             return Result.Failure("Treatments.Validation", "Başlık zorunludur.");
-        if (string.IsNullOrWhiteSpace(description))
-            return Result.Failure("Treatments.Validation", "Açıklama zorunludur.");
 
         ClinicId = clinicId;
         PetId = petId;
         ExaminationId = examinationId;
         TreatmentDateUtc = NormalizeUtc(treatmentDateUtc);
         Title = title.Trim();
-        Description = description.Trim();
+        Description = description?.Trim() ?? string.Empty;
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         FollowUpDateUtc = followUpDateUtc.HasValue ? NormalizeUtc(followUpDateUtc.Value) : null;
         UpdatedAtUtc = utcNow;
@@ -132,6 +140,23 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
         CancelledByUserId = cancellation.Value.CancelledByUserId;
         CancelReason = cancellation.Value.Reason;
         UpdatedAtUtc = utcNow;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Tedaviyi hizmet kataloğundaki kalemine bağlar (yalnız oluşturmada, bir kez): kiracının aktif hizmet türü ürünü ve geçerli miktar.
+    /// </summary>
+    public Result LinkService(Product service, decimal quantity)
+    {
+        if (ServiceProductId is not null)
+            return Result.Failure("Treatments.Validation", "Tedavinin hizmeti sonradan değiştirilemez.");
+        if (service.TenantId != TenantId || service.Kind != ProductKind.Service || !service.IsActive)
+            return Result.Failure("Treatments.ServiceInvalid", "Seçilen kalem bu kiracının aktif bir hizmeti olmalıdır.");
+        if (quantity <= 0 || quantity > Charge.MaxQuantity || decimal.Round(quantity, Charge.QuantityDecimals) != quantity)
+            return Result.Failure("Treatments.Validation", "Hizmet miktarı geçersiz.");
+
+        ServiceProductId = service.Id;
+        ServiceQuantity = quantity;
         return Result.Success();
     }
 
