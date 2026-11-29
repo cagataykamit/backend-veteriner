@@ -105,10 +105,10 @@ public sealed class MigrationSupportIntegrationTests : IClassFixture<CustomWebAp
         => await OkJsonAsync(await SendAsync(HttpMethod.Post, Url, ctx.Token, body ?? Body()));
 
     [Theory]
-    [InlineData(SubscriptionPlanCode.Basic, "Quoted")]
-    [InlineData(SubscriptionPlanCode.Pro, "Quoted")]
+    [InlineData(SubscriptionPlanCode.Basic, "Free")]
+    [InlineData(SubscriptionPlanCode.Pro, "Free")]
     [InlineData(SubscriptionPlanCode.Premium, "Free")]
-    public async Task Every_Plan_Should_Open_Request_With_Plan_Fee(SubscriptionPlanCode plan, string fee)
+    public async Task Every_Plan_Should_Open_Request_Free(SubscriptionPlanCode plan, string fee)
     {
         var ctx = await SeedAsync(plan);
 
@@ -188,7 +188,7 @@ public sealed class MigrationSupportIntegrationTests : IClassFixture<CustomWebAp
         var row = rows.Single(r => r.GetProperty("request").GetProperty("id").GetGuid() == id);
         row.GetProperty("tenantName").GetString().Should().Be(ctx.TenantName);
         row.GetProperty("nextStatuses").EnumerateArray().Select(s => s.GetString()).Should().Equal("InReview");
-        row.GetProperty("request").GetProperty("migration").GetProperty("fee").GetString().Should().Be("Quoted");
+        row.GetProperty("request").GetProperty("migration").GetProperty("fee").GetString().Should().Be("Free");
 
         var all = await OkJsonAsync(await SendAsync(HttpMethod.Get, $"{AdminUrl}?pageSize=200", admin));
         all.GetProperty("items").EnumerateArray().Select(r => r.GetProperty("request").GetProperty("id").GetGuid()).Should().Contain(id);
