@@ -141,6 +141,19 @@ public sealed class ServiceChargeSourcesEndpointTests : IClassFixture<CustomWebA
         (await IntegrationTestProblemDetails.ReadCodeAsync(response)).Should().Be("Examinations.FeeServiceInvalid");
     }
 
+    [Fact]
+    public async Task Product_List_Should_Filter_By_Kind_For_Service_Pickers()
+    {
+        var ctx = await SeedAsync();
+        var http = await ClientAsync(ctx);
+
+        var response = await http.GetAsync("/api/v1/products?kind=Service&isActive=true&pageSize=200");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var items = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToList();
+        items.Should().BeEquivalentTo([ctx.GeneralServiceId, ctx.ControlServiceId], "stoklu ürün hizmet seçicisinde yer almaz");
+    }
+
     private static async Task<Guid> CreateExaminationAsync(HttpClient http, SeedCtx ctx, Guid? appointmentId, object? fee)
     {
         var response = await http.PostAsJsonAsync("/api/v1/examinations", new
