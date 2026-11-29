@@ -103,3 +103,14 @@ public sealed class ChargeSuggestionsBySourcesSpec : Specification<ChargeSuggest
         Query.Where(s => s.TenantId == tenantId && s.SourceType == sourceType && sourceIds.Contains(s.SourceId));
     }
 }
+
+/// <summary>Kimlikleri verilen kalemler (salt okunur); toplu çevirmenin ön denetimi için.</summary>
+public sealed class ChargeSuggestionsByIdsSpec : Specification<ChargeSuggestion>
+{
+    public ChargeSuggestionsByIdsSpec(Guid tenantId, IReadOnlyCollection<Guid> ids)
+    {
+        var idList = ids.ToArray();
+        Query.AsNoTracking();
+        Query.Where(s => s.TenantId == tenantId && idList.Contains(s.Id));
+    }
+}

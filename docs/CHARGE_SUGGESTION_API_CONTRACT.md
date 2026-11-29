@@ -124,3 +124,15 @@ Yeni izin **yok**; seed gerekmez.
 - Çevirme ve ücretsiz sayma diğer kalemlerle aynıdır. Ürün olmadığından ücret satır türü varsayılan (hizmet) kalır.
 - Pakete dahil bir uygulama iptal edilirse paket kalemi değişmez (fiyat paketindir); gerekiyorsa resepsiyon kalemi düzeltir/ücretsiz sayar.
 - `ChargeSuggestionDto.productId` artık `guid?` (yalnız paket kaleminde `null`). Migration `AddExaminationPackagePrice`: `ChargeSuggestions.ProductId` boş olabilir.
+
+## Toplu ücrete çevirme (ADR-055 K1, süreç denetimi 28, 2026-11-29)
+
+`POST /api/v1/charge-suggestions/convert-batch` — `Charges.Create`. Gövde: `{ "ids": ["guid", …], "requestId": "guid" }` (1–200 kalem).
+
+- Kalemler katalog değerleriyle (açıklama, miktar, birim fiyat) **tek transaction'da** çevrilir; her kalem tekli çevirmeyle aynı kurallardan geçer.
+  Biri başarısız olursa **hiçbiri** çevrilmez (ücretler geri alınır, kalemler `Pending` kalır).
+- Fiyatsız kalem varsa hiçbir şey yazılmadan `400 ChargeSuggestions.PriceRequired`; mesaj kalemin adını söyler (fiyat tek tek girilir).
+- Bir kalem başka bir kararla değişmişse tekli uçtaki kod döner (ör. `409 ChargeSuggestions.AlreadyConverted`); mesaj kalemin adıyla başlar.
+- Tekrar koruması: her kalemin ücret `requestId`'si toplu `requestId` ve kalem kimliğinden sabit türetilir; aynı istek tekrar edilirse aynı ücretler döner.
+- Yanıt `200`: `{ "charges": [ChargeDto, …], "totalAmount": 750.00 }` (istek sırasıyla).
+- "Tümünü ücrete çevir" istemcide listedeki fiyatlı bekleyen kalemlerin kimlikleriyle aynı uçtur (kullanıcı neyin çevrildiğini görür).

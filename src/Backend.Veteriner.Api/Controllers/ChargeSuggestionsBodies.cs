@@ -8,3 +8,10 @@ public sealed class ConvertChargeSuggestionBody
     public decimal? UnitPrice { get; init; }
     public Guid? RequestId { get; init; }
 }
+
+/// <summary>POST /charge-suggestions/convert-batch gövdesi.</summary>
+public sealed class ConvertChargeSuggestionsBatchBody
+{
+    public IReadOnlyList<Guid>? Ids { get; init; }
+    public Guid RequestId { get; init; }
+}

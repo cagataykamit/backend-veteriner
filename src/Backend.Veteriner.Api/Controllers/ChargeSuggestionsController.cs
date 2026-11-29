@@ -4,6 +4,7 @@ using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Charges.Contracts.Dtos;
 using Backend.Veteriner.Application.ChargeSuggestions.Commands.Convert;
+using Backend.Veteriner.Application.ChargeSuggestions.Commands.ConvertBatch;
 using Backend.Veteriner.Application.ChargeSuggestions.Commands.Waive;
 using Backend.Veteriner.Application.ChargeSuggestions.Contracts.Dtos;
 using Backend.Veteriner.Application.ChargeSuggestions.Queries.GetList;
@@ -93,6 +94,27 @@ public sealed class ChargeSuggestionsController : ControllerBase
             "Charges",
             new { version = HttpContext.RequestedApiVersion?.ToString() ?? "1.0", id = created.Charge.Id },
             created);
+    }
+
+    /// <summary>
+    /// Seçilen kalemleri katalog değerleriyle tek istekte, atomik olarak ücrete çevirir (ADR-055 K1; en çok 200). Biri başarısız olursa
+    /// hiçbiri çevrilmez. Fiyatsız kalem varsa 400 <c>ChargeSuggestions.PriceRequired</c>. Aynı <c>requestId</c> ile tekrar aynı ücretleri döndürür.
+    /// </summary>
+    [HttpPost("convert-batch")]
+    [Authorize(Policy = PermissionCatalog.Charges.Create)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(ChargeSuggestionBatchConvertResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ConvertBatch([FromBody] ConvertChargeSuggestionsBatchBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new ConvertChargeSuggestionsBatchCommand(body.Ids ?? [], body.RequestId), ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>Kalemi gerekçeyle ücretsiz sayar (5-500 karakter); geri alınmaz.</summary>

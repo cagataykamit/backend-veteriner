@@ -38,6 +38,8 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
     public const string AlreadyConvertedCode = "ChargeSuggestions.AlreadyConverted";
     public const string AlreadyWaivedCode = "ChargeSuggestions.AlreadyWaived";
     public const string SourceVoidedCode = "ChargeSuggestions.SourceAlreadyVoided";
+    /// <summary>Fiyatsız kalem toplu çevrilemez; tutar tek tek girilir (ADR-055 K1).</summary>
+    public const string PriceRequiredCode = "ChargeSuggestions.PriceRequired";
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid TenantId { get; private set; }
