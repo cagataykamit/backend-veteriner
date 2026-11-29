@@ -1,4 +1,4 @@
-# Lab test kataloğu API sözleşmesi — ADR-055 K5 (süreç denetimi 22, 2026-11-29)
+# Lab test kataloğu API sözleşmesi — ADR-056 K5 (süreç denetimi 22, 2026-11-29)
 
 Lab istemi serbest metin yerine katalogdan seçilir; sonuç satırları tanımın parametrelerinden, hastanın türüne göre referans aralığıyla dolar.
 Satır modeli değişmez (`LAB_RESULT_LINES_API_CONTRACT.md`): şablon yalnız formu doldurur, kaydedilen değerler satırlarda kopya olarak durur.

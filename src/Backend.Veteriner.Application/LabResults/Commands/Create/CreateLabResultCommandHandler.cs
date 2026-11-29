@@ -180,7 +180,7 @@ public sealed class CreateLabResultCommandHandler : IRequestHandler<CreateLabRes
         if (exam is { IsFinalized: true })
             entity.MarkAddedAfterFinalization();
 
-        // Katalog tanımı ve (fiyatlıysa) lab ücreti kalemi istemle aynı SaveChanges'te (ADR-055 K5).
+        // Katalog tanımı ve (fiyatlıysa) lab ücreti kalemi istemle aynı SaveChanges'te (ADR-056 K5).
         if (definition is not null)
         {
             var applied = await _catalog.ApplyOnCreateAsync(entity, definition, ct);

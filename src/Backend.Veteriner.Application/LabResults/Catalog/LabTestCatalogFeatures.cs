@@ -53,7 +53,7 @@ public sealed class VisibleLabTestDefinitionByIdSpec : Specification<LabTestDefi
 }
 
 /// <summary>
-/// Lab test kataloğu kuralları (ADR-055 K5) — uygulama tarafında tek yer: tanım görünürlüğü, istemin tanıma bağlanması ve ücret kalemi.
+/// Lab test kataloğu kuralları (ADR-056 K5) — uygulama tarafında tek yer: tanım görünürlüğü, istemin tanıma bağlanması ve ücret kalemi.
 /// </summary>
 public sealed class LabTestCatalogService
 {

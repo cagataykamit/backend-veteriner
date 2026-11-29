@@ -97,7 +97,7 @@ public sealed class ChargeSuggestionsController : ControllerBase
     }
 
     /// <summary>
-    /// Seçilen kalemleri katalog değerleriyle tek istekte, atomik olarak ücrete çevirir (ADR-055 K1; en çok 200). Biri başarısız olursa
+    /// Seçilen kalemleri katalog değerleriyle tek istekte, atomik olarak ücrete çevirir (ADR-056 K1; en çok 200). Biri başarısız olursa
     /// hiçbiri çevrilmez. Fiyatsız kalem varsa 400 <c>ChargeSuggestions.PriceRequired</c>. Aynı <c>requestId</c> ile tekrar aynı ücretleri döndürür.
     /// </summary>
     [HttpPost("convert-batch")]

@@ -14,7 +14,7 @@ public sealed class ProductStock : IClinicScoped, ITenantOwned
     public DateTime UpdatedAtUtc { get; private set; }
 
     /// <summary>
-    /// Stoktan fazla uygulama kaydedildiğinde işaretlenir (ADR-055 K6): eldeki miktar fiziksel sayımla doğrulanmalıdır. Miktar eksiye
+    /// Stoktan fazla uygulama kaydedildiğinde işaretlenir (ADR-056 K6): eldeki miktar fiziksel sayımla doğrulanmalıdır. Miktar eksiye
     /// düşmüş olabilir. Bu ürünü kapsayan sayım oturumu tamamlanınca temizlenir (<see cref="MarkCounted"/>).
     /// </summary>
     public DateTime? CountRequiredSinceUtc { get; private set; }
@@ -76,7 +76,7 @@ public sealed class ProductStock : IClinicScoped, ITenantOwned
     }
 
     /// <summary>
-    /// Stoktan fazla tüketim (ADR-055 K6, yalnız uygulama kaydı): miktarın tamamı düşülür, eldeki miktar eksiye inebilir. Eldeki
+    /// Stoktan fazla tüketim (ADR-056 K6, yalnız uygulama kaydı): miktarın tamamı düşülür, eldeki miktar eksiye inebilir. Eldeki
     /// (eksi değilse) miktarı aşan kısım döner ve ürün "sayım gerekli" olarak işaretlenir.
     /// </summary>
     public decimal ConsumeAllowingShortage(decimal amount, DateTime utcNow)
@@ -94,7 +94,7 @@ public sealed class ProductStock : IClinicScoped, ITenantOwned
         return shortage;
     }
 
-    /// <summary>Parti sayımı farkı (ADR-055 K7): toplam farkla değişir; eksi stoklu üründe sonuç geçici olarak eksi kalabilir.</summary>
+    /// <summary>Parti sayımı farkı (ADR-056 K7): toplam farkla değişir; eksi stoklu üründe sonuç geçici olarak eksi kalabilir.</summary>
     public void AdjustBy(decimal delta, DateTime utcNow)
     {
         QuantityOnHand += delta;

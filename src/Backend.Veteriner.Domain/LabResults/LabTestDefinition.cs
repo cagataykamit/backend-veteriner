@@ -4,7 +4,7 @@ using Backend.Veteriner.Domain.Shared;
 namespace Backend.Veteriner.Domain.LabResults;
 
 /// <summary>
-/// Lab test kataloğu tanımı (ADR-055 K5, süreç denetimi 22): test ya da panel şablonu (ör. Hemogram, Biyokimya) ve parametreleri (birim,
+/// Lab test kataloğu tanımı (ADR-056 K5, süreç denetimi 22): test ya da panel şablonu (ör. Hemogram, Biyokimya) ve parametreleri (birim,
 /// referans aralığı, türe göre aralık). <see cref="TenantId"/> boşsa sistem şablonudur ve kiracı değiştiremez; kiracı kopyalayıp kendi
 /// cihazının aralıklarıyla düzenler. Kiracı tanımı bir hizmete bağlanabilir: istem fiyatlıysa "ücret bekliyor" kalemi doğar.
 /// </summary>

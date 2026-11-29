@@ -4,7 +4,7 @@ using AwesomeAssertions;
 
 namespace Backend.Veteriner.Domain.Tests.LabResults;
 
-/// <summary>ADR-055 K5 (süreç denetimi 22): lab test tanımı, türe özgü şablon, sistem kilidi, kopya ve ücret hizmeti kuralları.</summary>
+/// <summary>ADR-056 K5 (süreç denetimi 22): lab test tanımı, türe özgü şablon, sistem kilidi, kopya ve ücret hizmeti kuralları.</summary>
 public sealed class LabTestDefinitionTests
 {
     private static readonly Guid Dog = Guid.NewGuid();

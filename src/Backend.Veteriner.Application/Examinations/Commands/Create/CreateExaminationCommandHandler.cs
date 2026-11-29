@@ -289,7 +289,7 @@ public sealed class CreateExaminationCommandHandler : IRequestHandler<CreateExam
             await _appointmentsWrite.UpdateAsync(appt, ct);
         }
 
-        // Muayene ücreti (ADR-055 K4): seçilen ya da klinik kuralından gelen fiyatlı hizmet "ücret bekliyor" kalemi doğurur.
+        // Muayene ücreti (ADR-056 K4): seçilen ya da klinik kuralından gelen fiyatlı hizmet "ücret bekliyor" kalemi doğurur.
         var fee = await _fees.ApplyOnCreateAsync(examination, appt?.ReasonId, request.ExaminationFee, utcNow, ct);
         if (!fee.IsSuccess)
             return Result<ExaminationWriteResultDto>.Failure(fee.Error);

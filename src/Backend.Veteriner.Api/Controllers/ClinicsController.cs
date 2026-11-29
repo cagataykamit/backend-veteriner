@@ -154,7 +154,7 @@ public sealed class ClinicsController : ControllerBase
         return result.ToActionResult(this);
     }
 
-    /// <summary>Kliniğin muayene ücreti ayarı (ADR-055 K4): varsayılan ücret hizmeti ve randevu nedenine göre ücretler.</summary>
+    /// <summary>Kliniğin muayene ücreti ayarı (ADR-056 K4): varsayılan ücret hizmeti ve randevu nedenine göre ücretler.</summary>
     [HttpGet("{id:guid}/charge-settings")]
     [Authorize]
     [ProducesResponseType(typeof(Backend.Veteriner.Application.Clinics.ChargeSettings.ClinicChargeSettingsDto), StatusCodes.Status200OK)]

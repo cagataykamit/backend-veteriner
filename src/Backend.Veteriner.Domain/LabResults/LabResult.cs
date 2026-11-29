@@ -45,7 +45,7 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
     /// </summary>
     public bool AddedAfterFinalization { get; private set; }
 
-    /// <summary>İstemin lab test kataloğundaki tanımı (ADR-055 K5); serbest metinle girilen istemde boş. Yalnız oluşturmada bağlanır.</summary>
+    /// <summary>İstemin lab test kataloğundaki tanımı (ADR-056 K5); serbest metinle girilen istemde boş. Yalnız oluşturmada bağlanır.</summary>
     public Guid? LabTestDefinitionId { get; private set; }
 
     /// <summary>Yeni kayıtlarda true; yorum gerekmiyor sayılan eski (migration ile gelen) kayıtlarda false.</summary>

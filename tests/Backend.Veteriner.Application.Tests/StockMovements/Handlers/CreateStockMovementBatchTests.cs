@@ -382,7 +382,7 @@ public sealed class CreateStockMovementBatchTests
         var result = await CreateHandler(a, b).Handle(
             Cmd(StockMovementType.Out, 4m, notExpiredOn: Today), CancellationToken.None);
 
-        // Eksik stok değil, bölme gerekir: ayrı kod, onaylı eksik stok yolu sunulmaz (ADR-055 K6).
+        // Eksik stok değil, bölme gerekir: ayrı kod, onaylı eksik stok yolu sunulmaz (ADR-056 K6).
         result.Error.Code.Should().Be(StockBatchResolver.SplitRequiredCode);
         result.Error.Message.Should().Contain("tek bir parti");
     }

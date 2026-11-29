@@ -215,7 +215,7 @@ public sealed class CreateStockMovementCommandHandler
                     "Çıkış için yeterli stok yok.");
 
                 // Süresi geçmiş partiyi dışlayan çıkışta (uygulama) mesajı çözücü üretir: kullanılabilir/süresi geçmiş miktarı söyler.
-                // Sayım bekleyen üründe toplam eksi olabilir; partide bakiye varsa karar çözücünündür (ADR-055 K6).
+                // Sayım bekleyen üründe toplam eksi olabilir; partide bakiye varsa karar çözücünündür (ADR-056 K6).
                 if (onHand < request.Quantity && request.NotExpiredOn is null && !request.AllowShortage && stock?.CountRequired != true)
                     return insufficient;
 
@@ -232,14 +232,14 @@ public sealed class CreateStockMovementCommandHandler
                 if (!consumption.IsSuccess && !(shortageAllowed && IsShortfall(consumption.Error)))
                     return Result<StockMovementCreateResult>.Failure(consumption.Error);
 
-                // Partiden düşümde parti kalanı belirleyicidir: ürün toplamı onaylı eksik stoktan dolayı eksi olabilir (ADR-055 K6).
+                // Partiden düşümde parti kalanı belirleyicidir: ürün toplamı onaylı eksik stoktan dolayı eksi olabilir (ADR-056 K6).
                 var batchCovers = consumption.IsSuccess && consumption.Value is not null;
                 if (!consumption.IsSuccess || stock is null || (!batchCovers && onHand < request.Quantity))
                 {
                     if (!shortageAllowed)
                         return insufficient;
 
-                    // Onaylı eksik stok (ADR-055 K6): tamamı partisiz bakiyeden düşer, eksik kısım harekette tutulur, ürün sayım bekler.
+                    // Onaylı eksik stok (ADR-056 K6): tamamı partisiz bakiyeden düşer, eksik kısım harekette tutulur, ürün sayım bekler.
                     movement = CreateMovementEntity(
                         tenantId, request, occurredAtUtc, createdBy, referenceId, StockMovementType.Out, request.Quantity, utcNow);
                     var shortMovement = movement;
@@ -424,7 +424,7 @@ public sealed class CreateStockMovementCommandHandler
             new StockMovementCreateResult(movement.ToDto(product, categoryName, clinic.Name), true));
     }
 
-    /// <summary>Eksik stok yolu (ADR-055 K6): onaylı istek, parti seçilmemiş, lot/SKT zorunlu olmayan ürün.</summary>
+    /// <summary>Eksik stok yolu (ADR-056 K6): onaylı istek, parti seçilmemiş, lot/SKT zorunlu olmayan ürün.</summary>
     internal static bool ShortageAllowed(CreateStockMovementCommand request, Product product)
         => request.AllowShortage && request.BatchId is null && !product.RequiresLotAndExpiry;
 

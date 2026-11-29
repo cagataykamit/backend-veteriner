@@ -39,7 +39,7 @@ public sealed class ChargesController : ControllerBase
     }
 
     /// <summary>
-    /// Aynı müşteri/hasta/geliş/muayene için birden çok ücret satırını tek istekte, atomik ekler (ADR-055 K2; en çok 50 satır). Her satır tekli
+    /// Aynı müşteri/hasta/geliş/muayene için birden çok ücret satırını tek istekte, atomik ekler (ADR-056 K2; en çok 50 satır). Her satır tekli
     /// ücretle aynı kurallardan geçer; biri geçersizse hiçbiri kaydedilmez (mesaj satır numarasıyla başlar). <c>requestId</c> zorunlu;
     /// aynı istek aynı ücretleri döndürür (<c>created: false</c>).
     /// </summary>

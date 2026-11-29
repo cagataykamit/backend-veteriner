@@ -464,7 +464,7 @@ public sealed class ChargesIntegrationTests : IClassFixture<CustomWebApplication
         logs.Should().Contain(l => !l.Success);
     }
 
-    // ---- Çok kalemli ücret (ADR-055 K2, süreç denetimi 30) ----
+    // ---- Çok kalemli ücret (ADR-056 K2, süreç denetimi 30) ----
 
     [Fact]
     public async Task Create_Batch_Should_Write_All_Lines_Atomically_And_Replay_By_RequestId()

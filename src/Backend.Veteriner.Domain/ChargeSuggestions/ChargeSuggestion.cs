@@ -33,17 +33,17 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
     public const string ExaminationPackageSource = "ExaminationPackage";
 
     /// <summary>
-    /// Kaynak türü: hizmet kataloğundan seçilen tedavi (ADR-055 K3, süreç denetimi 16). Tedavi iptal edilirse bekleyen kalem düşer.
+    /// Kaynak türü: hizmet kataloğundan seçilen tedavi (ADR-056 K3, süreç denetimi 16). Tedavi iptal edilirse bekleyen kalem düşer.
     /// </summary>
     public const string TreatmentSource = "Treatment";
 
     /// <summary>
-    /// Kaynak türü: muayene ücreti (ADR-055 K4, süreç denetimi 29). Muayeneyle aynı işlemde klinik ücret kuralından (<c>ClinicChargeSettings</c>) doğar;
+    /// Kaynak türü: muayene ücreti (ADR-056 K4, süreç denetimi 29). Muayeneyle aynı işlemde klinik ücret kuralından (<c>ClinicChargeSettings</c>) doğar;
     /// muayenede en çok bir bekleyen ücret kalemi olur. Ücret değiştirilince bekleyen kalem düşer ve yenisi doğar (<see cref="SourceId"/> = <see cref="Id"/>).
     /// </summary>
     public const string ExaminationFeeSource = "ExaminationFee";
 
-    /// <summary>Kaynak türü: ücret hizmetine bağlı lab test tanımından istem (ADR-055 K5, süreç denetimi 29). İstem iptal edilince bekleyen kalem düşer.</summary>
+    /// <summary>Kaynak türü: ücret hizmetine bağlı lab test tanımından istem (ADR-056 K5, süreç denetimi 29). İstem iptal edilince bekleyen kalem düşer.</summary>
     public const string LabResultSource = "LabResult";
 
     public const string PackageUnit = "Paket";
@@ -54,7 +54,7 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
     public const string AlreadyConvertedCode = "ChargeSuggestions.AlreadyConverted";
     public const string AlreadyWaivedCode = "ChargeSuggestions.AlreadyWaived";
     public const string SourceVoidedCode = "ChargeSuggestions.SourceAlreadyVoided";
-    /// <summary>Fiyatsız kalem toplu çevrilemez; tutar tek tek girilir (ADR-055 K1).</summary>
+    /// <summary>Fiyatsız kalem toplu çevrilemez; tutar tek tek girilir (ADR-056 K1).</summary>
     public const string PriceRequiredCode = "ChargeSuggestions.PriceRequired";
 
     public Guid Id { get; private set; } = Guid.NewGuid();

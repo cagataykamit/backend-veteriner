@@ -10,10 +10,10 @@ public enum StockCountStatus
 }
 
 /// <summary>
-/// Stok sayım oturumu (ADR-055 K7, süreç denetimi 45). Başlarken her ürünün parti ve partisiz bakiyesi beklenen miktar olarak saklanır;
+/// Stok sayım oturumu (ADR-056 K7, süreç denetimi 45). Başlarken her ürünün parti ve partisiz bakiyesi beklenen miktar olarak saklanır;
 /// personel sayılanı girer. Tamamlanınca her satırın farkı (<c>sayılan − beklenen</c>) o andaki bakiyeye bir düzeltme hareketiyle uygulanır;
 /// sayım sırasında olan uygulama ve girişler böylece kaybolmaz. Sayımda bulunan, sistemde olmayan parti yeni parti olarak girilir.
-/// Tüm satırları sayılan ürünün "sayım gerekli" işareti (ADR-055 K6) kalkar. Klinikte aynı anda tek taslak sayım olur.
+/// Tüm satırları sayılan ürünün "sayım gerekli" işareti (ADR-056 K6) kalkar. Klinikte aynı anda tek taslak sayım olur.
 /// </summary>
 public sealed class StockCount : AggregateRoot, ITenantOwned, IClinicScoped
 {

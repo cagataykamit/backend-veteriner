@@ -3,7 +3,7 @@ using Backend.Veteriner.Domain.Charges;
 
 namespace Backend.Veteriner.Application.Charges.Specs;
 
-/// <summary>Muayeneye bağlı iptal edilmemiş ücretler (sayım için); kesinleştirme kontrolünün "ücret yazıldı mı" sorusu (ADR-055 K4).</summary>
+/// <summary>Muayeneye bağlı iptal edilmemiş ücretler (sayım için); kesinleştirme kontrolünün "ücret yazıldı mı" sorusu (ADR-056 K4).</summary>
 public sealed class ActiveChargesForExaminationSpec : Specification<Charge>
 {
     public ActiveChargesForExaminationSpec(Guid tenantId, Guid? clinicId, Guid examinationId)

@@ -8,7 +8,7 @@ namespace Backend.Veteriner.Application.Examinations.Contracts.Dtos;
 
 /// <summary>
 /// <see cref="PendingChargeCount"/>: muayeneye bağlı "ücret bekliyor" kalemi sayısı (ADR-018); <see cref="ChargeCount"/>: muayeneye bağlı iptal
-/// edilmemiş ücret sayısı (ADR-055 K4; ikisi de sıfırsa kesinleştirme "ücret yok" uyarısı verir). <c>Charges.Read</c> yoksa ikisi de <c>null</c>.
+/// edilmemiş ücret sayısı (ADR-056 K4; ikisi de sıfırsa kesinleştirme "ücret yok" uyarısı verir). <c>Charges.Read</c> yoksa ikisi de <c>null</c>.
 /// </summary>
 public sealed record ExaminationRelatedSummaryDto(
     Guid ExaminationId,

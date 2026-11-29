@@ -169,7 +169,7 @@ public sealed class AdministrationsEndpointTests : IClassFixture<CustomWebApplic
 
         var response = await PostAsync(ClientFor(ctx), ctx, 5m);
 
-        // ADR-055 K6: onaysız istek kaydetmez, onay ister (409).
+        // ADR-056 K6: onaysız istek kaydetmez, onay ister (409).
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await ReadProblemCodeAsync(response)).Should().Be("Administrations.StockShortageConfirmationRequired");
         (await GetStockAsync(ctx)).Should().Be(2m);

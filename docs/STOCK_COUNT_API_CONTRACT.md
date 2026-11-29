@@ -1,4 +1,4 @@
-# Stok sayım oturumu API sözleşmesi — ADR-055 K7 (süreç denetimi 45, 2026-11-29)
+# Stok sayım oturumu API sözleşmesi — ADR-056 K7 (süreç denetimi 45, 2026-11-29)
 
 Fiziksel sayım farkı elle giriş/çıkışla değil, sayım oturumuyla düzeltilir. Oturum başlarken beklenen bakiyeler saklanır; personel sayılanı
 girer; tamamlamada her satırın farkı tek işlemde düzeltme hareketi olarak yazılır. Kayıt ve hareketler denetim izidir; sayım silinmez.
@@ -9,7 +9,7 @@ girer; tamamlamada her satırın farkı tek işlemde düzeltme hareketi olarak y
 - **Satır türleri:**
   - **Parti satırı** (`batchId` dolu): bakiyesi olan parti; `lotNumber`, `expiryDate` gösterim içindir.
   - **Partisiz satır** (`isUnbatched: true`): ürün toplamı − parti kalanları. Lot zorunlu olmayan üründe her zaman (etiketsiz bulunanlar için),
-    lot zorunlu üründe yalnız bakiye varsa. Beklenen miktar eksi olabilir (onaylı eksik stok, ADR-055 K6).
+    lot zorunlu üründe yalnız bakiye varsa. Beklenen miktar eksi olabilir (onaylı eksik stok, ADR-056 K6).
   - **Bulunan parti** (`isFoundBatch: true`): sistemde olmayan, sayımda bulunan lot; tamamlamada yeni parti olarak girilir (`In`).
 - **Fark:** `difference = countedQuantity − expectedQuantity`. Sayılmamış satır (`countedQuantity: null`) değişmez.
 - **Tamamlama kuralı (tek yer: `CompleteStockCountCommandHandler`):** fark **o anki** bakiyeye eklenir; sayım sırasında yapılan uygulama ve

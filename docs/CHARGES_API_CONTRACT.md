@@ -115,7 +115,7 @@ Kurallar:
 - Veri modeli: `Charges` tablosu; `(TenantId, ClientId)`, `(TenantId, ClinicId, CreatedAtUtc)`, `(TenantId, VisitId)`, `(TenantId, ExaminationId)` indeksleri; `(TenantId, RequestId)` filtreli benzersiz indeks (`RequestId IS NOT NULL`). Tutar `decimal(18,2)`, miktar `decimal(18,3)`.
 - Dilim 2 `Charge`'a ödenen tutar sayacı ve eşzamanlılık belirteci ekler (migration o dilimde).
 
-## Çok kalemli ücret (ADR-055 K2, süreç denetimi 30, 2026-11-29)
+## Çok kalemli ücret (ADR-056 K2, süreç denetimi 30, 2026-11-29)
 
 `POST /api/v1/charges/batch` — `Charges.Create`. Aynı müşteri, hasta, geliş ve muayene için birden çok satır tek istekte:
 

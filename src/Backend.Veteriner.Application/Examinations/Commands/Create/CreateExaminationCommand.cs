@@ -10,7 +10,7 @@ namespace Backend.Veteriner.Application.Examinations.Commands.Create;
 /// <summary>
 /// Klinik metin alanları audit yüküne yazılmaz (<c>JsonIgnore</c>).
 /// Muayene, geliş durumu ve bağlı randevunun tamamlanması tek veritabanı işleminde yazılır; randevu tamamlanamazsa muayene de kalmaz.
-/// <see cref="ExaminationFee"/> (ADR-055 K4): ücret seçimi (boş ürün = ücret yok); verilmezse bugünkü muayenede klinik kuralı (randevu nedeni,
+/// <see cref="ExaminationFee"/> (ADR-056 K4): ücret seçimi (boş ürün = ücret yok); verilmezse bugünkü muayenede klinik kuralı (randevu nedeni,
 /// yoksa varsayılan) uygulanır. Fiyatlı ücret hizmeti muayeneyle aynı işlemde "ücret bekliyor" kalemi doğurur.
 /// </summary>
 public sealed record CreateExaminationCommand(

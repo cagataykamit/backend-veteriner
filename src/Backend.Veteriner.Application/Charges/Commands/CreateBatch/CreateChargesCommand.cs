@@ -12,7 +12,7 @@ namespace Backend.Veteriner.Application.Charges.Commands.CreateBatch;
 public sealed record CreateChargeLineDto(string? Description, decimal Quantity, decimal UnitPrice, ChargeTaxDto? Tax = null);
 
 /// <summary>
-/// POST /api/v1/charges/batch (ADR-055 K2, süreç denetimi 30): aynı müşteri, hasta, geliş ve muayene için birden çok ücret satırı tek istekte.
+/// POST /api/v1/charges/batch (ADR-056 K2, süreç denetimi 30): aynı müşteri, hasta, geliş ve muayene için birden çok ücret satırı tek istekte.
 /// Her satır <see cref="CreateChargeCommand"/> ile yazılır (ücret kuralları tek yerde); satırlar tek transaction'dadır, biri geçersizse
 /// hiçbiri kalmaz. <see cref="RequestId"/> zorunludur: satırın ücret requestId'si ondan ve satır sırasından türetilir, tekrar aynı ücretleri döndürür.
 /// </summary>

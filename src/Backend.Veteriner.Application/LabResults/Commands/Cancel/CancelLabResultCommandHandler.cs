@@ -95,7 +95,7 @@ public sealed class CancelLabResultCommandHandler
             tenantId, StoredFileOwnerType.LabResult, existing.Id, userId, existing.CancelledAtUtc!.Value, ct);
         existing.SetExpectedRowVersion(expectedRowVersion);
 
-        // Lab ücreti bekleyen kalemi istemle birlikte düşer (ADR-018 K6, ADR-055 K5); çevrilmiş kalem değişmez.
+        // Lab ücreti bekleyen kalemi istemle birlikte düşer (ADR-018 K6, ADR-056 K5); çevrilmiş kalem değişmez.
         var suggestion = await _chargeSuggestions.FirstOrDefaultAsync(
             new ChargeSuggestions.Specs.ChargeSuggestionBySourceForUpdateSpec(tenantId, Domain.ChargeSuggestions.ChargeSuggestion.LabResultSource, existing.Id), ct);
         if (suggestion is not null && suggestion.CancelForVoidedSource(userId, utcNow))

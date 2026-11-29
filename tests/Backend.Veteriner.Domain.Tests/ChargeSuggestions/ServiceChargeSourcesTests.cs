@@ -8,7 +8,7 @@ using AwesomeAssertions;
 namespace Backend.Veteriner.Domain.Tests.ChargeSuggestions;
 
 /// <summary>
-/// ADR-055 K3/K4 (süreç denetimi 16, 29): hizmet seçilen tedavi ve muayene ücreti "ücret bekliyor" kalemi doğurur; muayene ücreti kuralı
+/// ADR-056 K3/K4 (süreç denetimi 16, 29): hizmet seçilen tedavi ve muayene ücreti "ücret bekliyor" kalemi doğurur; muayene ücreti kuralı
 /// randevu nedeni, yoksa klinik varsayılanıdır.
 /// </summary>
 public sealed class ServiceChargeSourcesTests

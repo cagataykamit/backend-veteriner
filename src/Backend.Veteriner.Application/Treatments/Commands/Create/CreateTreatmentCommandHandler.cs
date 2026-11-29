@@ -182,7 +182,7 @@ public sealed class CreateTreatmentCommandHandler : IRequestHandler<CreateTreatm
 
         await _treatmentsWrite.AddAsync(treatment, ct);
 
-        // Fiyatlı hizmet "ücret bekliyor" kalemi doğurur (ADR-018, ADR-055 K3); tedaviyle aynı SaveChanges'te yazılır.
+        // Fiyatlı hizmet "ücret bekliyor" kalemi doğurur (ADR-018, ADR-056 K3); tedaviyle aynı SaveChanges'te yazılır.
         if (service is not null && ChargeSuggestion.IsChargeable(service))
         {
             var suggestion = ChargeSuggestion.ForTreatment(treatment, service, visitId);

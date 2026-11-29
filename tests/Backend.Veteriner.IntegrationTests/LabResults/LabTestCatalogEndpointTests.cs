@@ -19,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Backend.IntegrationTests.LabResults;
 
 /// <summary>
-/// ADR-055 K5 (süreç denetimi 22) gerçek veritabanında: Hemogram ve Biyokimya hazır gelir; şablon hayvanın türüne göre referans aralığı verir;
+/// ADR-056 K5 (süreç denetimi 22) gerçek veritabanında: Hemogram ve Biyokimya hazır gelir; şablon hayvanın türüne göre referans aralığı verir;
 /// sistem şablonu değişmez (409), kopyalanıp düzenlenir; ücret hizmetine bağlı tanımla açılan istem "ücret bekliyor" kalemi doğurur,
 /// test adı boşsa tanımın adı yazılır; istem iptali bekleyen kalemi düşürür.
 /// </summary>

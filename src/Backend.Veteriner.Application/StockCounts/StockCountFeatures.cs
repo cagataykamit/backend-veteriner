@@ -17,7 +17,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Veteriner.Application.StockCounts;
 
-// Stok sayım oturumu (ADR-055 K7, süreç denetimi 45); sözleşme docs/STOCK_COUNT_API_CONTRACT.md.
+// Stok sayım oturumu (ADR-056 K7, süreç denetimi 45); sözleşme docs/STOCK_COUNT_API_CONTRACT.md.
 
 public sealed record StockCountLineDto(
     Guid Id,
@@ -518,7 +518,7 @@ public sealed class StockCountDraftHandlers :
 }
 
 /// <summary>
-/// Tamamlama (ADR-055 K7): sayılan her satırın farkı o anki bakiyeye eklenerek düzeltme hareketi yazılır (partiler, bulunan partiler,
+/// Tamamlama (ADR-056 K7): sayılan her satırın farkı o anki bakiyeye eklenerek düzeltme hareketi yazılır (partiler, bulunan partiler,
 /// en son partisiz bakiye); tümü tek işlemde. Tüm satırları sayılan ürünün "sayım gerekli" işareti kalkar.
 /// </summary>
 public sealed class CompleteStockCountCommandHandler : IRequestHandler<CompleteStockCountCommand, Result<StockCountDto>>

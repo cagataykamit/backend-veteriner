@@ -31,7 +31,7 @@ public sealed record ExaminationFeeOptionDto(Guid ProductId, string Name, decima
 public sealed record ExaminationFeeStateDto(ExaminationFeeOptionDto? Fee, string Status, Guid? ChargeSuggestionId);
 
 /// <summary>
-/// Muayene ücreti kuralı (ADR-055 K4, süreç denetimi 29) — uygulama tarafında tek yer: klinik ayarından (<see cref="ClinicChargeSettings"/>)
+/// Muayene ücreti kuralı (ADR-056 K4, süreç denetimi 29) — uygulama tarafında tek yer: klinik ayarından (<see cref="ClinicChargeSettings"/>)
 /// varsayılanı çözer, oluşturmada kalemi doğurur, sonradan değişikliği uygular. Ücret hizmeti kiracının aktif hizmet türü ürünüdür.
 /// </summary>
 public sealed class ExaminationFeeService

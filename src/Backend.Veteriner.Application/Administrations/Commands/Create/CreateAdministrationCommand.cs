@@ -18,7 +18,7 @@ namespace Backend.Veteriner.Application.Administrations.Commands.Create;
 ///
 /// <see cref="LateEntryReason"/> bağlı muayene kesinleşmişse zorunludur (sonradan ekleme), aksi hâlde yok sayılır.
 ///
-/// <see cref="AcceptStockShortage"/> (ADR-055 K6): kullanılabilir bakiye yetmezse ilk istek
+/// <see cref="AcceptStockShortage"/> (ADR-056 K6): kullanılabilir bakiye yetmezse ilk istek
 /// <c>Administrations.StockShortageConfirmationRequired</c> ile döner; onaylı istekte eksik kısım "sayım gerekli" olarak kaydedilir.
 ///
 /// <see cref="Route"/> ve <see cref="Site"/> (RECORD-005) isteğe bağlıdır; aşıya bağlı uygulamada verilmez (aşı kaydında tutulur).

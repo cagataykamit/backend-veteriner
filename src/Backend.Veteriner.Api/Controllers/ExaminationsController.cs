@@ -266,7 +266,7 @@ public sealed class ExaminationsController : ControllerBase
     }
 
     /// <summary>
-    /// Yeni muayene formunun önerilen ücreti (ADR-055 K4): randevunun (ya da gelişin randevusunun) nedeni kuralı, yoksa klinik varsayılanı.
+    /// Yeni muayene formunun önerilen ücreti (ADR-056 K4): randevunun (ya da gelişin randevusunun) nedeni kuralı, yoksa klinik varsayılanı.
     /// Tanımsızsa <c>null</c>.
     /// </summary>
     [HttpGet("fee-default")]
@@ -282,7 +282,7 @@ public sealed class ExaminationsController : ControllerBase
         return result.ToActionResult(this);
     }
 
-    /// <summary>Muayenenin ücret durumu (ADR-055 K4): ücret hizmeti ve kalemin durumu (<c>None</c>, <c>Pending</c>, <c>Converted</c>, <c>Waived</c>).</summary>
+    /// <summary>Muayenenin ücret durumu (ADR-056 K4): ücret hizmeti ve kalemin durumu (<c>None</c>, <c>Pending</c>, <c>Converted</c>, <c>Waived</c>).</summary>
     [HttpGet("{id:guid}/fee")]
     [Authorize(Policy = PermissionCatalog.Examinations.Read)]
     [ProducesResponseType(typeof(ExaminationFeeStateDto), StatusCodes.Status200OK)]
@@ -297,7 +297,7 @@ public sealed class ExaminationsController : ControllerBase
     }
 
     /// <summary>
-    /// Muayene ücretini değiştirir (ADR-055 K4): <c>{ "productId": guid | null }</c>. Bekleyen ücret kalemi yenisiyle değişir; ücrete çevrilmiş ya da
+    /// Muayene ücretini değiştirir (ADR-056 K4): <c>{ "productId": guid | null }</c>. Bekleyen ücret kalemi yenisiyle değişir; ücrete çevrilmiş ya da
     /// ücretsiz sayılmış ücret değişmez (409 <c>Examinations.FeeAlreadyDecided</c>).
     /// </summary>
     [HttpPut("{id:guid}/fee")]

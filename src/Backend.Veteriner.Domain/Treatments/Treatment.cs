@@ -16,11 +16,11 @@ public sealed class Treatment : AggregateRoot, IClinicScoped, ITenantOwned
     public Guid? ExaminationId { get; private set; }
     public DateTime TreatmentDateUtc { get; private set; }
     public string Title { get; private set; } = default!;
-    /// <summary>Serbest açıklama; hizmet seçilen tedavide isteğe bağlı (boş metin, ADR-055 K3).</summary>
+    /// <summary>Serbest açıklama; hizmet seçilen tedavide isteğe bağlı (boş metin, ADR-056 K3).</summary>
     public string Description { get; private set; } = default!;
 
     /// <summary>
-    /// Tedavinin hizmet kataloğundaki karşılığı (ADR-055 K3, süreç denetimi 16): yalnız oluşturmada bağlanır, sonra değişmez. Fiyatlıysa
+    /// Tedavinin hizmet kataloğundaki karşılığı (ADR-056 K3, süreç denetimi 16): yalnız oluşturmada bağlanır, sonra değişmez. Fiyatlıysa
     /// tedavi "ücret bekliyor" kalemi doğurur; yanlış hizmet için tedavi iptal edilip yeniden girilir (bekleyen kalem düşer).
     /// </summary>
     public Guid? ServiceProductId { get; private set; }

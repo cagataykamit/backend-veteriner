@@ -274,7 +274,7 @@ Kural tek yerde: `AdministrationBilling` (Application). Kaynak: `ChargeSuggestio
 
 `AdministrationDto.packageChargeSuggestionId` (guid?): uygulama fiyatlı tedavi paketiyle yazıldıysa paketin "ücret bekliyor" kalemi. Doluysa uygulama **pakete dahildir**: stok normal düşer, kendi kalemini doğurmaz (ücret paket kalemindedir). Alan yalnız şablon uygulamasıyla dolar; `POST /administrations` gövdesinde yoktur. Ayrıntı `EXAMINATION_TEMPLATE_API_CONTRACT.md` bölüm 11.
 
-## 14) Stoktan fazla uygulama (ADR-055 K6, süreç denetimi 26, 2026-11-29)
+## 14) Stoktan fazla uygulama (ADR-056 K6, süreç denetimi 26, 2026-11-29)
 
 Bölüm 5'teki "yetersiz stok" kuralını (D7) değiştirir. Hekim fiilen uyguladığı ürünü kaydedebilmelidir; stok sayısı yanlışsa iş durmaz.
 

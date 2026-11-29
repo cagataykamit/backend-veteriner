@@ -19,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Backend.IntegrationTests.ChargeSuggestions;
 
 /// <summary>
-/// ADR-055 K3/K4 (süreç denetimi 16, 29) gerçek veritabanında: hizmet seçilen tedavi ve muayene ücreti "ücret bekliyor" kalemi doğurur; tedavi iptali
+/// ADR-056 K3/K4 (süreç denetimi 16, 29) gerçek veritabanında: hizmet seçilen tedavi ve muayene ücreti "ücret bekliyor" kalemi doğurur; tedavi iptali
 /// bekleyen kalemi düşürür; muayene ücreti klinik kuralından (randevu nedeni, yoksa varsayılan) gelir, değiştirilebilir, çevrildikten sonra değişmez;
 /// muayene özeti yazılmış ücret sayısını verir.
 /// </summary>

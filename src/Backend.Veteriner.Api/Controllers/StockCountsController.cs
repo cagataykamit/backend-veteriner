@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Veteriner.Api.Controllers;
 
 /// <summary>
-/// Stok sayım oturumu (ADR-055 K7, süreç denetimi 45). Okuma <c>StockMovements.Read</c>, yazma <c>StockMovements.Create</c>.
+/// Stok sayım oturumu (ADR-056 K7, süreç denetimi 45). Okuma <c>StockMovements.Read</c>, yazma <c>StockMovements.Create</c>.
 /// Sözleşme: docs/STOCK_COUNT_API_CONTRACT.md.
 /// </summary>
 [ApiController]

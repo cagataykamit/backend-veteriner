@@ -108,7 +108,7 @@ public sealed class CancelTreatmentCommandHandler : IRequestHandler<CancelTreatm
 
         t.SetExpectedRowVersion(expectedRowVersion);
 
-        // Hizmet seçilen tedavinin bekleyen "ücret bekliyor" kalemi aynı işlemde düşer (ADR-018 K6, ADR-055 K3). Ücreti kesilmiş ya da
+        // Hizmet seçilen tedavinin bekleyen "ücret bekliyor" kalemi aynı işlemde düşer (ADR-018 K6, ADR-056 K3). Ücreti kesilmiş ya da
         // ücretsiz sayılmış kalem değişmez; kesilmiş ücret yönetici düzeltmesidir. Eşzamanlı çevirme kazanırsa çakışma döner.
         var suggestion = await _chargeSuggestions.FirstOrDefaultAsync(
             new ChargeSuggestionBySourceForUpdateSpec(t.TenantId, ChargeSuggestion.TreatmentSource, t.Id), ct);

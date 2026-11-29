@@ -36,7 +36,7 @@ public sealed class CreateExaminationBody
     public string? Plan { get; init; }
     public string? Notes { get; init; }
 
-    /// <summary>Muayene ücreti seçimi (ADR-055 K4): <c>{ "productId": null }</c> = ücret yok; hiç verilmezse klinik kuralı.</summary>
+    /// <summary>Muayene ücreti seçimi (ADR-056 K4): <c>{ "productId": null }</c> = ücret yok; hiç verilmezse klinik kuralı.</summary>
     public Backend.Veteriner.Application.Examinations.Fees.ExaminationFeeChoiceDto? ExaminationFee { get; init; }
 }
 

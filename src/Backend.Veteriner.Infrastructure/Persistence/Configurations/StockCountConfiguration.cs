@@ -26,7 +26,7 @@ public sealed class StockCountConfiguration : IEntityTypeConfiguration<StockCoun
         b.Property(x => x.RowVersion).IsRowVersion().IsConcurrencyToken();
 
         b.HasIndex(x => new { x.TenantId, x.ClinicId, x.CreatedAtUtc });
-        // Klinikte aynı anda tek taslak sayım (ADR-055 K7).
+        // Klinikte aynı anda tek taslak sayım (ADR-056 K7).
         b.HasIndex(x => new { x.TenantId, x.ClinicId })
             .IsUnique()
             .HasFilter($"[Status] = {(int)StockCountStatus.Draft}")

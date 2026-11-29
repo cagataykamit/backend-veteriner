@@ -11,7 +11,7 @@ using Mediator;
 namespace Backend.Veteriner.Application.ChargeSuggestions.Commands.ConvertBatch;
 
 /// <summary>
-/// POST /api/v1/charge-suggestions/convert-batch (ADR-055 K1): "Seçilenleri ücrete çevir" / "Tümünü ücrete çevir". <c>Charges.Create</c>.
+/// POST /api/v1/charge-suggestions/convert-batch (ADR-056 K1): "Seçilenleri ücrete çevir" / "Tümünü ücrete çevir". <c>Charges.Create</c>.
 /// Tek onay, tek istek, atomik: kalemler katalog değerleriyle (<see cref="ConvertChargeSuggestionCommand"/>, ücret kuralları tek yerde)
 /// tek transaction'da çevrilir; biri başarısız olursa hiçbiri kalmaz. <see cref="RequestId"/> tekrar korumasıdır: her kalemin ücret
 /// requestId'si ondan türetilir, aynı istek tekrar edilirse aynı ücretler döner.

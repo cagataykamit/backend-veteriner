@@ -276,7 +276,7 @@ Geriye uyumludur; yalnız aşağıdaki tek davranış eski istemciyi etkiler: ge
 | Düşük stok rozeti / süzgeci | `isBelowMinimum` alanını olduğu gibi kullan (backend kullanılabilire göre hesaplar); istemcide `quantityOnHand < minimumStockLevel` yeniden hesaplanmamalı |
 | Yetersiz bakiye hatası | `Administrations.InsufficientStock` mesajını (`Yetersiz bakiye: kullanılabilir X, süresi geçmiş Y (hariç)`) olduğu gibi göster; eski sabit "miktarı azaltıp ayrı kayıt girin" metnini kaldır |
 
-## 11) Eksi stok ve "sayım gerekli" (ADR-055 K6/K7, 2026-11-29)
+## 11) Eksi stok ve "sayım gerekli" (ADR-056 K6/K7, 2026-11-29)
 
 - `ProductStockDto` (`GET /product-stocks`, `GET /product-stocks/by-product/...`): `countRequired` (bool), `countRequiredSinceUtc` (datetime?).
   `quantityOnHand` eksi olabilir (yalnız onaylı stoktan fazla uygulamadan). Liste filtresi `countRequired=true|false`.

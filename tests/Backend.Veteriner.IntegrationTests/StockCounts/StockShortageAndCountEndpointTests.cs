@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Backend.IntegrationTests.StockCounts;
 
 /// <summary>
-/// ADR-055 K6/K7 (süreç denetimi 26, 45) gerçek veritabanında: stoktan fazla uygulama onayla kaydedilir, stok eksiye iner ve ürün
+/// ADR-056 K6/K7 (süreç denetimi 26, 45) gerçek veritabanında: stoktan fazla uygulama onayla kaydedilir, stok eksiye iner ve ürün
 /// "sayım gerekli" olur; lot takipli üründe engel kalır. Sayım oturumu farkı o anki bakiyeye düzeltme hareketiyle uygular (sayım
 /// sırasındaki uygulama kaybolmaz), bulunan partiyi girer ve işareti kaldırır; klinikte tek açık sayım olur.
 /// </summary>

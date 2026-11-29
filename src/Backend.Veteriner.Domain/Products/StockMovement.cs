@@ -34,7 +34,7 @@ public sealed class StockMovement : IClinicScoped, ITenantOwned
     public DateTime CreatedAtUtc { get; private set; }
 
     /// <summary>
-    /// Yalnız stoktan fazla uygulamada (ADR-055 K6): hareket anında eldeki miktarı aşan kısım. Miktarın tamamı partisiz bakiyeden düşülür;
+    /// Yalnız stoktan fazla uygulamada (ADR-056 K6): hareket anında eldeki miktarı aşan kısım. Miktarın tamamı partisiz bakiyeden düşülür;
     /// ürün "sayım gerekli" olur. Raporlarda görünür.
     /// </summary>
     public decimal? ShortageQuantity { get; private set; }

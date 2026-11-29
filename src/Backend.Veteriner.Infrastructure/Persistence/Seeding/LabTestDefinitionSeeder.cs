@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Backend.Veteriner.Infrastructure.Persistence.Seeding;
 
 /// <summary>
-/// Sistem lab şablonları (ADR-055 K5, süreç denetimi 22): Hemogram ve Biyokimya, kedi ve köpek referans aralıklarıyla. Yalnız eksik şablon
+/// Sistem lab şablonları (ADR-056 K5, süreç denetimi 22): Hemogram ve Biyokimya, kedi ve köpek referans aralıklarıyla. Yalnız eksik şablon
 /// eklenir (koda göre); var olan satıra dokunulmaz. Aralıklar yaygın analizör referanslarındandır; klinik kopyalayıp kendi cihazının
 /// aralıklarıyla düzenler. Kodlar sabittir, adlar Türkçe.
 /// </summary>

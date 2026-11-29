@@ -28,7 +28,7 @@ public sealed class CreateAdministrationBody
     public string? Site { get; init; }
 
     /// <summary>
-    /// Stoktan fazla uygulamayı onaylar (ADR-055 K6). İlk denemede <c>409 Administrations.StockShortageConfirmationRequired</c> dönerse kullanıcı
+    /// Stoktan fazla uygulamayı onaylar (ADR-056 K6). İlk denemede <c>409 Administrations.StockShortageConfirmationRequired</c> dönerse kullanıcı
     /// onaylayıp aynı gövdeyi <c>true</c> ile yeniden gönderir; eksik kısım "sayım gerekli" olarak işaretlenir.
     /// </summary>
     public bool AcceptStockShortage { get; init; }

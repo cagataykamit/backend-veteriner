@@ -11,7 +11,7 @@ namespace Backend.Veteriner.Application.Clinics.ChargeSettings;
 
 public sealed record ReasonExaminationFeeDto(Guid AppointmentReasonId, Guid ProductId);
 
-/// <summary>Kliniğin muayene ücreti ayarı (ADR-055 K4): varsayılan ücret hizmeti ve randevu nedenine göre ücretler.</summary>
+/// <summary>Kliniğin muayene ücreti ayarı (ADR-056 K4): varsayılan ücret hizmeti ve randevu nedenine göre ücretler.</summary>
 public sealed record ClinicChargeSettingsDto(Guid? DefaultExaminationFeeProductId, IReadOnlyList<ReasonExaminationFeeDto> ReasonFees);
 
 /// <summary>GET /api/v1/clinics/{clinicId}/charge-settings — kayıt yoksa boş ayar (ücret önerilmez).</summary>

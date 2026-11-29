@@ -328,7 +328,7 @@ public sealed class CreateAdministrationCommandHandler
     }
 
     /// <summary>
-    /// Bakiye yetmezliği (ADR-055 K6): parti seçilmemiş, lot/SKT zorunlu olmayan üründe onay istenir (kullanıcı uyguladığını kaydedebilir);
+    /// Bakiye yetmezliği (ADR-056 K6): parti seçilmemiş, lot/SKT zorunlu olmayan üründe onay istenir (kullanıcı uyguladığını kaydedebilir);
     /// lot/SKT zorunlu üründe ya da seçilen partide engel kalır.
     /// </summary>
     private static Error MapStockError(Error error, CreateAdministrationCommand request, Product product)

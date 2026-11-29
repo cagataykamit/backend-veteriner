@@ -3,7 +3,7 @@ using AwesomeAssertions;
 
 namespace Backend.Veteriner.Domain.Tests.Products;
 
-/// <summary>ADR-055 K6/K7 (süreç denetimi 26, 45): eksi stok ve "sayım gerekli" işareti; sayım oturumu kuralları.</summary>
+/// <summary>ADR-056 K6/K7 (süreç denetimi 26, 45): eksi stok ve "sayım gerekli" işareti; sayım oturumu kuralları.</summary>
 public sealed class StockShortageAndCountTests
 {
     private static readonly DateTime Now = new(2026, 11, 29, 10, 0, 0, DateTimeKind.Utc);

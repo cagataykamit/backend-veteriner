@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Backend.Veteriner.Api.Controllers;
 
 /// <summary>
-/// Lab test kataloğu (ADR-055 K5, süreç denetimi 22): sistem şablonları (Hemogram, Biyokimya) ve kliniğin kendi tanımları.
+/// Lab test kataloğu (ADR-056 K5, süreç denetimi 22): sistem şablonları (Hemogram, Biyokimya) ve kliniğin kendi tanımları.
 /// Okuma LabResults.Read; yazma Clinics.Update. Sistem şablonu değişmez (409), kopyalanıp düzenlenir.
 /// Sözleşme: docs/LAB_TEST_CATALOG_API_CONTRACT.md.
 /// </summary>

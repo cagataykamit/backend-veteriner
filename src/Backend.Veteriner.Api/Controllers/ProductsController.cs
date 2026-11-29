@@ -44,7 +44,7 @@ public sealed class ProductsController : ControllerBase
 
     /// <summary>
     /// Ürün listesi; <c>barcode</c> tam eşleşmedir (TIER-006, docs/MOBILE_BARCODE_API_CONTRACT.md), her pakette açık. <c>kind</c> türe göre süzer
-    /// (ör. <c>Service</c>: hizmet seçicileri, ADR-055).
+    /// (ör. <c>Service</c>: hizmet seçicileri, ADR-056).
     /// </summary>
     [HttpGet]
     [Authorize(Policy = PermissionCatalog.Products.Read)]

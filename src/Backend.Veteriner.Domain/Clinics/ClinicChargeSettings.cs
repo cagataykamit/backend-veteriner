@@ -3,7 +3,7 @@ using Backend.Veteriner.Domain.Shared;
 namespace Backend.Veteriner.Domain.Clinics;
 
 /// <summary>
-/// Kliniğin muayene ücreti kuralı (ADR-055 K4, süreç denetimi 29) — tek yer. Muayene türü randevu nedenidir: nedenin ücret hizmeti varsa o,
+/// Kliniğin muayene ücreti kuralı (ADR-056 K4, süreç denetimi 29) — tek yer. Muayene türü randevu nedenidir: nedenin ücret hizmeti varsa o,
 /// yoksa kliniğin varsayılan muayene ücreti hizmeti. Kayıt yoksa ücret yok (bugünkü davranış). Ücret hizmet kataloğundaki (stoksuz) üründür;
 /// fiyatı katalogdan gelir, bedelsiz hizmet kalem doğurmaz (ADR-018 K4).
 /// </summary>

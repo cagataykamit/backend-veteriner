@@ -173,7 +173,7 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
         var canReadCharges = _permissionChecker.HasPermission(PermissionCatalog.Charges.Read);
         int? pendingChargeCount = !canReadCharges ? null : await _chargeSuggestions.CountAsync(
             new PendingChargeSuggestionsForExaminationSpec(tenantId, clinicId, examinationId), ct);
-        // Kesinleştirme kontrolü: muayeneye ücret yazıldı mı (ADR-055 K4); bekleyen kalem ayrı sayılır.
+        // Kesinleştirme kontrolü: muayeneye ücret yazıldı mı (ADR-056 K4); bekleyen kalem ayrı sayılır.
         int? chargeCount = !canReadCharges ? null : await _charges.CountAsync(
             new ActiveChargesForExaminationSpec(tenantId, clinicId, examinationId), ct);
 

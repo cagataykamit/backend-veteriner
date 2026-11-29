@@ -414,7 +414,7 @@ public sealed class StockBatchesEndpointTests : IClassFixture<CustomWebApplicati
 
         explicitExpired.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ReadProblemCodeAsync(explicitExpired)).Should().Be("Administrations.BatchExpired");
-        // ADR-055 K6: parti seçilmemişse kullanılabilir bakiye yokluğu onay ister (409); onaysız kayıt yok.
+        // ADR-056 K6: parti seçilmemişse kullanılabilir bakiye yokluğu onay ister (409); onaysız kayıt yok.
         onlyExpiredAvailable.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await ReadProblemCodeAsync(onlyExpiredAvailable)).Should().Be("Administrations.StockShortageConfirmationRequired");
         (await RemainingAsync(expired)).Should().Be(10m);

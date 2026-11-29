@@ -33,7 +33,7 @@ public sealed class ProductStocksFilteredCountSpec : Specification<ProductStock>
         if (isActiveProduct.HasValue)
             Query.Where(s => s.Product!.IsActive == isActiveProduct.Value);
 
-        // "Sayım gerekli" (ADR-055 K6).
+        // "Sayım gerekli" (ADR-056 K6).
         if (countRequired.HasValue)
             Query.Where(s => (s.CountRequiredSinceUtc != null) == countRequired.Value);
 
