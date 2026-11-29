@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Reports.Access;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Backend.Veteriner.Application.Auth;
@@ -62,6 +63,9 @@ namespace Backend.Veteriner.Api.Auth
 
                 // Composite (any-of) policy: yatış bölüm/oda tanımları okuma (HOSP-002). Yatış formunda oda seçen kullanıcı
                 // ile Ayarlar'da tanımları düzenleyen kullanıcı aynı listeyi okur; yazma Clinics.Update ile korunur.
+                options.AddPolicy(AuthorizationPolicyNames.FinanceReports, p =>
+                    p.Requirements.Add(new PermissionAnyOfRequirement(FinanceReportAccess.MoneyHandlingPermissions.ToArray())));
+
                 options.AddPolicy(AuthorizationPolicyNames.ClinicsHospitalizationWardsRead, p =>
                     p.Requirements.Add(new PermissionAnyOfRequirement(new[]
                     {

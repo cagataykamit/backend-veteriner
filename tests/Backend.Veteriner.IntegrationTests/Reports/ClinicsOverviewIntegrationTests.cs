@@ -33,6 +33,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
     [
         PermissionCatalog.Payments.Read,
         PermissionCatalog.Charges.Read,
+        PermissionCatalog.Payments.Create,
         PermissionCatalog.Examinations.Read,
         PermissionCatalog.Vaccinations.Read,
         PermissionCatalog.Appointments.Read,
@@ -166,7 +167,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         single.Clinics[0].Previous.Should().BeNull();
         single.PreviousFrom.Should().BeNull();
 
-        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read]);
+        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Payments.Create]);
         var limited = (await paymentsOnly.GetFromJsonAsync<ClinicsOverviewDto>($"{ClinicsOverview}?{range}"))!;
         limited.Clinics[0].Current.Should().Match<ClinicsOverviewFiguresDto>(f =>
             f.NetChargeAmount == null && f.NetCollectedAmount == 0m && f.VisitCount == null && f.ExaminationCount == null && f.Appointments == null);

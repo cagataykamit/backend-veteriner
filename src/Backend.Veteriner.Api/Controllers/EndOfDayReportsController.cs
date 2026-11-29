@@ -1,3 +1,4 @@
+using Backend.Veteriner.Api.Auth;
 using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
@@ -35,6 +36,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Günlük işlem dökümü (sayfalı, zaman sıralı): ücret, tahsilat, iptal ve düzeltme olayları + süzgece uyan tüm olayların toplamları.</summary>
     [HttpGet("daily-transactions")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(DailyTransactionsReportResultDto), StatusCodes.Status200OK)]
@@ -61,6 +63,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Günlük işlem dökümü CSV (UTF-8 BOM, <c>;</c>, Excel TR). Süzgeç ve sıralama JSON ile aynı; sayfa yok.</summary>
     [HttpGet("daily-transactions/export")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -80,6 +83,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Günlük işlem dökümü Excel (tarih-saat/tutar hücre biçimi). Süzgeçler CSV ile aynı; sayfa yok.</summary>
     [HttpGet("daily-transactions/export-xlsx")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -99,6 +103,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Günlük işlem dökümü PDF (A4 yatay, yazdırmaya uygun; REPORT-007). Filtreler CSV ile aynı; sayfa yok. Satır tavanı: deneme 1.000, ücretli 5.000.</summary>
     [HttpGet("daily-transactions/export-pdf")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -118,6 +123,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Tahsilat/kasa özeti: ödeme türüne göre toplam, iptal edilen tahsilatlar, günlük ve kullanıcı kırılımı.</summary>
     [HttpGet("cash-summary")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(CashSummaryReportDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -137,6 +143,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Kasa özeti CSV (düz tablo: Toplam, Ödeme Türü, Gün, Kullanıcı bölümleri).</summary>
     [HttpGet("cash-summary/export")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -150,6 +157,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Kasa özeti Excel. Süzgeçler CSV ile aynı.</summary>
     [HttpGet("cash-summary/export-xlsx")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -163,6 +171,7 @@ public sealed class EndOfDayReportsController : ControllerBase
 
     /// <summary>Kasa özeti PDF (A4 yatay, yazdırmaya uygun; REPORT-007). Filtreler CSV ile aynı; özet satırları olduğu için satır tavanı yok.</summary>
     [HttpGet("cash-summary/export-pdf")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

@@ -107,3 +107,7 @@ Rapor sayfası `Charges.Read` ile görünür (Rapor Merkezi kartı izin kontrol�
 
 - Application: kiracı/klinik/min tutar/arama doğrulamaları, bağlam uyuşmazlığı, dışa aktarma tavanı, CSV/XLSX içerik ve biçim.
 - Entegrasyon (LocalDB, kendi kiracısıyla): sıralama + toplamlar + sayfalama, iptal edilmiş ücret ve ödeme, kısmi/tam ödeme, `outstandingAmount` ≡ `GET /clients/{id}/balance` ve Bugün `clientOutstandingAmount`, ekran ≡ CSV ≡ XLSX, klinik kapsamı, başka kiracı (IDOR), `Charges.Read` olmadan 403, token olmadan 401.
+
+## Para raporu erişimi (2026-11-30, süreç denetimi bulgu 64)
+
+Para raporları ve para alanları veri izinlerine **ek olarak** parayı yöneten kullanıcı ister: `Payments.Create` (ödeme alma) **ya da** `CashRegisters.Read` (kasa). Kural tek yer: `Application/Reports/Access/FinanceReportAccess`; API'de ek politika `Reports_Finance` (gün sonu `daily-transactions*` ve `cash-summary*`, `payments*`, `outstanding-balances*`), rapor merkezi ve performans raporlarında para bölümleri aynı kuralla `null` döner. Hekim (Veteriner) varsayılan olarak ikisini de almaz; Bugün ve hasta kartındaki ücret/ödeme özeti `Payments.Read` ile açık kalır. Yetkisizlik **403**.

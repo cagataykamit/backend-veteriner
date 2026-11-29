@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Reports.Access;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.CashRegisters;
 using Backend.Veteriner.Application.Common.Abstractions;
@@ -41,7 +42,7 @@ public sealed class ReportHubFinanceLoader
     /// <summary>Bugünün kasası; <paramref name="today"/> bugün dönemidir (serisi son 7 gün).</summary>
     public async Task<Result<ReportHubTodayCashDto?>> LoadTodayCashAsync(Guid tenantId, Guid clinicId, ReportHubPeriod today, CancellationToken ct)
     {
-        if (!_permissions.HasPermission(PermissionCatalog.Payments.Read))
+        if (!_permissions.HasPermission(PermissionCatalog.Payments.Read) || !FinanceReportAccess.IsAllowed(_permissions))
             return Result<ReportHubTodayCashDto?>.Success(null);
 
         var days = today.Series;
@@ -70,7 +71,8 @@ public sealed class ReportHubFinanceLoader
     /// <summary>Ciro = gün sonu dökümünün <c>NetChargeAmount</c>'u; gün sonu dökümü gibi tahsilat ve ücret okuma izni ister.</summary>
     public async Task<ReportHubTurnoverDto?> LoadTurnoverAsync(Guid tenantId, Guid clinicId, ReportHubPeriod period, CancellationToken ct)
     {
-        if (!_permissions.HasPermission(PermissionCatalog.Payments.Read) || !_permissions.HasPermission(PermissionCatalog.Charges.Read))
+        if (!_permissions.HasPermission(PermissionCatalog.Payments.Read) || !_permissions.HasPermission(PermissionCatalog.Charges.Read)
+            || !FinanceReportAccess.IsAllowed(_permissions))
             return null;
 
         var series = new List<ReportHubSeriesPointDto>(period.Series.Count);
@@ -85,7 +87,7 @@ public sealed class ReportHubFinanceLoader
 
     public async Task<Result<ReportHubCollectionsDto?>> LoadCollectionsAsync(Guid tenantId, Guid clinicId, ReportHubPeriod period, CancellationToken ct)
     {
-        if (!_permissions.HasPermission(PermissionCatalog.Payments.Read))
+        if (!_permissions.HasPermission(PermissionCatalog.Payments.Read) || !FinanceReportAccess.IsAllowed(_permissions))
             return Result<ReportHubCollectionsDto?>.Success(null);
 
         var w = period.Current;
@@ -103,7 +105,7 @@ public sealed class ReportHubFinanceLoader
     /// <summary>Bugünkü açık alacak (borç raporunun toplamı); en yüksek borç raporun ilk satırıdır (tutara göre azalan).</summary>
     public async Task<ReportHubOutstandingDto?> LoadOutstandingAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
     {
-        if (!_permissions.HasPermission(PermissionCatalog.Charges.Read))
+        if (!_permissions.HasPermission(PermissionCatalog.Charges.Read) || !FinanceReportAccess.IsAllowed(_permissions))
             return null;
 
         var read = await _outstanding.ReadAsync(new OutstandingBalancesReadRequest(tenantId, clinicId, null, null, null, 0, 1), ct);

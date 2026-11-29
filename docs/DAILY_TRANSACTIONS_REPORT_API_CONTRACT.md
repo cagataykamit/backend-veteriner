@@ -196,3 +196,7 @@ Yeni olay türü `CreditRefund` ("Kredi iadesi"): müşteri kredisinin iadesi ka
 - Döküm ve kasa özeti **değişmedi**: tüm kasaların nakdini birlikte verir; kasa hareketleri (giriş/çıkış, aktarım) bu raporlara girmez.
 - `FinanceEventFilter.CashRegister` (kasa filtresi) yalnız kasa sayımı ve kasa hareketleri raporu içindir: yalnız nakit, kasası boş nakit
   Ana kasanındır. Bütün kasaların nakit neti kasa özetinin nakit satırına eşittir (entegrasyon testi). Kurallar `CASH_REGISTERS_API_CONTRACT.md`.
+
+## Para raporu erişimi (2026-11-30, süreç denetimi bulgu 64)
+
+Para raporları ve para alanları veri izinlerine **ek olarak** parayı yöneten kullanıcı ister: `Payments.Create` (ödeme alma) **ya da** `CashRegisters.Read` (kasa). Kural tek yer: `Application/Reports/Access/FinanceReportAccess`; API'de ek politika `Reports_Finance` (gün sonu `daily-transactions*` ve `cash-summary*`, `payments*`, `outstanding-balances*`), rapor merkezi ve performans raporlarında para bölümleri aynı kuralla `null` döner. Hekim (Veteriner) varsayılan olarak ikisini de almaz; Bugün ve hasta kartındaki ücret/ödeme özeti `Payments.Read` ile açık kalır. Yetkisizlik **403**.

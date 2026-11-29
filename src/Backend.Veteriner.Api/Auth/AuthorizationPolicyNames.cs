@@ -45,4 +45,10 @@ public static class AuthorizationPolicyNames
     /// <c>PlatformAdmin</c> claim'i tüm izinlere bağlı olduğundan izinle klinik yöneticisinden ayrılamaz. Satış ortağı uçları (ADR-037).
     /// </summary>
     public const string PlatformAdmin = "Platform_Admin";
+
+    /// <summary>
+    /// Para raporları: ödeme alan (<c>Payments.Create</c>) ya da kasayı gören (<c>CashRegisters.Read</c>) kullanıcı (süreç denetimi bulgu 64).
+    /// Veri izniyle birlikte (ayrı <c>[Authorize]</c>) uygulanır. Kural <c>Application.Reports.Access.FinanceReportAccess</c>.
+    /// </summary>
+    public const string FinanceReports = "Reports_Finance";
 }

@@ -1,3 +1,4 @@
+using Backend.Veteriner.Api.Auth;
 using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
@@ -55,6 +56,7 @@ public sealed class ReportsController : ControllerBase
     /// Tarih aralıklı ödeme raporu (sayfalı). <c>from</c>/<c>to</c> UTC — <see cref="Payment.PaidAtUtc"/> [from,to] dahil.
     /// </summary>
     [HttpGet("payments")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(Backend.Veteriner.Application.Reports.Payments.Contracts.Dtos.PaymentReportResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -84,6 +86,7 @@ public sealed class ReportsController : ControllerBase
     /// Aynı filtre semantiği JSON rapor ile aynıdır.
     /// </summary>
     [HttpGet("payments/export")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -114,6 +117,7 @@ public sealed class ReportsController : ControllerBase
     /// Klinik içi tahsilat raporu Excel (açılışta tarih/tutar hücre biçimi). Filtreler CSV ile aynı; sayfa yok.
     /// </summary>
     [HttpGet("payments/export-xlsx")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -142,6 +146,7 @@ public sealed class ReportsController : ControllerBase
 
     /// <summary>Ödeme (tahsilat) raporu PDF (A4 yatay, yazdırmaya uygun; REPORT-007). Filtreler CSV ile aynı; sayfa yok. Satır tavanı: deneme 1.000, ücretli 5.000.</summary>
     [HttpGet("payments/export-pdf")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Payments.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -543,6 +548,7 @@ public sealed class ReportsController : ControllerBase
     /// Kural <c>GET /clients/{id}/balance</c> ile aynıdır; klinik kapsamı <c>payments</c> raporu ile aynı çözümleyicidir.
     /// </summary>
     [HttpGet("outstanding-balances")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(OutstandingBalancesReportResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -565,6 +571,7 @@ public sealed class ReportsController : ControllerBase
 
     /// <summary>Borç raporu CSV (sayfa yok; UTF-8 BOM; ayırıcı <c>;</c>, Excel TR). Filtre ve sıralama JSON rapor ile aynıdır.</summary>
     [HttpGet("outstanding-balances/export")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -588,6 +595,7 @@ public sealed class ReportsController : ControllerBase
 
     /// <summary>Borç raporu Excel (tarih/tutar hücre biçimi). Filtreler CSV ile aynı; sayfa yok.</summary>
     [HttpGet("outstanding-balances/export-xlsx")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -611,6 +619,7 @@ public sealed class ReportsController : ControllerBase
 
     /// <summary>Borç raporu PDF (A4 yatay, yazdırmaya uygun; REPORT-007). Filtreler CSV ile aynı; sayfa yok. Satır tavanı: deneme 1.000, ücretli 5.000.</summary>
     [HttpGet("outstanding-balances/export-pdf")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
     [Authorize(Policy = PermissionCatalog.Charges.Read)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

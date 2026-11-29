@@ -28,6 +28,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
     [
         PermissionCatalog.Payments.Read,
         PermissionCatalog.Charges.Read,
+        PermissionCatalog.Payments.Create,
         PermissionCatalog.Examinations.Read,
         PermissionCatalog.Visits.Read,
         PermissionCatalog.Reports.Performance,
@@ -117,7 +118,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         await SeedBreakdownDataAsync(env, client, pet);
         var range = $"from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}&compare=false";
 
-        var noPeople = await (await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read, PermissionCatalog.Examinations.Read]))
+        var noPeople = await (await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read, PermissionCatalog.Payments.Create, PermissionCatalog.Examinations.Read]))
             .GetFromJsonAsync<PerformanceBreakdownsDto>($"{Breakdowns}?{range}");
         noPeople!.Current.ByVeterinarian.Should().BeNull("hekim kırılımı kişi performansı izni ister");
         noPeople.Current.ByLineKind.Should().NotBeNull();
