@@ -11,5 +11,6 @@ public sealed record GetProductStocksListQuery(
     Guid? ProductCategoryId = null,
     Guid? ProductId = null,
     bool? IsBelowMinimum = null,
-    bool? IsActiveProduct = null)
+    bool? IsActiveProduct = null,
+    bool? CountRequired = null)
     : IRequest<Result<PagedResult<ProductStockDto>>>;

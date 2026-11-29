@@ -6567,6 +6567,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<Guid>("ClinicId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CountRequiredSinceUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<decimal>("MinimumStockLevel")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -6689,6 +6692,69 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClinicId");
+
+                    b.HasIndex("TenantId", "ClinicId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCounts_OpenDraftPerClinic")
+                        .HasFilter("[Status] = 0");
+
+                    b.HasIndex("TenantId", "ClinicId", "CreatedAtUtc");
+
+                    b.ToTable("StockCounts", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6744,6 +6810,10 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
                     b.Property<Guid?>("ReversesMovementId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ShortageQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -10011,6 +10081,76 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockCount", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("Backend.Veteriner.Domain.Products.StockCountLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid?>("AppliedMovementId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid?>("BatchId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTime?>("CountedAtUtc")
+                                .HasColumnType("datetime2");
+
+                            b1.Property<Guid?>("CountedByUserId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal?>("CountedQuantity")
+                                .HasPrecision(18, 3)
+                                .HasColumnType("decimal(18,3)");
+
+                            b1.Property<decimal>("ExpectedQuantity")
+                                .HasPrecision(18, 3)
+                                .HasColumnType("decimal(18,3)");
+
+                            b1.Property<DateOnly?>("ExpiryDate")
+                                .HasColumnType("date");
+
+                            b1.Property<bool>("IsFoundBatch")
+                                .HasColumnType("bit");
+
+                            b1.Property<string>("LotNumber")
+                                .HasMaxLength(100)
+                                .HasColumnType("nvarchar(100)");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("StockCountId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ProductId");
+
+                            b1.HasIndex("StockCountId");
+
+                            b1.ToTable("StockCountLines", (string)null);
+
+                            b1.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                                .WithMany()
+                                .HasForeignKey("ProductId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+
+                            b1.WithOwner()
+                                .HasForeignKey("StockCountId");
+                        });
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockMovement", b =>

@@ -43,7 +43,8 @@ public sealed record AdministrationStockDto(
     decimal MinimumStockLevel,
     bool IsBelowMinimum,
     decimal AvailableQuantity,
-    decimal ExpiredQuantity);
+    decimal ExpiredQuantity,
+    bool CountRequired = false);
 
 /// <summary>Oluşturma sonucu; <see cref="Created"/> false ise aynı <c>requestId</c> ile tekrar istek ilk kaydı döndürmüştür.</summary>
 public sealed record AdministrationCreateResultDto(bool Created, AdministrationDto Administration, AdministrationStockDto Stock);

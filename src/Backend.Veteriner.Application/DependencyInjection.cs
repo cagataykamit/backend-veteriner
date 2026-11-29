@@ -124,6 +124,7 @@ public static class DependencyInjection
         services.AddScoped<StockBatchResolver>();
         services.AddScoped<Examinations.Fees.ExaminationFeeService>();
         services.AddScoped<LabResults.Catalog.LabTestCatalogService>();
+        services.AddScoped<StockCounts.StockCountAccess>();
         services.AddScoped<ExpiredStockReader>();
         // Rapor Merkezi ana ekran özeti (ADR-052): bölüm yükleyicileri.
         services.AddScoped<ReportHubFinanceLoader>();

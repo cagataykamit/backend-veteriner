@@ -394,7 +394,7 @@ public sealed class CreateSaleCommandHandler : IRequestHandler<CreateSaleCommand
     private static Error MapStockError(Error error)
         => error.Code switch
         {
-            StockBatchResolver.InsufficientStockCode => new Error("Sales.InsufficientStock", error.Message),
+            StockBatchResolver.InsufficientStockCode or StockBatchResolver.SplitRequiredCode => new Error("Sales.InsufficientStock", error.Message),
             StockBatchResolver.ExpiredCode => new Error("Sales.BatchExpired", error.Message),
             _ => error,
         };

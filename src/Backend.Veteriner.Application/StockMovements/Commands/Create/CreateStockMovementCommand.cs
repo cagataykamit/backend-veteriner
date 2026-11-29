@@ -12,6 +12,9 @@ namespace Backend.Veteriner.Application.StockMovements.Commands.Create;
 /// <see cref="BatchId"/> yalnız <c>Out</c>/<c>Adjustment</c> için düşülecek/sayılacak partidir (yoksa FEFO).
 /// <see cref="AcknowledgeExpired"/> yalnız girişte (<c>In</c>/<c>Initial</c>) anlamlıdır: SKT'si geçmiş partiyi açık onayla kabul eder (engellenmez, onaysız reddedilir).
 /// <see cref="NotExpiredOn"/> yalnız uygulama kaydı tarafından kod içinden verilir (süresi geçmiş partiyi engeller); gövdeden bağlanmaz.
+/// <see cref="AllowShortage"/> yalnız kullanıcının onayladığı uygulama kaydı tarafından kod içinden verilir (ADR-055 K6): parti seçilmemiş,
+/// lot/SKT zorunlu olmayan üründe kullanılabilir bakiye yetmezse miktarın tamamı partisiz bakiyeden düşülür, stok eksiye inebilir ve ürün
+/// "sayım gerekli" olur. Elle stok çıkışı bu yolu kullanamaz.
 /// </summary>
 public sealed record CreateStockMovementCommand(
     Guid ClinicId,
@@ -28,5 +31,6 @@ public sealed record CreateStockMovementCommand(
     StockBatchDetails? Batch = null,
     Guid? BatchId = null,
     [property: JsonIgnore] DateOnly? NotExpiredOn = null,
-    bool? AcknowledgeExpired = null)
+    bool? AcknowledgeExpired = null,
+    [property: JsonIgnore] bool AllowShortage = false)
     : IRequest<Result<StockMovementCreateResult>>, ITransactionalRollbackOnFailureRequest;

@@ -31,5 +31,6 @@ internal static class StockMovementMapping
             movement.RequestId,
             movement.ReversesMovementId,
             movement.BatchId,
-            movement.BatchBalanceAfter);
+            movement.BatchBalanceAfter,
+            movement.ShortageQuantity);
 }

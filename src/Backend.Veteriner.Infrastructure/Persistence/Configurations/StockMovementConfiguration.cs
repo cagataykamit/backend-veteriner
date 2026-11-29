@@ -35,6 +35,7 @@ public sealed class StockMovementConfiguration : IEntityTypeConfiguration<StockM
         b.Property(x => x.ReversesMovementId);
         b.Property(x => x.BatchId);
         b.Property(x => x.BatchBalanceAfter).HasPrecision(18, 3);
+        b.Property(x => x.ShortageQuantity).HasPrecision(18, 3);
         b.Property(x => x.CreatedAtUtc).IsRequired();
 
         b.HasIndex(x => new { x.TenantId, x.ClinicId, x.OccurredAtUtc });

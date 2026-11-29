@@ -18,7 +18,8 @@ public sealed class ProductStocksFilteredPagedSpec : Specification<ProductStock>
         string? searchContainsLikePattern,
         DateOnly today,
         int page,
-        int pageSize)
+        int pageSize,
+        bool? countRequired = null)
     {
         Query.AsNoTracking();
         Query.Where(s => s.TenantId == tenantId);
@@ -33,6 +34,10 @@ public sealed class ProductStocksFilteredPagedSpec : Specification<ProductStock>
 
         if (isActiveProduct.HasValue)
             Query.Where(s => s.Product!.IsActive == isActiveProduct.Value);
+
+        // "Sayım gerekli" (ADR-055 K6).
+        if (countRequired.HasValue)
+            Query.Where(s => (s.CountRequiredSinceUtc != null) == countRequired.Value);
 
         if (isBelowMinimum.HasValue)
             Query.Where(ProductStockMinimumFilter.Create(isBelowMinimum.Value, today));
