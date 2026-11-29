@@ -1439,6 +1439,7 @@ internal static class IntegrationTestAuthHelper
             _ when permissionCode == PermissionCatalog.ExaminationTemplates.Apply => EnsureIntegrationPermissionClaimAsync(db, "IntegrationExaminationTemplateApplier", permissionCode, "ExaminationTemplates"),
             _ when permissionCode == PermissionCatalog.VaccineDefinitions.Read => EnsureIntegrationPermissionClaimAsync(db, "IntegrationVaccineDefinitionReader", permissionCode, "VaccineDefinitions"),
             _ when permissionCode == PermissionCatalog.VaccineDefinitions.Update => EnsureIntegrationPermissionClaimAsync(db, "IntegrationVaccineDefinitionUpdater", permissionCode, "VaccineDefinitions"),
+            _ when permissionCode == PermissionCatalog.Hospitalizations.Update => EnsureIntegrationPermissionClaimAsync(db, "IntegrationHospitalizationUpdater", permissionCode, "Hospitalizations"),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(permissionCode),
                 permissionCode,

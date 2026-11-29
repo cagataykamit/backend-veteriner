@@ -262,3 +262,29 @@ Yanlış açılan yatış silinmez, gerekçeyle iptal edilir. İptal son durumdu
 ## Güncellemede hasta ve klinik değişmez (ADR-043 AK-10) `[DEĞİŞTİ]`
 
 Kaydın hastası ve kliniği oluşturulduktan sonra değişmez (ADR-043 K6 / AK-10, 2026-11-14; kural `RecordSubjectRule`). `PUT` gövdesindeki `petId` ya da `clinicId` kayıttakinden farklıysa 400 `Hospitalizations.SubjectChangeNotAllowed`. Yanlış hasta için kayıt gerekçeyle iptal edilir ve doğru hastaya yeni kayıt açılır. Muayene bağı aynı hasta içinde değişebilir (kilit kuralına tabi).
+
+## 12) Günlük uygulama çizelgesi (2026-11-30, süreç denetimi bulgu 38)
+
+Yatışta ilaç/tedavi talimatı ve dozun uygulandı/atlandı kaydı. **Planlı dozlar saklanmaz**, talimattan hesaplanır (kural tek yer `HospitalizationMedicationOrder.ScheduledBetween`): ilk dozdan her `intervalHours` saatte bir; bitiş, durdurma ve taburcu/iptal sonrasında doz yoktur. Yalnız uygulanan ya da atlanan doz `HospitalizationMedicationDoses` satırı olur (planlı doza en çok bir geçerli kayıt; filtreli benzersiz indeks).
+
+**Tek kural:** stoklu ürünlü talimatın dozu mevcut `CreateAdministrationCommand` ile yazılır (stok düşümü, parti/FEFO, ücret bekleyen, tekrar koruması `requestId` = talimat + planlı an). Uygulama yatışın muayenesine bağlanmaz; kesinleşmiş muayenenin "sonradan ekleme gerekçesi" yatış dozunda istenmez. Ürünsüz talimat (sıvı tedavisi, pansuman) yalnız doz kaydıdır.
+
+| Uç | İzin | Not |
+|---|---|---|
+| `GET /hospitalizations/{id}/medication-chart?date=YYYY-MM-DD` | `Hospitalizations.Read` | İstanbul günü (boşsa bugün). `orders[]` ve `slots[]` (`state`: `Planned` · `Overdue` (saatinden 60 dk geçti) · `Administered` · `Skipped`; `doseId`, `performedAtUtc`, `performedByName`, `skipReason`, `note`, `administrationId`) |
+| `POST /hospitalizations/{id}/medication-orders` | `Hospitalizations.Update` | `{ productId?, name?, doseQuantity? (ürünlüde zorunlu), doseText?, route?, intervalHours (1–168), firstDoseAtUtc, endsAtUtc?, notes? }`. Ürün aktif ve stoklu olmalı; ad boşsa ürün adı |
+| `POST /hospitalizations/{id}/medication-orders/{orderId}/stop` | `Hospitalizations.Update` | `{ reason }`; kayıtlı dozlar kalır |
+| `POST /hospitalizations/{id}/medication-orders/{orderId}/doses` | `Hospitalizations.Update` (+ ürünlüde `Administrations.Create`) | `{ scheduledAtUtc, action: Administered \| Skipped, administeredAtUtc?, batchId?, skipReason? (atlamada 5–500), note? }` → `MedicationSlotDto` |
+| `POST /hospitalizations/{id}/medication-doses/{doseId}/void` | `Hospitalizations.Update` (+ uygulamalıda `Administrations.Correct`) | `{ reason }` (5–500); bağlı uygulama `StockReturned` ile iptal, doz yeniden planlı görünür |
+
+| Kod | HTTP | Durum |
+|---|---|---|
+| `Hospitalizations.MedicationDoseNotScheduled` | 400 | Saat talimatın planlı dozu değil |
+| `Hospitalizations.Validation` | 400 | Alan kuralları (aralık, gerekçe, gelecek zaman…) |
+| `Hospitalizations.AdministrationForbidden` | 403 | Stoklu dozda uygulama/düzeltme izni yok |
+| `Hospitalizations.MedicationOrderNotFound` / `MedicationDoseNotFound` | 404 | |
+| `Hospitalizations.MedicationDoseAlreadyRecorded` | 409 | Doz zaten kayıtlı (önce geri alın) |
+| `Hospitalizations.MedicationOrderStopped` / `MedicationDoseVoided` / `NotActive` | 409 | Durdurulmuş talimat, geri alınmış kayıt, taburcu/iptal yatış |
+| Uygulama hataları (`Products.InsufficientStock` vb.) | uygulamayla aynı | İşlem geri alınır, doz yazılmaz |
+
+Audit: `Hospitalization.MedicationOrder.Create`, `.Stop`, `Hospitalization.MedicationDose.Record`, `.Void`; stoklu dozda ayrıca `Administration.Create` / `Administration.Void`. Migration `AddHospitalizationMedicationChart` (yalnız yerel DB).
