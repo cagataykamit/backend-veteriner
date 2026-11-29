@@ -45,6 +45,9 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
     /// </summary>
     public bool AddedAfterFinalization { get; private set; }
 
+    /// <summary>İstemin lab test kataloğundaki tanımı (ADR-055 K5); serbest metinle girilen istemde boş. Yalnız oluşturmada bağlanır.</summary>
+    public Guid? LabTestDefinitionId { get; private set; }
+
     /// <summary>Yeni kayıtlarda true; yorum gerekmiyor sayılan eski (migration ile gelen) kayıtlarda false.</summary>
     public bool InterpretationRequired { get; private set; }
 
@@ -203,6 +206,14 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
     }
 
     /// <summary>Test adı, hayvan, klinik veya muayene bağı değişiyor mu; sonuç alanları (tarih, metin, yorum, not) kimlik sayılmaz.</summary>
+    /// <summary>İstemi katalog tanımına bağlar (yalnız oluşturmada, bir kez).</summary>
+    public void LinkDefinition(Guid labTestDefinitionId)
+    {
+        if (labTestDefinitionId == Guid.Empty)
+            throw new ArgumentException("Tanım geçersiz.", nameof(labTestDefinitionId));
+        LabTestDefinitionId ??= labTestDefinitionId;
+    }
+
     /// <summary>Bağlı muayene kayıt anında kesinleşmişse çağrılır; yalnız oluşturmada.</summary>
     public void MarkAddedAfterFinalization() => AddedAfterFinalization = true;
 

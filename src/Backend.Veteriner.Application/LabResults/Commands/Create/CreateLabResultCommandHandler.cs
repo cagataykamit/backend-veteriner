@@ -29,6 +29,7 @@ public sealed class CreateLabResultCommandHandler : IRequestHandler<CreateLabRes
     private readonly IReadRepository<Examination> _examinations;
     private readonly IReadRepository<Visit> _visits;
     private readonly IRepository<LabResult> _labResultsWrite;
+    private readonly Catalog.LabTestCatalogService _catalog;
     private readonly TimeProvider _timeProvider;
 
     public CreateLabResultCommandHandler(
@@ -42,8 +43,10 @@ public sealed class CreateLabResultCommandHandler : IRequestHandler<CreateLabRes
         IReadRepository<Examination> examinations,
         IReadRepository<Visit> visits,
         IRepository<LabResult> labResultsWrite,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        Catalog.LabTestCatalogService catalog)
     {
+        _catalog = catalog;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _clientContext = clientContext;
@@ -144,6 +147,15 @@ public sealed class CreateLabResultCommandHandler : IRequestHandler<CreateLabRes
         if (!visit.IsSuccess)
             return Result<Guid>.Failure(visit.Error);
 
+        Domain.LabResults.LabTestDefinition? definition = null;
+        if (request.LabTestDefinitionId is { } definitionId)
+        {
+            var resolved = await _catalog.ResolveForRequestAsync(tenantId, definitionId, ct);
+            if (!resolved.IsSuccess)
+                return Result<Guid>.Failure(resolved.Error);
+            definition = resolved.Value;
+        }
+
         var lines = request.Lines?.Select(l => l.ToDraft()).ToList();
         var resultCheck = LabResult.ValidateResult(resultUtc, request.ResultText, request.Interpretation, lines);
         if (!resultCheck.IsSuccess)
@@ -157,7 +169,7 @@ public sealed class CreateLabResultCommandHandler : IRequestHandler<CreateLabRes
             visit.Value,
             userId,
             resultUtc,
-            request.TestName,
+            string.IsNullOrWhiteSpace(request.TestName) && definition is not null ? definition.Name : request.TestName!,
             request.ResultText,
             request.Interpretation,
             request.Notes,
@@ -167,6 +179,14 @@ public sealed class CreateLabResultCommandHandler : IRequestHandler<CreateLabRes
         // Tanısal kayıt kesinleşmiş muayeneye serbest eklenir; rozet taşır (ADR-043 AK-4, ADR-013 Ek 2).
         if (exam is { IsFinalized: true })
             entity.MarkAddedAfterFinalization();
+
+        // Katalog tanımı ve (fiyatlıysa) lab ücreti kalemi istemle aynı SaveChanges'te (ADR-055 K5).
+        if (definition is not null)
+        {
+            var applied = await _catalog.ApplyOnCreateAsync(entity, definition, ct);
+            if (!applied.IsSuccess)
+                return Result<Guid>.Failure(applied.Error);
+        }
 
         await _labResultsWrite.AddAsync(entity, ct);
         await _labResultsWrite.SaveChangesAsync(ct);

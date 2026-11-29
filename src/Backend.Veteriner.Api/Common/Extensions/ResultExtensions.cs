@@ -245,7 +245,7 @@ public static class ResultExtensions
             || normalized.Contains("alreadyreversed") || normalized.Contains("alreadycancelled")
             || normalized.Contains("linkedtoadministration") || normalized is "treatments.linkedrecordsactive"
             || normalized.Contains("alreadyconverted") || normalized.Contains("alreadywaived")
-            || normalized is "examinations.feealreadydecided")
+            || normalized is "examinations.feealreadydecided" or "labtestdefinitions.systemlocked")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }

@@ -143,6 +143,7 @@ Yeni izin **yok**; seed gerekmez.
 |---|---|---|
 | `Treatment` | `POST /treatments` gövdesinde `serviceProductId` (+ `serviceQuantity`, varsayılan 1) | Hizmet kiracının aktif `Service` ürünü olmalı; fiyatlıysa tedaviyle aynı işlemde kalem doğar. Tedavi iptal edilince bekleyen kalem düşer (`Cancelled`); çevrilmiş kalem değişmez. Tedavinin hizmeti sonradan değişmez. |
 | `ExaminationFee` | `POST /examinations` (klinik kuralı ya da `examinationFee`), `PUT /examinations/{id}/fee` | Muayenede en çok bir bekleyen ücret kalemi. `sourceId` = kalemin kendisi. Değiştirince bekleyen düşer, yenisi doğar; çevrilmiş ya da ücretsiz sayılmış ücret değişmez (`409 Examinations.FeeAlreadyDecided`). |
+| `LabResult` | `POST /lab-results` gövdesinde ücret hizmetine bağlı `labTestDefinitionId` (ADR-055 K5, süreç denetimi 22) | Miktar 1, açıklama test adı; fiyat hizmetten. İstem iptal edilince bekleyen kalem düşer. Ayrıntı: `LAB_TEST_CATALOG_API_CONTRACT.md`. |
 
 **Muayene ücreti kuralı (tek yer: `ClinicChargeSettings`):** randevunun nedeni için tanımlı ücret hizmeti, yoksa kliniğin varsayılan muayene ücreti
 hizmeti; ikisi de yoksa ücret önerilmez. `examinationFee` verilmeyen oluşturmada kural yalnız **bugünkü** muayeneye uygulanır (geçmiş tarihli

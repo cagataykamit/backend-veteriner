@@ -19,7 +19,9 @@ public sealed class CreateLabResultCommandValidator : AbstractValidator<CreateLa
         RuleFor(x => x.ResultDateUtc)
             .NotEqual(default(DateTime))
             .When(x => x.ResultDateUtc.HasValue);
-        RuleFor(x => x.TestName).NotEmpty().MaximumLength(500);
+        RuleFor(x => x.TestName).NotEmpty().When(x => x.LabTestDefinitionId is null).WithMessage("Test adı zorunludur.");
+        RuleFor(x => x.TestName).MaximumLength(500);
+        RuleFor(x => x.LabTestDefinitionId).NotEqual(Guid.Empty).When(x => x.LabTestDefinitionId.HasValue);
         RuleFor(x => x.ResultText)
             .MaximumLength(8000)
             .When(x => !string.IsNullOrEmpty(x.ResultText));

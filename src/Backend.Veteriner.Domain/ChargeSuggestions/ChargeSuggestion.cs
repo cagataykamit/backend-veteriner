@@ -2,6 +2,7 @@ using Backend.Veteriner.Domain.Administrations;
 using Backend.Veteriner.Domain.Catalog;
 using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Examinations;
+using Backend.Veteriner.Domain.LabResults;
 using Backend.Veteriner.Domain.Products;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Treatments;
@@ -41,6 +42,9 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
     /// muayenede en çok bir bekleyen ücret kalemi olur. Ücret değiştirilince bekleyen kalem düşer ve yenisi doğar (<see cref="SourceId"/> = <see cref="Id"/>).
     /// </summary>
     public const string ExaminationFeeSource = "ExaminationFee";
+
+    /// <summary>Kaynak türü: ücret hizmetine bağlı lab test tanımından istem (ADR-055 K5, süreç denetimi 29). İstem iptal edilince bekleyen kalem düşer.</summary>
+    public const string LabResultSource = "LabResult";
 
     public const string PackageUnit = "Paket";
 
@@ -229,6 +233,32 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
         };
         suggestion.SourceId = suggestion.Id;
         return Result<ChargeSuggestion>.Success(suggestion);
+    }
+
+    /// <summary>Lab isteminden kalem (miktar 1); fiyat tanımın ücret hizmetinden. Bedelsiz hizmet kalem doğurmaz (çağıran denetler).</summary>
+    public static Result<ChargeSuggestion> ForLabResult(LabResult labResult, Product service, Guid? visitId)
+    {
+        if (service.Kind != ProductKind.Service || labResult.TenantId != service.TenantId)
+            return Result<ChargeSuggestion>.Failure("ChargeSuggestions.Validation", "Lab ücreti yalnız kiracının hizmet ürünüyle oluşur.");
+
+        return Result<ChargeSuggestion>.Success(new ChargeSuggestion
+        {
+            TenantId = labResult.TenantId,
+            ClinicId = labResult.ClinicId,
+            PetId = labResult.PetId,
+            ExaminationId = labResult.ExaminationId,
+            VisitId = visitId == Guid.Empty ? null : visitId,
+            SourceType = LabResultSource,
+            SourceId = labResult.Id,
+            ProductId = service.Id,
+            Description = Truncate(labResult.TestName, Charge.MaxDescriptionLength),
+            Quantity = 1,
+            Unit = Truncate(service.Unit, MaxUnitLength),
+            SuggestedUnitPrice = CatalogPrice(service),
+            OccurredAtUtc = labResult.RequestedAtUtc,
+            CreatedAtUtc = labResult.CreatedAtUtc,
+            Status = ChargeSuggestionStatus.Pending,
+        });
     }
 
     /// <summary>Hizmet seçilen tedaviden kalem üretir; fiyat hizmet kataloğundan (kalem doğduğu andaki). Bedelsiz hizmet kalem doğurmaz (çağıran denetler).</summary>
