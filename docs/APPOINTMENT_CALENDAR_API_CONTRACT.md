@@ -28,7 +28,9 @@ Klinik ayarı `allowOverlappingAppointments = false` iken:
 
 Kuralı oluşturma, düzenleme (PUT), yeniden zamanlama, bekleme listesi teklif kabulü ve iptali geri alma ortak
 `AppointmentSlotRules.EnsureNoConflictAsync` ile; müsaitlik hesabı (`AppointmentAvailabilityCalculator`, online randevu ve "Boş saat bul")
-aynı `ClinicOverlapBlocks` ile uygular. Sıra: klinik → hasta → hekim.
+aynı `ClinicOverlapBlocks` ile uygular. Sıra: klinik → hasta → hekim. Müsaitlikte saat boş hekime atanacağı varsayılır; hekimsiz
+kayıt için her saatte ayrıca `bookableWithoutVeterinarian` döner (2026-11-29, süreç denetimi 51: hekim seçilmeden "Boş saatler"de
+görünen saat klinik çakışmasına takılıyordu).
 
 ## 3) Hekim listesi
 

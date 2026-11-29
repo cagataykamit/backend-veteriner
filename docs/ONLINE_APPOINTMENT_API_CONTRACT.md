@@ -44,7 +44,7 @@ Pasif neden yeni randevuda 400; mevcut randevuda korunur. Hekim kliniğin aktif 
 | `GET` | `Clinics.Read` | Kayıt yoksa `isEnabled=false`, `bookingCode=null`. |
 | `PUT` | `Clinics.Update` | `{ isEnabled, minLeadMinutes, maxAdvanceDays, showNextAvailableSlots? }`; ilk kayıtta kod üretilir. Geçersiz aralık 400 `OnlineBooking.Validation`. `showNextAvailableSlots` yoksa mevcut değer korunur (§12). |
 | `POST /regenerate-code` | `Clinics.Update` | Yeni kod; eski bağlantı hemen 404. |
-| `GET /availability?reasonId&from&days` | §2 GET ile aynı | Personel görünümü: `[{ date, slots: [{ startUtc, endUtc, freeVeterinarianUserIds }] }]`. Online sınırlar uygulanmaz; geçmiş saat dönmez. `days` 1–14 (varsayılan 7). `reasonId` isteğe bağlı: boşsa "Diğer" (§11). |
+| `GET /availability?reasonId&from&days` | §2 GET ile aynı | Personel görünümü: `[{ date, slots: [{ startUtc, endUtc, freeVeterinarianUserIds, bookableWithoutVeterinarian }] }]`. `bookableWithoutVeterinarian` (2026-11-29): hekimsiz randevu da bu saate kaydedilebilir mi (randevu oluşturmanın klinik çakışması kuralı); panel hekim seçilmemişken yalnız bunları önerir. Online sınırlar uygulanmaz; geçmiş saat dönmez. `days` 1–14 (varsayılan 7). `reasonId` isteğe bağlı: boşsa "Diğer" (§11). |
 
 ```json
 // ClinicOnlineBookingSettingsDto

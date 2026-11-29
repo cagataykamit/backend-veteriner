@@ -10,8 +10,11 @@ using Mediator;
 
 namespace Backend.Veteriner.Application.Appointments.Availability;
 
-/// <summary>Personel görünümü: müsait saat ve o saatte boş uygun hekimler (talep onayında farklı saat seçimi).</summary>
-public sealed record StaffAvailabilitySlotDto(DateTime StartUtc, DateTime EndUtc, IReadOnlyList<Guid> FreeVeterinarianUserIds);
+/// <summary>
+/// Personel görünümü: müsait saat, o saatte boş uygun hekimler (talep onayında farklı saat seçimi) ve hekimsiz randevunun da bu saate
+/// kaydedilip kaydedilemeyeceği (yeni randevu formunda hekim seçilmemişken "Boş saatler").
+/// </summary>
+public sealed record StaffAvailabilitySlotDto(DateTime StartUtc, DateTime EndUtc, IReadOnlyList<Guid> FreeVeterinarianUserIds, bool BookableWithoutVeterinarian);
 
 public sealed record StaffAvailabilityDayDto(DateOnly Date, IReadOnlyList<StaffAvailabilitySlotDto> Slots);
 
@@ -93,7 +96,7 @@ public sealed class GetClinicAvailabilityQueryHandler
         IReadOnlyList<StaffAvailabilityDayDto> dto = days
             .Select(d => new StaffAvailabilityDayDto(
                 d.LocalDate,
-                d.Slots.Select(s => new StaffAvailabilitySlotDto(s.StartUtc, s.EndUtc, s.FreeVeterinarianIds)).ToList()))
+                d.Slots.Select(s => new StaffAvailabilitySlotDto(s.StartUtc, s.EndUtc, s.FreeVeterinarianIds, s.BookableWithoutVeterinarian)).ToList()))
             .ToList();
         return Result<IReadOnlyList<StaffAvailabilityDayDto>>.Success(dto);
     }
