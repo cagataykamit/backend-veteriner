@@ -73,7 +73,7 @@ Müşteri kartındaki "Portal" bölümü: bağ durumu ve davet listesi (son 20 d
 
 - `canInvite`: müşteri davet kuralına uyuyor **ve** aktif bağı yok. Değilse `inviteBlockedCode` (`OwnerPortal.ClientEmailMissing`, `OwnerPortal.ClientOptedOut`, `OwnerPortal.ClientNotInvitable`, `OwnerPortal.AlreadyLinked`). Paket portalı içermiyorsa (2026-11-16'dan beri tüm paketler içerir; bugün yalnız abonelik kaydı olmayan kiracı) önce `Subscriptions.FeatureNotInPlan`: yeni davet (§4.2) 403, bekleyen davetin önizleme ve kabulü (§5.2, §5.3) 404; mevcut bağda okuma kapanır, sahip hakları açık kalır (§12.1, `PLAN_FEATURES_API_CONTRACT.md`).
 - Davet `status`: `Pending`, `Accepted`, `Revoked`, `Expired` (bekleyen ama süresi geçmiş; hesaplanır).
-- Bağ `closeReason`: kapalı bağda `ClinicClosed` (personel kapattı) ya da `OwnerAccountDeleted` (hasta sahibi hesabını sildi, §5.10); aktif bağda `null`. Silinen hesabın bağında `accountEmail` `null` döner; tarih `closedAtUtc`'dir.
+- Bağ `closeReason`: kapalı bağda `ClinicClosed` (personel kapattı), `OwnerAccountDeleted` (hasta sahibi hesabını sildi, §5.10), `ClientDeleted` (klinik müşteriyi sildi, ADR-054) ya da `ClientAnonymized` (klinik müşteriyi KVKK talebiyle anonimleştirdi, ADR-055; `CLIENT_ANONYMIZATION_API_CONTRACT.md`); aktif bağda `null`. Silinen hesabın bağında `accountEmail` `null` döner; tarih `closedAtUtc`dir.
 
 ### 4.2 `POST /api/v1/clients/{clientId}/portal-invites`
 
@@ -542,6 +542,8 @@ Durum geçişleri: `Open → InProgress | Completed | Rejected | Cancelled (sahi
   "message": "…", "createdAtUtc": "…", "dueAtUtc": "…", "isOverdue": false,
   "handledByUserId": null, "handledAtUtc": null, "responseNote": null }
 ```
+
+`clientId` panelde müşteri kartına bağlantıdır (süreç denetimi bulgu 54). Silme (`Erasure`) talebi müşteri kartındaki anonimleştirme aracıyla tamamlanabilir: `POST /clients/{id}/anonymize` gövdesindeki `dataRequestId` + `responseNote` talebi aynı işlemde kapatır ve bu bölümdeki yanıt e-postasını gönderir (`CLIENT_ANONYMIZATION_API_CONTRACT.md`).
 
 | Kod | HTTP |
 |---|---|

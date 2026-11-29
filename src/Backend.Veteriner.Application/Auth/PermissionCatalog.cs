@@ -409,6 +409,7 @@ public static class PermissionCatalog
         new(Clients.Create, "Müşteri oluşturma yetkisi", "Clients"),
         new(Clients.Update, "Müşteri bilgilerini güncelleme yetkisi", "Clients"),
         new(Clients.Delete, "Müşteriyi silme, silinenleri görme ve geri yükleme yetkisi", "Clients"),
+        new(Clients.Anonymize, "KVKK silme talebi için müşteri ve hayvanlarını anonimleştirme yetkisi (geri alınamaz)", "Clients"),
 
         new(Pets.Read, "Hayvan kayıtlarını listeleme ve görüntüleme yetkisi", "Pets"),
         new(Pets.Create, "Hayvan kaydı oluşturma yetkisi", "Pets"),

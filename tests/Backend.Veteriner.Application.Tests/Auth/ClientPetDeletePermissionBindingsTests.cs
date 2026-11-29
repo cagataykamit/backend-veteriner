@@ -9,6 +9,7 @@ public sealed class ClientPetDeletePermissionBindingsTests
     [Theory]
     [InlineData(PermissionCatalog.Clients.Delete, "Clients")]
     [InlineData(PermissionCatalog.Pets.Delete, "Pets")]
+    [InlineData(PermissionCatalog.Clients.Anonymize, "Clients")]
     public void Catalog_Should_Define_Delete_Permissions(string code, string group)
         => PermissionCatalog.All.Single(p => p.Code == code).Group.Should().Be(group);
 
@@ -24,5 +25,6 @@ public sealed class ClientPetDeletePermissionBindingsTests
 
         map.Contains(PermissionCatalog.Clients.Delete).Should().Be(granted);
         map.Contains(PermissionCatalog.Pets.Delete).Should().Be(granted);
+        map.Contains(PermissionCatalog.Clients.Anonymize).Should().Be(granted, "ADR-055 K7");
     }
 }
