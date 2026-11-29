@@ -130,6 +130,7 @@ public sealed class LabTestCatalogEndpointTests : IClassFixture<CustomWebApplica
 
         var detail = await (await http.GetAsync($"/api/v1/lab-results/{labId}")).Content.ReadFromJsonAsync<JsonElement>();
         detail.GetProperty("testName").GetString().Should().Be("Biyokimya paneli", "test adı boşsa tanımın adı olur");
+        detail.GetProperty("labTestDefinitionId").GetGuid().Should().Be(copyId, "sonuç girilirken şablon bu tanımdan gelir");
 
         var item = (await SuggestionsAsync(ctx)).Should().ContainSingle().Subject;
         item.SourceType.Should().Be(ChargeSuggestion.LabResultSource);

@@ -30,7 +30,8 @@ Satır modeli değişmez (`LAB_RESULT_LINES_API_CONTRACT.md`): şablon yalnız f
 
 `POST /api/v1/lab-results` gövdesine isteğe bağlı `labTestDefinitionId` eklendi. Verilirse tanım görünür ve aktif olmalı
 (`404 LabTestDefinitions.NotFound`); `testName` boş bırakılabilir, tanımın adı yazılır. Satırlar istemcinin gönderdiğidir (panel şablonu ön
-doldurur). `labTestDefinitionId` olmadan davranış değişmez (`testName` zorunlu).
+doldurur). `labTestDefinitionId` olmadan davranış değişmez (`testName` zorunlu). `GET /lab-results/{id}` yanıtında `labTestDefinitionId`
+(guid?) döner; panel sonuç girerken şablonu bu tanımdan ve hastanın türüne göre getirir.
 
 ## 4) Hata kodları
 

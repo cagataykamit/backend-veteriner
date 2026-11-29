@@ -29,4 +29,5 @@ public sealed record LabResultDetailDto(
     string? CancelReason,
     string RowVersion,
     bool AddedAfterFinalization,
-    IReadOnlyList<LabResultLineDto> Lines);
+    IReadOnlyList<LabResultLineDto> Lines,
+    Guid? LabTestDefinitionId = null);

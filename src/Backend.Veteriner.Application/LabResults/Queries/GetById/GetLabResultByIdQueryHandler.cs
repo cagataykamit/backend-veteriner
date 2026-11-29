@@ -115,7 +115,8 @@ public sealed class GetLabResultByIdQueryHandler
             row.CancelReason,
             ExaminationRowVersion.Encode(row.RowVersion),
             row.AddedAfterFinalization,
-            await BuildLinesAsync(tenantId, row, ct));
+            await BuildLinesAsync(tenantId, row, ct),
+            row.LabTestDefinitionId);
 
         return Result<LabResultDetailDto>.Success(dto);
     }
