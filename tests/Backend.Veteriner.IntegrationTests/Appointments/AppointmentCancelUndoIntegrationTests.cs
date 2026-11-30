@@ -117,6 +117,35 @@ public sealed class AppointmentCancelUndoIntegrationTests : IClassFixture<Custom
         (await ctx.Http.PostAsync($"/api/v1/appointments/{id}/cancel/revert", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task Cancellation_Notice_Should_Email_Owner_Only_For_Cancelled_Appointment_With_Email()
+    {
+        var ctx = await SeedAsync();
+        var id = await ctx.SeedAppointmentAsync(ctx.PetId, TimeSpan.FromHours(3));
+
+        var early = await ctx.Http.PostAsync($"/api/v1/appointments/{id}/cancellation-notice", null);
+        early.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await IntegrationTestProblemDetails.ReadCodeAsync(early)).Should().Be("Appointments.NotCancelled");
+
+        (await ctx.Http.PostAsJsonAsync($"/api/v1/appointments/{id}/cancel", new { reason = "ic-gerekce-123" })).EnsureSuccessStatusCode();
+        var notice = await ctx.Http.PostAsync($"/api/v1/appointments/{id}/cancellation-notice", null);
+        notice.StatusCode.Should().Be(HttpStatusCode.NoContent, await notice.Content.ReadAsStringAsync());
+
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var emails = await db.OutboxMessages.AsNoTracking()
+            .Where(m => m.Type == "Email" && m.Payload.Contains(ctx.OwnerEmail))
+            .Select(m => m.Payload)
+            .ToListAsync();
+        emails.Should().ContainSingle().Which.Should().Contain("iptal edildi").And.NotContain("ic-gerekce-123", "iç gerekçe sahibine yazılmaz");
+
+        var noEmailPet = await ctx.SeedPetAsync(withEmail: false);
+        var other = await ctx.SeedAppointmentAsync(noEmailPet, TimeSpan.FromHours(5), status: AppointmentStatus.Cancelled);
+        var missing = await ctx.Http.PostAsync($"/api/v1/appointments/{other}/cancellation-notice", null);
+        missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await IntegrationTestProblemDetails.ReadCodeAsync(missing)).Should().Be("Appointments.OwnerEmailMissing");
+    }
+
     // ---- Kurulum ----
 
     private async Task<UndoTestContext> SeedAsync(string[]? permissions = null)
@@ -166,6 +195,7 @@ public sealed class AppointmentCancelUndoIntegrationTests : IClassFixture<Custom
 
         public HttpClient Http { get; } = http;
         public Guid PetId { get; set; }
+        public string OwnerEmail { get; } = $"undo-owner-{Guid.NewGuid():N}@example.com";
 
         public async Task<AppointmentStatus> GetStatusAsync(Guid appointmentId)
         {
@@ -192,11 +222,11 @@ public sealed class AppointmentCancelUndoIntegrationTests : IClassFixture<Custom
             return appointment.Id;
         }
 
-        public async Task<Guid> SeedPetAsync()
+        public async Task<Guid> SeedPetAsync(bool withEmail = true)
         {
             await using var scope = services.CreateSystemScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var client = new Client(tenantId, $"UClient-{Guid.NewGuid():N}"[..14], DateTime.UtcNow, "905551110078");
+            var client = new Client(tenantId, $"UClient-{Guid.NewGuid():N}"[..14], DateTime.UtcNow, "905551110078", withEmail ? OwnerEmail : null);
             db.Clients.Add(client);
             await db.SaveChangesAsync();
             var speciesId = await db.Species.OrderBy(s => s.DisplayOrder).Select(s => s.Id).FirstAsync();

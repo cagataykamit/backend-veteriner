@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.Appointments.Commands.Cancel;
 using Backend.Veteriner.Application.Appointments.Commands.Complete;
 using Backend.Veteriner.Application.Appointments.Commands.Create;
 using Backend.Veteriner.Application.Appointments.Commands.NoShow;
+using Backend.Veteriner.Application.Appointments.Commands.NotifyCancellation;
 using Backend.Veteriner.Application.Appointments.Commands.RevertCancellation;
 using Backend.Veteriner.Application.Appointments.Commands.RevertNoShow;
 using Backend.Veteriner.Application.Appointments.Commands.Reschedule;
@@ -240,6 +241,24 @@ public sealed class AppointmentsController : ControllerBase
             return problem!;
 
         var result = await _mediator.Send(new CancelAppointmentCommand(id, body?.Reason), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// İptal edilmiş randevuyu hasta sahibine e-postayla bildirir (süreç denetimi 68). Yalnız <c>Cancelled</c>; e-posta yoksa
+    /// 400 <c>Appointments.OwnerEmailMissing</c>. Panel bildirimi gönderdiyse "Geri al" sunmaz.
+    /// </summary>
+    [HttpPost("{id:guid}/cancellation-notice")]
+    [Authorize(Policy = PermissionCatalog.Appointments.Cancel)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> NotifyCancellation([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new NotifyAppointmentCancellationCommand(id), ct);
         return result.ToActionResult(this);
     }
 

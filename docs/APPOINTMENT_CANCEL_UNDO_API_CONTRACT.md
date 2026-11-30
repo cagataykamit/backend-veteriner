@@ -57,3 +57,9 @@ Sıra ve hatalar:
 
 - İptal başarılı olunca bildirim: "Randevu iptal edildi." + **Geri al** düğmesi. Bildirim `undoWindowSeconds` süre açık kalır.
 - Geri al → `POST …/cancel/revert`. Başarılıysa "İptal geri alındı." ve ekran yenilenir. `409` gelirse sunucu metni gösterilir (ör. "Geri alma süresi doldu.").
+
+## Sahibine iptal bildirimi (2026-11-30, süreç denetimi 68)
+
+`POST /api/v1/appointments/{id}/cancellation-notice` (`Appointments.Cancel`) → `204`. Yalnız `Cancelled` randevuda; aksi 400 `Appointments.NotCancelled`. Müşterinin e-postası yoksa 400 `Appointments.OwnerEmailMissing` ("…iptali telefonla bildirin."). E-posta outbox'a yazılır (hizmet bilgilendirmesi; hatırlatma tercihinden bağımsız). Metin: hayvan adı, randevu günü/saati (İstanbul), klinik telefonu; **iç iptal gerekçesi yazılmaz**. Denetim: `Appointment.CancellationNotice`.
+
+Panel akışı: iptal penceresinde "Sahibine e-postayla haber ver" işaretliyse iptal başarılı olunca bu uç çağrılır ve "Geri al" sunulmaz (sahip bildirildikten sonra iptal geri alınırsa sahip yanlış bilgilenir). Kural metni tek yerde: `AppointmentCancellationEmail`.
