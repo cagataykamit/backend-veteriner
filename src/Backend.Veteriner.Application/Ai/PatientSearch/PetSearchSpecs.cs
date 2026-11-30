@@ -100,7 +100,7 @@ public sealed class VaccinationsForPetSearchSpec : Specification<Vaccination, Pe
                 Query.Where(v => v.Status == VaccinationStatus.Scheduled);
                 break;
             case PetSearchVaccineState.Overdue:
-                Query.Where(VaccinationDueRule.IsOverdue(VaccinationDueRule.OverdueWindow(utcNow), fulfilledNextDueIds));
+                Query.Where(VaccinationDueRule.IsOverdue(VaccinationDueRule.OverdueWindow(utcNow, VaccinationOverdueScope.All), fulfilledNextDueIds));
                 break;
         }
 

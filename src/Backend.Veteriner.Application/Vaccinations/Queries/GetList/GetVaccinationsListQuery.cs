@@ -22,5 +22,6 @@ public sealed record GetVaccinationsListQuery(
     DateTime? DateFromUtc = null,
     DateTime? DateToUtc = null,
     bool OnlyReceivingCare = false,
-    HbsEntryStatus? HbsStatus = null)
+    HbsEntryStatus? HbsStatus = null,
+    VaccinationOverdueScope OverdueScope = VaccinationOverdueScope.Recent)
     : IRequest<Result<PagedResult<VaccinationListItemDto>>>;

@@ -74,7 +74,7 @@ public sealed class ImportExistingPetsSpec : Specification<Pet, ImportExistingPe
     }
 }
 
-/// <summary>Bulunan hayvanların uygulanmış aşıları (mükerrer aşı denetimi için; tek sorgu).</summary>
+/// <summary>Bulunan hayvanların uygulanmış ve planlı aşıları (mükerrer aşı ve karşılanmış plan denetimi için; tek sorgu).</summary>
 public sealed class ImportExistingVaccinationsSpec : Specification<Vaccination, ImportExistingVaccination>
 {
     public ImportExistingVaccinationsSpec(Guid tenantId, IReadOnlyCollection<Guid> petIds)
@@ -83,9 +83,11 @@ public sealed class ImportExistingVaccinationsSpec : Specification<Vaccination, 
 
         Query.AsNoTracking();
         Query.Where(v => v.TenantId == tenantId
-                         && v.Status == VaccinationStatus.Applied
+                         && (v.Status == VaccinationStatus.Applied || v.Status == VaccinationStatus.Scheduled)
                          && v.VaccineDefinitionId != null
                          && petSet.Contains(v.PetId));
-        Query.Select(v => new ImportExistingVaccination(v.PetId, v.VaccineDefinitionId!.Value, v.AppliedAtUtc));
+        Query.Select(v => new ImportExistingVaccination(
+            v.PetId, v.VaccineDefinitionId!.Value, v.Status == VaccinationStatus.Applied ? v.AppliedAtUtc : null, v.DueAtUtc,
+            v.Status == VaccinationStatus.Scheduled));
     }
 }

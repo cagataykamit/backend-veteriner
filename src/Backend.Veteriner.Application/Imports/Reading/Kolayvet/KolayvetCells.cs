@@ -53,7 +53,10 @@ internal static class KolayvetCells
 
     public static string? NoteDate(DateOnly? date) => date?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
-    /// <summary>Hücrede ilk geçen cep numarası; yoksa hücrenin harfe kadar olan kısmı (doğrulama geçersiz telefonu raporlar).</summary>
+    /// <summary>
+    /// Hücrede ilk geçen cep numarası; yoksa hücrenin harfe kadar olan kısmı, bitişik iki kez yazılmışsa bir kez (<c>0212 …670212 …67</c>
+    /// → <c>0212 … 67</c>). Doğrulama cep olmayan numarayı müşteri notuna yazar.
+    /// </summary>
     public static string? Phone(string? value)
     {
         var text = EVetCells.Clean(value);
@@ -64,10 +67,40 @@ internal static class KolayvetCells
             return match.Value.Trim();
 
         var letter = Array.FindIndex(text.ToCharArray(), char.IsLetter);
-        return EVetCells.Clean(letter > 0 ? text[..letter] : text);
+        return EVetCells.Clean(Undouble(letter > 0 ? text[..letter] : text));
     }
 
-    /// <summary>Detaylı rapor "Müşteri Bilgileri": <c>Ad Soyad Tel: 0532 …T.C.: …</c> → ad ve telefon.</summary>
+    /// <summary>Rakamları iki eş yarıdan oluşan metnin ilk yarısı (Kolayvet numarayı hücreye iki kez bitişik yazar); değilse metnin kendisi.</summary>
+    private static string Undouble(string text)
+    {
+        var digits = text.Where(c => char.IsDigit(c) || c == '+').ToArray();
+        if (digits.Length < 2 || digits.Length % 2 != 0 || !digits.AsSpan(0, digits.Length / 2).SequenceEqual(digits.AsSpan(digits.Length / 2)))
+            return text;
+
+        var seen = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if ((char.IsDigit(text[i]) || text[i] == '+') && ++seen == digits.Length / 2)
+                return text[..(i + 1)];
+        }
+
+        return text;
+    }
+
+    /// <summary>
+    /// Aşı Takvimi "Lokasyon": müşterinin <c>İl - İlçe</c>si. Boş ya da <c>null</c> parçalar atılır (Kolayvet boş alanı <c>null</c> yazar:
+    /// "Hasta Tür" sütunu <c>null / null</c>); hiç parça kalmazsa null.
+    /// </summary>
+    public static string? Location(string? value)
+    {
+        var parts = (EVetCells.Clean(value) ?? string.Empty)
+            .Split('-', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => !string.Equals(p, "null", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return parts.Count == 0 ? null : string.Join(" - ", parts);
+    }
+
+    /// <summary>Detaylı rapor "Müşteri Bilgileri":<c>Ad Soyad Tel: 0532 …T.C.: …</c> → ad ve telefon.</summary>
     public static (string? Name, string? Phone) CustomerInfo(string? value)
     {
         var text = EVetCells.Clean(value);
@@ -84,7 +117,13 @@ internal static class KolayvetCells
     /// </summary>
     public static (string? Name, string? Species) PetInfo(string? value)
     {
-        var first = EVetCells.Clean(value)?.Split('/')[0].Trim();
+        // Ad satır sonuna kadardır; adın içinde "/" olabilir ("Tom/Jerry", K-15). Tür ikinci satırın "/" öncesidir.
+        var text = EVetCells.Clean(value);
+        var lineEnd = text?.IndexOfAny(['\r', '\n']) ?? -1;
+        if (lineEnd > 0)
+            return (EVetCells.Clean(text![..lineEnd]), EVetCells.Clean(text[lineEnd..].Split('/')[0]));
+
+        var first = text?.Split('/')[0].Trim();
         if (string.IsNullOrEmpty(first))
             return (null, null);
 

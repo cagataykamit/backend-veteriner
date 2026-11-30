@@ -85,6 +85,9 @@ public sealed record ImportNormalizedPet(
 /// Aşı satırı. <see cref="OwnerKey"/>/<see cref="OwnerHasEmail"/>/<see cref="DueAtUtc"/> hatırlatma etkisini
 /// (<c>reminderImpact</c>) hesaplamak içindir; sahip anahtarı <c>file:&lt;satır&gt;</c> veya <c>db:&lt;müşteriId&gt;</c>.
 /// <see cref="SpeciesUnverified"/>: hastanın türü bilinmiyor, aşının türü denetlenmeden aktarılır (<c>Imports.VaccineSpeciesUnverified</c>).
+/// <see cref="SameDayInVetinity"/>: doğrulamada kiracıda aynı hasta + tanım + günde bulunan uygulanmış aşı sayısı; uygulamada sayı
+/// artmışsa (önizlemeden sonra elle girilmiş) satır mükerrer sayılır. <see cref="Scheduled"/>: eski programda yapılmamış aşı (yalnız
+/// dönüştürücüler); uygulama tarihi yoktur, <see cref="DueAtUtc"/> planlanan tarihtir ve geçmişteyse kayıt gecikmiş planlı aşı olur.
 /// </summary>
 public sealed record ImportNormalizedVaccination(
     string? PetKey,
@@ -98,7 +101,9 @@ public sealed record ImportNormalizedVaccination(
     DateTime? DueAtUtc,
     string? Notes,
     bool SpeciesUnverified = false,
-    bool DueTimeSpecified = false)
+    bool DueTimeSpecified = false,
+    int SameDayInVetinity = 0,
+    bool Scheduled = false)
     : ImportNormalizedRow;
 
 /// <summary>Klinik geçmiş satırı (salt okunur eski program kaydı; ADR-048 T1). Sahip anahtarı hastanın sahibidir.</summary>

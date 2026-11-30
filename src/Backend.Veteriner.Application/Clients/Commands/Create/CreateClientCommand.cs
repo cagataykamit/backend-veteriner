@@ -23,7 +23,7 @@ public sealed record CreateClientCommand(
     string? Notes = null)
     : IRequest<Result<ClientCreatedDto>>, IAuditableRequest, IActivationSignalRequest
 {
-    /// <summary>İçe aktarmadan gelen kayıt: telefon zorunluluğu uygulanmaz (<see cref="ClientPhoneRule"/>). API gövdesinden okunmaz.</summary>
+    /// <summary>İçe aktarmadan gelen kayıt: telefon zorunluluğu uygulanmaz (<see cref="ClientPhoneRule"/>) ve deneme kotasına bakılmaz (TRIAL-006, 2026-11-30). API gövdesinden okunmaz.</summary>
     [JsonIgnore]
     public bool FromImport { get; init; }
 

@@ -65,6 +65,20 @@ public sealed class TrialQuotaGuardTests
     }
 
     [Fact]
+    public async Task Import_Should_Not_Be_Limited_By_Trial_Client_Or_Pet_Quota()
+    {
+        // Kullanıcı kararı 2026-11-30 (ADR-001 eki): içe aktarmanın açtığı kayıt kotaya bakmaz; elle açılan kayıt kotada kalır.
+        ClientCount(TrialLimits.MaxClients);
+        PetCount(TrialLimits.MaxPets);
+        var guard = Guard(trial: true);
+
+        (await guard.EnsureCanAddClientAsync(_tenantId, CancellationToken.None, fromImport: true)).IsSuccess.Should().BeTrue();
+        (await guard.EnsureCanAddPetAsync(_tenantId, CancellationToken.None, fromImport: true)).IsSuccess.Should().BeTrue();
+        (await guard.EnsureCanAddClientAsync(_tenantId, CancellationToken.None)).Error.Code.Should().Be(TrialLimits.ClientQuotaExceededCode);
+        (await guard.EnsureCanAddPetAsync(_tenantId, CancellationToken.None)).Error.Code.Should().Be(TrialLimits.PetQuotaExceededCode);
+    }
+
+    [Fact]
     public async Task Trial_Pet_Quota_Should_Stop_At_Limit()
     {
         PetCount(TrialLimits.MaxPets);

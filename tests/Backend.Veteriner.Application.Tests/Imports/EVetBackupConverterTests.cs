@@ -149,7 +149,7 @@ public sealed class EVetBackupConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(files, null, null, ImportSourceProfile.EVet);
         prepared.IsSuccess.Should().BeTrue(prepared.IsSuccess ? null : prepared.Error.Message);
-        var read = reader.Read(prepared.Value!, trialTenant: false);
+        var read = reader.Read(prepared.Value!);
         read.IsSuccess.Should().BeTrue(read.IsSuccess ? null : read.Error.Message);
         return read.Value!;
     }
@@ -257,7 +257,7 @@ public sealed class EVetBackupConverterTests
         var reader = Reader();
         var files = Files() with { EVetPatientReport = Csv("a;b;c\n1;2;3\n", "h.csv") };
 
-        reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!, false).Error.Code.Should().Be("Imports.UnsupportedFile");
+        reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!).Error.Code.Should().Be("Imports.UnsupportedFile");
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class EVetBackupConverterTests
         var reader = Reader();
         var files = new ImportFileSet(ImportTestFiles.XlsxFile(ImportTestFiles.Xlsx(("Musteriler", [["AdSoyad"], ["Ayşe Yılmaz"]]))), null, null, null);
 
-        var read = reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!, false);
+        var read = reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!);
 
         read.Value!.Tables.Single().Headers.Should().Equal("AdSoyad");
     }
@@ -276,7 +276,7 @@ public sealed class EVetBackupConverterTests
     {
         var reader = Reader(l => l.MaxRowsPerTable = 3);
 
-        var read = reader.Read(reader.Prepare(Files(), null, null, ImportSourceProfile.EVet).Value!, false);
+        var read = reader.Read(reader.Prepare(Files(), null, null, ImportSourceProfile.EVet).Value!);
 
         read.Error.Code.Should().Be("Imports.TooManyRows");
     }
@@ -768,9 +768,18 @@ public sealed class EVetBackupConverterTests
     [Fact]
     public void Completed_Vaccine_Tasks_Should_Become_Vaccinations_With_Due_Date_From_Pending_Series_Task()
     {
-        var vaccinations = Rows(Read(Files()), ImportTable.Vaccinations);
+        var all = Rows(Read(Files()), ImportTable.Vaccinations);
+        var vaccinations = all.Where(v => v["Durum"] is null).ToList();
 
         vaccinations.Should().HaveCount(3);
+        // K-07: seride uygulaması olmayan, tarihi geçmiş yapılacak aşı görevi ("Gelmedi") gecikmiş planlı aşı olur; düşmez.
+        all.Should().ContainSingle(v => v["Durum"] == "Planlı").Which.Should().Contain(new Dictionary<string, string?>
+        {
+            ["AsiAdi"] = "MANTAR 1",
+            ["UygulamaTarihi"] = null,
+            ["SonrakiAsiTarihi"] = "2025-05-01 09:00",
+            ["AktarilmamaNedeni"] = null,
+        });
         var karma = vaccinations.Single(v => v["AsiAdi"] == "KEDİ KARMA 1");
         karma["HayvanNo"].Should().Be("205");
         karma["UygulamaTarihi"].Should().Be("2025-10-01");
@@ -808,7 +817,7 @@ public sealed class EVetBackupConverterTests
         var skipped = result.Warnings.Single(w => w.Message.Contains("görev aktarılmayacak")).Message;
         skipped.Should().Contain("hastası olmayan: 1").And.Contain("hasta işi olmayan türde (maaş, borç/ödeme hatırlatması, bilgi): 2")
             .And.Contain("iptal edilmiş: 1").And.Contain("vefat ya da pasif hastaya ait yapılacak aşı: 1")
-            .And.Contain("hiç uygulanmamış ve tarihi geçmiş aşı: 1");
+            .And.NotContain("tarihi geçmiş", "geçmiş yapılacak aşı artık gecikmiş planlı aşı olarak aktarılır");
     }
 
     [Fact]
@@ -925,7 +934,8 @@ public sealed class EVetBackupConverterTests
 
         var karmaRow = (ImportNormalizedVaccination)Row(ImportTable.Vaccinations, 2).Normalized;
         (karmaRow.VaccineDefinitionId, karmaRow.DueAt, karmaRow.Notes).Should().Be(
-            (karma, new DateOnly(2025, 10, 22), "Seri: SER-1; Uygulayan: Dr. A; Ürün: Felocell Cvr (Kedi Karma); SKT: 31.12.2026; İlk doz"));
+            (karma, new DateOnly(2025, 10, 22),
+                "Eski programdaki ad: KEDİ KARMA 1; Seri: SER-1; Uygulayan: Dr. A; Ürün: Felocell Cvr (Kedi Karma); SKT: 31.12.2026; İlk doz"));
         (karmaRow.DueTimeSpecified, karmaRow.DueAtUtc).Should().Be(
             (true, new DateTime(2025, 10, 22, 7, 0, 0, DateTimeKind.Utc)), "E-vet görev saati gerçek saattir (10:00 İstanbul)");
 

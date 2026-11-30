@@ -129,4 +129,20 @@ public sealed class ImportBatchCommitLeaseTests
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "K", applied, null, null, Guid.Empty, Now))
             .Should().Throw<ArgumentException>();
     }
+
+    [Fact]
+    public void Vaccination_CreateImported_Without_Applied_Date_Should_Be_Scheduled_And_May_Be_Overdue()
+    {
+        // Eski programda yapılmamış, tarihi geçmiş aşı: gecikmiş planlı aşı (günlük girişteki "geçmişe planlanamaz" kuralı aktarmada yok).
+        var due = Now.AddMonths(-3);
+
+        var v = Vaccination.CreateImported(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Kuduz", null, due, null, Guid.NewGuid(), Now);
+
+        v.Status.Should().Be(VaccinationStatus.Scheduled);
+        v.AppliedAtUtc.Should().BeNull();
+        v.DueAtUtc.Should().Be(due);
+        FluentActions.Invoking(() => Vaccination.CreateImported(
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "K", null, null, null, Guid.NewGuid(), Now))
+            .Should().Throw<ArgumentException>("planlı aşının tarihi zorunludur");
+    }
 }

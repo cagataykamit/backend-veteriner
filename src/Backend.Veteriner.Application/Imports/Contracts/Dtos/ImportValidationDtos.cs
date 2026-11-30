@@ -27,6 +27,9 @@ public sealed record ImportPreviewDto(
 
     /// <summary>Eşleşen müşterilerin bakiye farkları (ADR-051, §14.3).</summary>
     public ImportBalanceDifferencesDto BalanceDifferences { get; init; } = ImportBalanceDifferencesDto.None;
+
+    /// <summary>Yeni müşterilere açılacak devir toplamı (§12.5, 2026-11-30): klinik eski programın borç listesiyle karşılaştırır.</summary>
+    public ImportOpeningBalancesDto OpeningBalances { get; init; } = ImportOpeningBalancesDto.None;
 }
 
 /// <summary>
@@ -39,6 +42,12 @@ public sealed record ImportOverlapDto(bool IsUpdate, int MatchedBySourceId, IRea
 }
 
 public sealed record ImportOverlapTableDto(string Table, int WillCreate, int AlreadyExists);
+
+/// <summary>Devir toplamı: <see cref="DebtCount"/> müşteriye toplam <see cref="DebtTotal"/> TL devir borcu, <see cref="CreditCount"/> müşteriye <see cref="CreditTotal"/> TL devir alacağı.</summary>
+public sealed record ImportOpeningBalancesDto(int DebtCount, decimal DebtTotal, int CreditCount, decimal CreditTotal)
+{
+    public static readonly ImportOpeningBalancesDto None = new(0, 0m, 0, 0m);
+}
 
 /// <summary>Bakiye farkı listesi (§14.3); <see cref="Items"/> mutlak farka göre azalan, en çok 200.</summary>
 public sealed record ImportBalanceDifferencesDto(

@@ -201,4 +201,24 @@ public sealed class ImportPreviewAggregatorTests
 
         impact.Should().Be(new Backend.Veteriner.Application.Imports.Contracts.Dtos.ImportReminderImpactDto(0, 0, 0, 0, 0, 3, false, true));
     }
+
+    [Fact]
+    public void Opening_Balances_Should_Sum_New_Customers_Debt_And_Credit_Only()
+    {
+        // K-26: klinik onaydan önce Kolayvet borç listesiyle karşılaştırabilsin.
+        static string? Customer(decimal? balance, ImportRowAction action)
+            => ImportNormalizedJson.Serialize(new ImportNormalizedCustomer(null, "Deneme", null, null, null, balance) { Action = action });
+
+        var totals = ImportPreviewAggregator.OpeningBalances(
+        [
+            Customer(250.50m, ImportRowAction.Create),
+            Customer(300m, ImportRowAction.Create),
+            Customer(-120.75m, ImportRowAction.Create),
+            Customer(999m, ImportRowAction.Match),
+            Customer(null, ImportRowAction.Create),
+        ]);
+
+        totals.Should().Be(new ImportOpeningBalancesDto(2, 550.50m, 1, 120.75m));
+        ImportPreviewAggregator.OpeningBalances([]).Should().Be(ImportOpeningBalancesDto.None);
+    }
 }

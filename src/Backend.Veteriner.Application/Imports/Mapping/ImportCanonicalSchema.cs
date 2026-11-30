@@ -19,6 +19,11 @@ public sealed record ImportCanonicalField(
     params string[] Aliases)
 {
     public string Header { get; init; } = Name;
+
+    /// <summary>
+    /// Yalnız dosya dönüştürücüleri (E-vet, Kolayvet) yazar: şablonda yoktur, genel Excel yüklemesinde başlıktan önerilmez.
+    /// </summary>
+    public bool ConverterOnly { get; init; }
 }
 
 /// <summary>Bir tablonun zorunlu alan kuralı: <see cref="AllOf"/> hepsi, <see cref="AnyOf"/> gruplardan en az biri tam dolu.</summary>
@@ -135,7 +140,19 @@ public static class ImportCanonicalSchema
             "Uygulayan Hekim", "Hekim", "Veteriner"),
         new("Not", "Hayır", "Serbest not.", "Doz 1", false,
             "Notlar", "Açıklama"),
+        new(VaccinationStatusField, "Hayır", "Boş: yapılmış aşı. 'Planlı': yapılmamış aşı; tarihi SonrakiAsiTarihi, geçmişteyse gecikmiş planlı aşı olur.",
+            ScheduledVaccinationStatus, false) { ConverterOnly = true },
+        new(VaccinationNotTransferredField, "Hayır", "Dönüştürücünün aktarmadığı satırın nedeni; satır doğrulama ekranında nedeniyle listelenir.",
+            "Aynı aşı için birden çok yapılacak kayıt", false) { ConverterOnly = true },
     ];
+
+    /// <summary>Aşı satırının durumu (yalnız dönüştürücüler yazar): boş yapılmış, <see cref="ScheduledVaccinationStatus"/> planlı aşı.</summary>
+    public const string VaccinationStatusField = "Durum";
+
+    public const string ScheduledVaccinationStatus = "Planlı";
+
+    /// <summary>Dönüştürücünün kaynakta görüp aktarmadığı satırın nedeni (yalnız dönüştürücüler yazar; satır nedeniyle atlanır).</summary>
+    public const string VaccinationNotTransferredField = "AktarilmamaNedeni";
 
     /// <summary>Hastaya bağlanan tabloların (klinik geçmiş, randevu) bağlantı alanları; aşı tablosuyla aynı tanım.</summary>
     private static ImportCanonicalField[] PetLinkFields() => VaccinationFields[..5];
@@ -284,6 +301,10 @@ public static class ImportCanonicalSchema
         _ => throw new ArgumentOutOfRangeException(nameof(table)),
     };
 
+    /// <summary>Şablonda ve genel yüklemede kullanılan alanlar (<see cref="ImportCanonicalField.ConverterOnly"/> olmayanlar).</summary>
+    public static IReadOnlyList<ImportCanonicalField> TemplateFields(ImportTable table)
+        => Fields(table).Where(f => !f.ConverterOnly).ToList();
+
     /// <summary>Şablonun sayfa adı (ilk ad).</summary>
     public static string SheetName(ImportTable table) => SheetNames[table][0];
 
@@ -314,7 +335,7 @@ public static class ImportCanonicalSchema
     public static IReadOnlyList<ImportColumnSuggestion> Suggest(
         ImportTable table, IReadOnlyList<string> headers, ImportSourceProfile profile = ImportSourceProfile.Generic)
     {
-        var fields = Fields(table);
+        var fields = profile == ImportSourceProfile.Generic ? TemplateFields(table) : Fields(table);
         var folded = headers.Select(ImportTextFolding.Fold).ToArray();
         var assigned = new (string Field, ImportSuggestionConfidence Confidence)?[headers.Count];
         var claimed = new HashSet<string>(StringComparer.Ordinal);

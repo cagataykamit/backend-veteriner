@@ -92,8 +92,15 @@ public sealed partial class ImportValidationEngine
 
         var notes = ReadText(reader, "Not", Client.MaxNotesLength, issues);
 
+        // Cep olmayan numara (sabit hat, yurt dışı) telefon alanına girmez; kaybolmasın diye müşteri notuna yazılır.
+        if (phoneInvalid)
+            notes = string.Join('\n', new[] { notes, $"Dosyadaki telefon: {rawPhone!.Trim()} (cep numarası değil, telefon alanına alınmadı)" }.Where(s => s is not null));
+
         var (openingBalance, balanceDate) = ReadOpeningBalance(reader, issues);
         var (nationalId, taxNumber, taxOffice) = ReadInvoicingIdentity(reader, issues);
+        // Geçersiz kimlik / vergi no fatura bilgisine girmez; kaybolmasın diye müşteri notuna yazılır (K-14).
+        if (issues.Any(i => i.Code == ImportRules.TaxIdInvalid.Code) && reader.Raw("KimlikNo") is { } rawTaxId)
+            notes = string.Join('\n', new[] { notes, $"Dosyadaki kimlik no: {rawTaxId.Trim()} (geçersiz, fatura bilgisine alınmadı)" }.Where(s => s is not null));
         var remindersOptedOut = ReadClientInactive(reader, issues);
 
         // Çok kısa adlı müşteri: bağlı hastası, hesap hareketi ya da bakiyesi yoksa büyük olasılıkla deneme kaydıdır, atlanır;
@@ -138,9 +145,10 @@ public sealed partial class ImportValidationEngine
         {
             node.Owner = canonical.Owner;
             issues.Add(ImportRules.DuplicateInFile.At(null, $"Aynı müşteri {canonical.Row}. satırda da var; bu satır atlanacak."));
+            var merged = MergeBalanceIntoCanonical(canonical.Row, reader.RowNumber, normalized, issues);
             return Complete(node, Finish(
-                ImportTable.Customers, reader.RowNumber, issues, WithoutBalance(normalized, issues), ImportRowAction.Skip,
-                mergedIntoRow: canonical.Row));
+                ImportTable.Customers, reader.RowNumber, issues, merged ? normalized with { OpeningBalance = null, BalanceDate = null } : WithoutBalance(normalized, issues),
+                ImportRowAction.Skip, mergedIntoRow: canonical.Row));
         }
 
         // Kiracıda mevcut müşteri: önce kaynak kimliği (ADR-051; adı ya da telefonu değişmiş olabilir), sonra ad + telefon / e-posta (K4).
@@ -255,6 +263,32 @@ public sealed partial class ImportValidationEngine
                 issues.Add(ImportRules.StatusUnrecognized.At("Durum", value: raw));
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Dosyada aynı müşterinin ikinci kartı (eski programda mükerrer kart): bakiyesi kaybolmasın diye yeni oluşacak ilk kartın bakiyesine
+    /// eklenir; iki satıra da tutarıyla bilgi yazılır. İlk kart mevcut müşteriyle eşleştiyse ya da hatalıysa eklenmez (false; bakiye
+    /// <see cref="WithoutBalance"/> ile uyarıya düşer).
+    /// </summary>
+    private bool MergeBalanceIntoCanonical(int canonicalRow, int row, ImportNormalizedCustomer duplicate, List<ImportIssue> issues)
+    {
+        if (duplicate.OpeningBalance is not { } amount || amount == 0)
+            return false;
+
+        var index = _results.FindLastIndex(r => r.Table == ImportTable.Customers && r.RowNumber == canonicalRow);
+        if (index < 0 || _results[index] is not { Normalized: ImportNormalizedCustomer { Action: ImportRowAction.Create } first } result)
+            return false;
+
+        var total = (first.OpeningBalance ?? 0m) + amount;
+        _results[index] = result with
+        {
+            Normalized = first with { OpeningBalance = total == 0 ? null : total, BalanceDate = first.BalanceDate ?? duplicate.BalanceDate },
+            Issues = [.. result.Issues, ImportRules.BalanceMergedFromDuplicate.At(
+                "AcikBakiye", $"Aynı müşterinin {row}. satırdaki kartının bakiyesi ({Money(amount)}) eklendi; toplam {Money(total)}.")],
+        };
+        issues.Add(ImportRules.BalanceMergedFromDuplicate.At(
+            "AcikBakiye", $"Bu kartın bakiyesi ({Money(amount)}) {canonicalRow}. satırdaki aynı müşterinin bakiyesine eklendi."));
+        return true;
     }
 
     /// <summary>Eşleşen veya mükerrer müşteri satırına bakiye eklenmez (mevcut veri ezilmez, K4).</summary>

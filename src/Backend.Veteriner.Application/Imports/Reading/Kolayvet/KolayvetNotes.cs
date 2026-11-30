@@ -15,6 +15,7 @@ internal static class KolayvetNotes
     public const string MissingLinksCode = Prefix + "MissingLinks";
     public const string PatientReportCode = Prefix + "PatientReport";
     public const string PatientReportMissingCode = Prefix + "PatientReportMissing";
+    public const string PetsNotInReportCode = Prefix + "PetsNotInReport";
     public const string VaccineConversionCode = Prefix + "VaccineConversion";
     public const string VaccinesSkippedCode = Prefix + "VaccinesSkipped";
 
@@ -80,37 +81,61 @@ internal static class KolayvetNotes
             Outcome = "Kolayvet'te Raporlar > Hasta Listesi (Detaylı) raporunu Excel olarak indirip birlikte yüklerseniz eklenir.",
         };
 
-    public static ImportReadWarning VaccineConversion(int applied, int appointments, int dueDates)
+    /// <summary>Hasta Listesi'nde olup detaylı raporda olmayan hasta: durum sütunu olmadığından aktif gelir; vefat ya da pasif olabilir.</summary>
+    public static ImportReadWarning PetsNotInReport(int pets)
+        => new(PetsNotInReportCode, ImportTable.Pets,
+            $"{PetList}: {pets} hasta {PatientReport} içinde yok. Kolayvet hasta durumunu (vefat, pasif) dışa aktarmadığı için bu hastalar aktif "
+            + "aktarılacak; doğum tarihi ve mikroçipleri gelmeyecek. Notlarına \"detaylı hasta raporunda yoktu\" yazılır.")
+        {
+            Severity = ImportNoteSeverity.Attention,
+            Count = pets,
+            Unit = "hasta",
+            Title = "detaylı raporda yok; vefat ya da pasif olabilir",
+            Source = PatientReport,
+            Outcome = "Aktarmadan sonra bu hastaların durumunu Kolayvet'le karşılaştırın; vefat edenleri hasta kartından vefat olarak işaretleyin.",
+        };
+
+    /// <param name="appointments">Randevuya dönüşen yapılacak aşı (aynı güne düşenler tek randevuda birleşir).</param>
+    /// <param name="overdue">Seride uygulaması olmayan, tarihi geçmiş yapılacak aşı → gecikmiş planlı aşı.</param>
+    public static ImportReadWarning VaccineConversion(int applied, int appointments, int dueDates, int overdue)
         => new(VaccineConversionCode, ImportTable.Vaccinations,
-            $"{VaccineList}: {applied} yapılmış aşı aşı geçmişine, {appointments} gelecek aşı randevuya (saat 10:00) dönüşecek; "
-            + $"{dueDates} aşının sonraki aşı tarihi Kolayvet'teki yapılacak aşıdan alındı.")
+            $"{VaccineList}: {applied} yapılmış aşı aşı geçmişine, {appointments} gelecek aşı randevuya (saat 10:00), {overdue} yapılmamış ve "
+            + $"tarihi geçmiş aşı gecikmiş planlı aşıya dönüşecek; {dueDates} aşının sonraki aşı tarihi Kolayvet'teki yapılacak aşıdan alındı.")
         {
             Severity = ImportNoteSeverity.Info,
-            Count = applied + appointments,
+            Count = applied + appointments + overdue,
             Unit = "kayıt",
-            Title = "aşı geçmişine ve randevuya dönüşecek",
+            Title = "aşı geçmişine, gecikmiş aşıya ve randevuya dönüşecek",
             Source = VaccineList,
-            Parts = [new("Yapılmış aşı → aşı geçmişi", applied), new("Gelecek aşı → randevu", appointments)],
+            Parts =
+            [
+                new("Yapılmış aşı → aşı geçmişi", applied),
+                new("Yapılmamış, tarihi geçmiş aşı → gecikmiş planlı aşı", overdue),
+                new("Gelecek aşı → randevu", appointments),
+            ],
             Outcome = dueDates > 0 ? $"{N(dueDates)} aşının sonraki aşı tarihi Kolayvet'teki yapılacak aşıdan alındı." : null,
         };
 
+    /// <summary>
+    /// Aktarılmayan satırlar aşı tablosunda nedeniyle satır olarak durur (<c>Imports.SourceRowNotTransferred</c>, sessizce düşmez); not
+    /// satır incelemesine bağlanır.
+    /// </summary>
     public static ImportReadWarning VaccinesSkipped(IReadOnlyList<(string Reason, int Count)> reasons)
     {
         var total = reasons.Sum(r => r.Count);
         return new(VaccinesSkippedCode, ImportTable.Vaccinations,
-            $"{VaccineList}: {total} kayıt aktarılmayacak ({string.Join(", ", reasons.Select(r => $"{r.Reason}: {r.Count}"))}).")
+            $"{VaccineList}: {total} kayıt aktarılmayacak; satırları nedenleriyle listelenir. {string.Join(" ", reasons.Select(r => $"{r.Reason} ({r.Count})"))}")
         {
             Severity = ImportNoteSeverity.Skipped,
             Count = total,
             Unit = "kayıt",
-            Title = "aktarılmayacak",
+            Title = "aktarılmayacak; satırları nedenleriyle listelenir",
             Source = VaccineList,
-            Parts = reasons.Select(r => new ImportNotePart(Capitalize(r.Reason), r.Count)).ToList(),
+            Parts = reasons.Select(r => new ImportNotePart(r.Reason.TrimEnd('.'), r.Count)).ToList(),
+            Outcome = "Satırları \"Bilerek atlanacak\" bölümünde nedenleriyle görebilir, Excel olarak indirebilirsiniz.",
+            Target = new ImportNoteTarget(ImportNoteTarget.Rows, ImportTable.Vaccinations, Validation.ImportRules.SourceRowNotTransferred.Code),
         };
     }
 
     private static string N(int value) => value.ToString("N0", Tr);
-
-    private static string Capitalize(string text)
-        => text.Length == 0 ? text : char.ToUpper(text[0], Tr) + text[1..];
 }

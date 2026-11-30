@@ -26,13 +26,16 @@ internal static class KolayvetExportConverter
     /// <summary>Kolayvet'in sayfa boyutları: satır sayısı bunlardan biriyse "Tümünü listele" seçilmemiş olabilir.</summary>
     private static readonly int[] PageSizes = [10, 20, 50, 100];
 
-    private static readonly string[] CustomerHeaders = ["MusteriNo", "AdSoyad", "Telefon", "AcikBakiye", "KimlikNo"];
+    private static readonly string[] CustomerHeaders = ["MusteriNo", "AdSoyad", "Telefon", "AcikBakiye", "KimlikNo", "Adres"];
 
     private static readonly string[] PetHeaders =
         ["HayvanNo", "MusteriNo", "SahipAdSoyad", "HayvanAdi", "Tur", "Irk", "Cinsiyet", "DogumTarihi", "Mikrocip", "Not"];
 
     private static readonly string[] VaccinationHeaders =
-        ["HayvanNo", "SahipAdSoyad", "HayvanAdi", "AsiAdi", "UygulamaTarihi", "SonrakiAsiTarihi", "Seri", "Not"];
+    [
+        "HayvanNo", "SahipAdSoyad", "HayvanAdi", "AsiAdi", "UygulamaTarihi", "SonrakiAsiTarihi", "Seri", "Not",
+        ImportCanonicalSchema.VaccinationStatusField, ImportCanonicalSchema.VaccinationNotTransferredField,
+    ];
 
     private static readonly string[] AppointmentHeaders =
         ["HayvanNo", "SahipAdSoyad", "HayvanAdi", "Tarih", "Saat", "RandevuTuru", "Not"];
@@ -90,7 +93,7 @@ internal static class KolayvetExportConverter
         var vaccines = sheets.GetValueOrDefault(KolayvetFile.Vaccinations);
 
         if (customers is not null)
-            output.Add(ConvertCustomers(customers));
+            output.Add(ConvertCustomers(customers, CustomerLocations(vaccines, pets)));
         if (pets is not null)
             output.Add(ConvertPets(pets, customers, sheets.GetValueOrDefault(KolayvetFile.PatientReport), warnings));
         if (vaccines is not null)
@@ -119,7 +122,8 @@ internal static class KolayvetExportConverter
 
     // ---------------------------------------------------------------- Müşteri
 
-    private static ImportSourceTable ConvertCustomers(EVetSheet sheet)
+    /// <param name="locations">Müşteri no → il - ilçe (Aşı Takvimi "Lokasyon"; müşteri listesi adres vermez).</param>
+    private static ImportSourceTable ConvertCustomers(EVetSheet sheet, IReadOnlyDictionary<string, string> locations)
     {
         var rows = sheet.Rows.Select(row => new ImportSourceRow(row.RowNumber,
         [
@@ -128,8 +132,36 @@ internal static class KolayvetExportConverter
             KolayvetCells.Phone(sheet[row, "Cep Telefonu"]),
             EVetCells.Amount(sheet[row, "Kalan bakiye"]),
             EVetCells.Digits(sheet[row, "TC Kimlik No"]),
+            sheet[row, "Müşteri NO"] is { } no ? locations.GetValueOrDefault(no) : null,
         ])).ToList();
         return new ImportSourceTable(ImportTable.Customers, CustomerHeaders, rows);
+    }
+
+    /// <summary>
+    /// Müşterinin il - ilçesi: Aşı Takvimi'nin "Lokasyon" sütunu (şube değil, müşterinin adresi; gerçek dosyada 526 satırın 391'inde dolu).
+    /// Satır hastaya Hasta NO ile, hasta müşteriye Hasta Listesi'ndeki Müşteri NO ile bağlanır; birden çok değer varsa en sık geçen.
+    /// </summary>
+    private static Dictionary<string, string> CustomerLocations(EVetSheet? vaccines, EVetSheet? pets)
+    {
+        if (vaccines is null || pets is null)
+            return [];
+
+        var ownerByPet = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in pets.Rows)
+        {
+            if (pets[row, "Hasta NO"] is { } petNo && pets[row, "Müşteri NO"] is { } ownerNo)
+                ownerByPet.TryAdd(petNo, ownerNo);
+        }
+
+        return vaccines.Rows
+            .Select(row => (Owner: vaccines[row, "Hasta NO"] is { } petNo ? ownerByPet.GetValueOrDefault(petNo) : null,
+                Location: KolayvetCells.Location(vaccines[row, "Lokasyon"])))
+            .Where(x => x.Owner is not null && x.Location is not null)
+            .GroupBy(x => x.Owner!, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => g.GroupBy(x => x.Location!, StringComparer.Ordinal).OrderByDescending(l => l.Count()).First().Key,
+                StringComparer.Ordinal);
     }
 
     // ---------------------------------------------------------------- Hasta
@@ -146,13 +178,20 @@ internal static class KolayvetExportConverter
             warnings.Add(KolayvetNotes.PatientReportMissing(sheet.Rows.Count));
 
         var rows = new List<ImportSourceRow>();
+        var notInReport = 0;
         foreach (var row in sheet.Rows)
         {
             var petNo = sheet[row, "Hasta NO"];
-            var detail = petNo is null ? default : details?.GetValueOrDefault(petNo) ?? default;
+            var inReport = petNo is not null && details is not null && details.ContainsKey(petNo);
+            var detail = inReport ? details![petNo!] : default;
+            // Hasta Listesi'nde durum sütunu yok; detaylı rapor yalnız aktif hastaları listeliyor olabilir (gerçek dosyada 61 hastanın 51'i).
+            // Raporda olmayan hasta aktif aktarılır, notunda kalır ve yükleme notunda sayılır: vefat ya da pasifse klinik düzeltir.
+            if (details is not null && !inReport)
+                notInReport++;
             var notes = EVetCells.Join("\n",
                 detail.Registered is { } registered ? $"Eski programa kayıt: {KolayvetCells.NoteDate(registered)}" : null,
-                detail.Tarbil is { } tarbil ? $"Tarbil (eski program): {tarbil}" : null);
+                detail.Tarbil is { } tarbil ? $"Tarbil (eski program): {tarbil}" : null,
+                details is not null && !inReport ? "Kolayvet'in detaylı hasta raporunda yoktu (vefat etmiş ya da pasif olabilir)" : null);
 
             rows.Add(new ImportSourceRow(row.RowNumber,
             [
@@ -169,6 +208,9 @@ internal static class KolayvetExportConverter
                 notes,
             ]));
         }
+
+        if (notInReport > 0)
+            warnings.Add(KolayvetNotes.PetsNotInReport(notInReport));
 
         return new ImportSourceTable(ImportTable.Pets, PetHeaders, rows);
     }
@@ -215,7 +257,11 @@ internal static class KolayvetExportConverter
             if (candidates.Count > 1 && phoneKey is not null)
                 candidates = candidates.Where(o => o.Phone == phoneKey).ToList();
 
-            var petNos = candidates is [var owner] ? petsByOwner.GetValueOrDefault(PetKey(owner.No, petName, species)) : null;
+            // Aday sahiplerin (aynı ad + telefonlu mükerrer kartlar dahil, K-15) o ad + türdeki hastaları: tek hasta varsa bağlanır.
+            var petNos = candidates
+                .SelectMany(owner => petsByOwner.GetValueOrDefault(PetKey(owner.No, petName, species)) ?? [])
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             if (petNos is not [var petNo] || details.ContainsKey(petNo))
             {
                 unmatched++;
@@ -245,14 +291,17 @@ internal static class KolayvetExportConverter
     // ---------------------------------------------------------------- Aşı
 
     /// <summary>
-    /// Aşı Takvimi: "Yapıldı" → aşı geçmişi (tarih Yapılma Tarihi, yoksa Aşı Tarihi). "Yapılmadı" → aynı serinin son uygulamasının sonraki
-    /// aşı tarihi; seride uygulama yoksa ve gelecekteyse saat 10:00'da aşı randevusu (<see cref="ImportVaccineSchedule"/>).
+    /// Aşı Takvimi (kural <see cref="ImportVaccineSchedule"/>): "Yapıldı" → aşı geçmişi (tarih Yapılma Tarihi, yoksa Aşı Tarihi).
+    /// "Yapılmadı" → aynı serinin son uygulamasının sonraki aşı tarihi; seride uygulama yoksa tarihi geçmiş ilk kayıt gecikmiş planlı aşı,
+    /// gelecekteki ilk kayıt saat 10:00'da aşı randevusu (aynı hastanın aynı güne düşen aşıları tek randevuda). Hiçbir satır sessizce düşmez:
+    /// aktarılmayan her satır aşı tablosuna nedeniyle gelir ve doğrulamada "atlanacak" olarak listelenir.
     /// </summary>
     private static (ImportSourceTable Vaccinations, ImportSourceTable Appointments) ConvertVaccines(
         EVetSheet sheet, DateTime nowLocal, List<ImportReadWarning> warnings)
     {
         var applied = new List<AppliedVaccine>();
         var planned = new List<ImportPlannedVaccine<ImportSourceRow>>();
+        var notTransferred = new List<ImportSourceRow>();
         var skipped = new Dictionary<string, int>(StringComparer.Ordinal);
 
         foreach (var row in sheet.Rows)
@@ -261,52 +310,74 @@ internal static class KolayvetExportConverter
             var petKey = sheet[row, "Hasta NO"] ?? EVetCells.PairKey(sheet[row, "Müşteri Adı"], sheet[row, "Hasta Adı"]);
             var status = ImportTextFolding.Fold(sheet[row, "Yapılma durumu"]);
             var plannedOn = KolayvetCells.ParseDate(sheet[row, "Aşı Tarihi"]);
-            if (vaccine is null) { Skip("aşı adı boş"); continue; }
+            if (vaccine is null) { NotTransferred(row, null, "Aşı adı boş.", planned: false); continue; }
 
             if (status == "yapildi")
             {
                 var appliedOn = KolayvetCells.ParseDate(sheet[row, "Yapılma Tarihi"]) ?? plannedOn;
-                if (appliedOn is null) { Skip("tarihi okunamayan"); continue; }
+                if (appliedOn is null) { NotTransferred(row, null, "Aşı tarihi okunamadı.", planned: false); continue; }
 
                 applied.Add(new AppliedVaccine(sheet, row, petKey, vaccine, appliedOn.Value.ToDateTime(TimeOnly.MinValue)));
                 continue;
             }
 
-            if (status != "yapilmadi") { Skip("durumu tanınmayan"); continue; }
-            if (plannedOn is null) { Skip("tarihi okunamayan"); continue; }
+            if (status != "yapilmadi") { NotTransferred(row, null, $"Yapılma durumu tanınmadı ({sheet[row, "Yapılma durumu"] ?? "boş"}).", planned: false); continue; }
+            if (plannedOn is null) { NotTransferred(row, null, "Aşı tarihi okunamadı."); continue; }
 
             planned.Add(new(row, petKey, vaccine, plannedOn.Value.ToDateTime(DefaultAppointmentTime)));
         }
 
         var schedule = ImportVaccineSchedule.Resolve(applied, planned, nowLocal);
-        Skip("sonraki aşı tarihine dönüşen ya da yinelenen yapılacak aşı", schedule.Skipped.GetValueOrDefault(ImportPlannedVaccineSkip.DueDateOrRepeat));
-        Skip("hiç uygulanmamış ve tarihi geçmiş aşı", schedule.Skipped.GetValueOrDefault(ImportPlannedVaccineSkip.NeverAppliedPast));
-        Skip("aynı aşı için birden çok yapılacak kayıt", schedule.Skipped.GetValueOrDefault(ImportPlannedVaccineSkip.ExtraPlanned));
+        foreach (var (plan, reason) in schedule.NotTransferred)
+            NotTransferred(plan.Source, plan.Start, ImportVaccineSchedule.Reason(reason));
 
-        var appointments = schedule.Appointments.Select(p => new ImportSourceRow(p.Source.RowNumber,
-        [
-            sheet[p.Source, "Hasta NO"],
-            sheet[p.Source, "Müşteri Adı"],
-            sheet[p.Source, "Hasta Adı"],
-            p.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            p.Start.ToString("HH:mm", CultureInfo.InvariantCulture),
-            "Aşı",
-            $"Aşı: {p.Vaccine}; Kolayvet aşı takviminden, saat belirtilmemiş",
-        ])).ToList();
+        var overdue = schedule.Overdue.Select(p => PlannedRow(p.Source, p.Start,
+            "Kolayvet aşı takviminde yapılmamış; planlanan tarih geçmiş (gecikmiş aşı)", reason: null)).ToList();
 
-        warnings.Add(KolayvetNotes.VaccineConversion(applied.Count, appointments.Count, schedule.DueDates));
+        // Aynı hastanın aynı güne düşen aşıları tek randevu (ikisi de 10:00; ikincisi "aynı randevu" diye düşmesin).
+        var appointments = schedule.Appointments
+            .GroupBy(p => (p.PetKey, p.Start), p => p)
+            .Select(g => new ImportSourceRow(g.First().Source.RowNumber,
+            [
+                sheet[g.First().Source, "Hasta NO"],
+                sheet[g.First().Source, "Müşteri Adı"],
+                sheet[g.First().Source, "Hasta Adı"],
+                g.Key.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                g.Key.Start.ToString("HH:mm", CultureInfo.InvariantCulture),
+                "Aşı",
+                $"Aşı: {string.Join(", ", g.Select(p => p.Vaccine))}; Kolayvet aşı takviminden, saat belirtilmemiş",
+            ])).ToList();
+
+        warnings.Add(KolayvetNotes.VaccineConversion(applied.Count, schedule.Appointments.Count, schedule.DueDates, overdue.Count));
         if (skipped.Count > 0)
             warnings.Add(KolayvetNotes.VaccinesSkipped(skipped.OrderByDescending(s => s.Value).Select(s => (s.Key, s.Value)).ToList()));
 
         return (
-            new ImportSourceTable(ImportTable.Vaccinations, VaccinationHeaders, applied.Select(a => a.ToRow()).ToList()),
+            new ImportSourceTable(ImportTable.Vaccinations, VaccinationHeaders,
+                [.. applied.Select(a => a.ToRow()), .. overdue, .. notTransferred.OrderBy(r => r.RowNumber)]),
             new ImportSourceTable(ImportTable.Appointments, AppointmentHeaders, appointments));
 
-        void Skip(string reason, int count = 1)
+        void NotTransferred(ImportSourceRow row, DateTime? plannedAt, string reason, bool planned = true)
         {
-            if (count > 0)
-                skipped[reason] = skipped.GetValueOrDefault(reason) + count;
+            notTransferred.Add(PlannedRow(row, plannedAt ?? KolayvetCells.ParseDate(sheet[row, "Aşı Tarihi"])?.ToDateTime(TimeOnly.MinValue), null, reason, planned));
+            skipped[reason] = skipped.GetValueOrDefault(reason) + 1;
         }
+
+        // Yapılmamış aşı satırı: tarih SonrakiAsiTarihi'nde; aktarılmayan satırda neden ayrı sütunda.
+        ImportSourceRow PlannedRow(ImportSourceRow row, DateTime? plannedAt, string? note, string? reason, bool planned = true)
+            => new(row.RowNumber,
+            [
+                sheet[row, "Hasta NO"],
+                sheet[row, "Müşteri Adı"],
+                sheet[row, "Hasta Adı"],
+                sheet[row, "Aşı"],
+                null,
+                plannedAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                sheet[row, "Seri No"],
+                note,
+                planned ? ImportCanonicalSchema.ScheduledVaccinationStatus : null,
+                reason,
+            ]);
     }
 
     // ---------------------------------------------------------------- Eksik dosya uyarısı
@@ -402,6 +473,8 @@ internal static class KolayvetExportConverter
                 DueAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 sheet[row, "Seri No"],
                 KolayvetCells.ParseDate(sheet[row, "Yapılma Tarihi"]) is null ? "Kolayvet'te yapılma tarihi yok; planlanan tarih yazıldı" : null,
+                null,
+                null,
             ]);
     }
 }

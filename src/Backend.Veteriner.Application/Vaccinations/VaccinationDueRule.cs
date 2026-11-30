@@ -11,9 +11,11 @@ namespace Backend.Veteriner.Application.Vaccinations;
 /// (<c>Applied</c> + <c>DueAtUtc</c>; E-vet aktarması dahil). Sonraki tarih, aynı hayvana aynı aşı daha sonra uygulanınca ya da planlanınca
 /// karşılanmıştır (<see cref="IsNextDueFulfilled"/>) ve vadeli sayılmaz; karşılanmış kayıt kimlikleri sorgudan önce <see cref="VaccinationNextDueReads"/>
 /// ile okunur ve ifadelere verilir.
-/// Gecikmiş = vadesi son <see cref="OverdueVisibleMonths"/> takvim ayı içinde ve bugünün başından önce (<see cref="OverdueWindow(DateOnly)"/>);
-/// bugün vadesi olan aşı saati geçse de gecikmiş değildir. Pencereden eski vade hiçbir gecikmiş görünümünde (liste filtresi, sayaçlar,
-/// takvim, hasta kartı) yer almaz; kayıt durumuyla aşı listesinde kalır.
+/// Gecikmiş = vadesi bugünün başından önce; bugün vadesi olan aşı saati geçse de gecikmiş değildir. Kapsam (ADR-028 eki, 2026-11-30;
+/// <see cref="VaccinationOverdueScope"/>): <b>uyarılar</b> (pano ve Bugün uyarıları, Rapor Merkezi sayacı ve rozetler) yalnız son
+/// <see cref="OverdueVisibleMonths"/> takvim ayındaki vadeyi sayar (<see cref="OverdueWindow(DateOnly)"/>; klinik uzun süredir gelmeyenlerle
+/// bunalmasın). <b>Veri</b> gizlenmez: hasta kartı (özet, Yapılacaklar), takvim, portal, AI hasta araması ve geçmiş bağlamı bütün gecikmişleri
+/// gösterir; gecikmiş aşı listesi varsayılan son 1 ay, istenince tümü (<c>overdueScope=all</c>).
 /// Yaklaşan N gün = vade <c>[bugünün başı, bugün + N gün başı)</c>, yani bugün dahil N takvim günü.
 /// Tanım yalnızca burada yaşar; pano sayaçları, Rapor Merkezi, <c>onlyOverdue</c> liste filtresi, hasta özeti <c>isOverdue</c>, hasta
 /// "Yapılacaklar", portal, takvim, aşı hatırlatması ve AI araması bunu kullanır. Vefat eden hastanın aşısı her iki tanımda sayılmaz; dışlama
@@ -38,8 +40,24 @@ public static class VaccinationDueRule
             OperationDayBounds.ForLocalDate(today.AddMonths(-OverdueVisibleMonths)).DayStartUtc,
             OperationDayBounds.ForLocalDate(today).DayStartUtc);
 
-    /// <summary><paramref name="utcNow"/> anındaki İstanbul gününe göre gecikmiş penceresi.</summary>
+    /// <summary><paramref name="utcNow"/> anındaki İstanbul gününe göre gecikmiş penceresi (uyarılar: son 1 ay).</summary>
     public static VaccinationOverdueWindow OverdueWindow(DateTime utcNow) => OverdueWindow(OperationDayBounds.ToLocalDate(utcNow));
+
+    /// <summary>
+    /// Kapsama göre gecikmiş penceresi: <see cref="VaccinationOverdueScope.Recent"/> son 1 ay (uyarılar),
+    /// <see cref="VaccinationOverdueScope.All"/> alt sınırsız (veri: bugünün başından önceki bütün vadeler).
+    /// </summary>
+    public static VaccinationOverdueWindow OverdueWindow(DateTime utcNow, VaccinationOverdueScope scope)
+        => OverdueWindow(OperationDayBounds.ToLocalDate(utcNow), scope);
+
+    /// <inheritdoc cref="OverdueWindow(DateTime, VaccinationOverdueScope)"/>
+    public static VaccinationOverdueWindow OverdueWindow(DateOnly today, VaccinationOverdueScope scope)
+        => scope == VaccinationOverdueScope.All
+            ? new VaccinationOverdueWindow(AllOverdueFromUtc, OverdueWindow(today).BeforeUtc)
+            : OverdueWindow(today);
+
+    /// <summary>Alt sınırsız pencerenin başı (SQL <c>datetime</c> aralığında; içe aktarılan aşı da 1990'dan eski olamaz).</summary>
+    private static readonly DateTime AllOverdueFromUtc = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>Bugün dahil <paramref name="days"/> İstanbul takvim günü: <c>[bugünün başı, bugün + days gün başı)</c> (UTC).</summary>
     public static (DateTime FromUtc, DateTime ToUtcExclusive) UpcomingWindow(DateTime utcNow, int days)
@@ -89,7 +107,7 @@ public static class VaccinationDueRule
     public static bool IsOverdueAt(DateTime dueAtUtc, VaccinationOverdueWindow window)
         => dueAtUtc >= window.FromUtc && dueAtUtc < window.BeforeUtc;
 
-    /// <summary>Vade pencereden eski: gecikmiş de yaklaşan da sayılmaz; takvimde, hasta kartında ve portalda gösterilmez.</summary>
+    /// <summary>Vade pencereden eski: o pencerede gecikmiş de yaklaşan da sayılmaz (uyarı penceresinde 1 aydan eski vade).</summary>
     public static bool IsBeforeOverdueWindow(DateTime dueAtUtc, VaccinationOverdueWindow window) => dueAtUtc < window.FromUtc;
 
     /// <summary>
@@ -144,6 +162,16 @@ public static class VaccinationDueRule
         => definitionIdA is { } x && definitionIdB is { } y
             ? x == y
             : TurkishCompare.Compare(nameA.Trim(), nameB.Trim(), CompareOptions.IgnoreCase) == 0;
+}
+
+/// <summary>Gecikmiş aşının kapsamı (ADR-028 eki): uyarılar son 1 ay, veri tümü.</summary>
+public enum VaccinationOverdueScope
+{
+    /// <summary>Son 1 takvim ayı: uyarılar, sayaçlar ve gecikmiş listesinin varsayılanı.</summary>
+    Recent = 0,
+
+    /// <summary>Bütün gecikmiş vadeler: hasta kartı, takvim, portal; listede istenince.</summary>
+    All = 1,
 }
 
 /// <summary>Gecikmiş aşı penceresi (UTC, yarı açık): <c>[FromUtc, BeforeUtc)</c>; bkz. <see cref="VaccinationDueRule.OverdueWindow(DateOnly)"/>.</summary>

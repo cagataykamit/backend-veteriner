@@ -64,7 +64,11 @@ public sealed partial class ImportValidationEngine
     private readonly Dictionary<(Guid ClientId, string Name), List<ImportExistingPet>> _dbPetsByOwnerName = new();
     private readonly Dictionary<string, List<ImportExistingPet>> _dbPetsByChip = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, ImportExistingPet> _dbPetsById = new();
-    private readonly HashSet<(Guid PetId, Guid DefinitionId, DateOnly Date)> _dbVaccinations = new();
+    /// <summary>Kiracıdaki uygulanmış aşı sayısı (hasta + tanım + gün); aynı gün iki doz (Lösemi 1, Lösemi 2) iki kayıttır.</summary>
+    private readonly Dictionary<(Guid PetId, Guid DefinitionId, DateOnly Date), int> _dbVaccinations = new();
+
+    /// <summary>Kiracıdaki aşı günleri (hasta + tanım): uygulanmışta uygulama, planlıda planlanan gün (karşılanmış plan denetimi).</summary>
+    private readonly Dictionary<(Guid PetId, Guid DefinitionId), List<(DateOnly Day, bool Scheduled)>> _dbVaccinationDays = new();
 
     private readonly List<ImportRowResult> _results = new();
 
@@ -198,7 +202,17 @@ public sealed partial class ImportValidationEngine
         foreach (var vaccination in existing.Vaccinations)
         {
             if (vaccination.AppliedAtUtc is { } appliedAt)
-                _dbVaccinations.Add((vaccination.PetId, vaccination.VaccineDefinitionId, OperationDayBounds.ToLocalDate(appliedAt)));
+            {
+                var key = (vaccination.PetId, vaccination.VaccineDefinitionId, OperationDayBounds.ToLocalDate(appliedAt));
+                _dbVaccinations[key] = _dbVaccinations.GetValueOrDefault(key) + 1;
+            }
+
+            if ((vaccination.Scheduled ? vaccination.DueAtUtc : vaccination.AppliedAtUtc) is { } at)
+            {
+                if (!_dbVaccinationDays.TryGetValue((vaccination.PetId, vaccination.VaccineDefinitionId), out var days))
+                    _dbVaccinationDays[(vaccination.PetId, vaccination.VaccineDefinitionId)] = days = [];
+                days.Add((OperationDayBounds.ToLocalDate(at), vaccination.Scheduled));
+            }
         }
 
         // Tam geçiş tabloları (ADR-048).
