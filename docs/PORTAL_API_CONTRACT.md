@@ -291,7 +291,7 @@ Ortak kurallar:
 | `GET /api/portal/v1/links/{linkId}/pets` | `Portal.Read.Pets` | yok (müşteri başına küçük liste) |
 | `GET /api/portal/v1/links/{linkId}/pets/{petId}` | `Portal.Read.Pet` | — |
 | `GET /api/portal/v1/links/{linkId}/pets/{petId}/vaccinations` | `Portal.Read.Vaccinations` | yok |
-| `GET /api/portal/v1/links/{linkId}/appointments?scope=upcoming\|past&page=1&pageSize=20` | `Portal.Read.Appointments` | `page` ≥ 1, `pageSize` 1–50 (varsayılan 20) |
+| `GET /api/portal/v1/links/{linkId}/appointments?scope=upcoming\|past&page=1&pageSize=20&includeOlder=false` | `Portal.Read.Appointments` | `page` ≥ 1, `pageSize` 1–50 (varsayılan 20) |
 | `GET /api/portal/v1/links/{linkId}/balance` | `Portal.Read.Balance` | — |
 | `GET /api/portal/v1/links/{linkId}/payments?page=1&pageSize=20` | `Portal.Read.Payments` | `page` ≥ 1, `pageSize` 1–50 (varsayılan 20) |
 
@@ -359,7 +359,7 @@ Detay: liste öğesi + `isNeutered` (bool), `colorName` (katalog rengi veya `nul
 `scope` (büyük/küçük harf duyarsız, varsayılan `upcoming`):
 
 - `upcoming`: `scheduledAtUtc` ≥ istek anı, artan.
-- `past`: istek anından önce ve son 12 ay içinde (`scheduledAtUtc` ≥ istek anı − 12 ay), azalan.
+- `past`: istek anından önce, azalan. Varsayılan son 12 ay (`scheduledAtUtc` ≥ istek anı − 12 ay); `includeOlder=true` ile tarih sınırı kalkar, tamamı sayfalı gelir (2026-11-30, veri gizlenmez kuralı; portal "Daha eskileri göster"). `upcoming`da `includeOlder` etkisizdir.
 
 Tüm durumlar döner (`Scheduled`, `Completed`, `Cancelled`, `NoShow`).
 
@@ -393,7 +393,7 @@ Yalnız tutar/durum (AK-9); online ödeme yok. **Bağın kliniğiyle sınırlıd
 - `totalCharged`: ücretlerin toplamı; `totalPaid`: ücretlere tahsis edilmiş ödeme; `outstanding` = `totalCharged` − `totalPaid`.
 - `unallocatedPaymentsAmount`: hiçbir ücrete bağlanmamış (eski kayıt) TRY ödemelerin toplamı; personel bakiyesindeki "bağlanmamış ödeme" ile aynı. `outstanding`'den düşülmez.
 - `lastPaymentAtUtc`: bu klinikteki son ödeme; yoksa `null`.
-- `openCharges` (2026-11-30, süreç denetimi 57): borcun dökümü — ödenmemiş ya da kısmi ödenmiş ücretler, en eski önce: `{ chargedAtUtc, description, petName?, amount, paidAmount, remainingAmount }`. `remainingAmount` toplamı `outstanding`a eşittir. Ücret kimliği, not, personel ve ödeme tahsisi dönmez; online ödeme yine yok (AK-9). Ürün notu: ADR-031 tablosunda "fatura/ekstre" kapsam dışıdır; bu döküm ekstre değil, borcun hangi ücretlerden geldiğini gösteren satırlardır.
+- `openCharges` (2026-11-30, süreç denetimi 57): borcun dökümü — ödenmemiş ya da kısmi ödenmiş ücretler, en eski önce: `{ chargedAtUtc, petName?, amount, paidAmount, remainingAmount }`. `remainingAmount` toplamı `outstanding`a eşittir. Kalem açıklaması (iç metin, aşağıdaki kural), ücret kimliği, not, personel ve ödeme tahsisi dönmez; online ödeme yine yok (AK-9). Ürün notu: ADR-031 tablosunda "fatura/ekstre" kapsam dışıdır; bu döküm ekstre değil, borcun hangi ücretlerden geldiğini gösteren satırlardır.
 
 Ödeme geçmişi `GET /links/{linkId}/payments` — en yeni önce, satırda yalnız tarih/tutar/yöntem:
 

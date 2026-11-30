@@ -250,6 +250,10 @@ public sealed partial class OwnerPortalIntegrationTests
             .And.Contain("Pamuk");
         upcomingAppts.GetProperty("items")[1].GetProperty("googleCalendarUrl").ValueKind.Should().Be(JsonValueKind.Null);
 
+        var (olderAppts, _) = await GetOkAsync($"/api/portal/v1/links/{link}/appointments?scope=past&includeOlder=true", token);
+        olderAppts.GetProperty("totalItems").GetInt32().Should().Be(2, "Daha eskileri göster: 12 aydan eski randevu da gelir");
+        olderAppts.GetProperty("items")[0].GetProperty("appointmentId").GetGuid().Should().Be(f.PastAppointmentId);
+
         var (pastAppts, _) = await GetOkAsync($"/api/portal/v1/links/{link}/appointments?scope=PAST&page=1&pageSize=50", token);
         pastAppts.GetProperty("items").EnumerateArray().Select(a => a.GetProperty("appointmentId").GetGuid())
             .Should().Equal(f.PastAppointmentId);
@@ -274,7 +278,8 @@ public sealed partial class OwnerPortalIntegrationTests
         openCharges.Should().NotBeEmpty();
         openCharges.Sum(c => c.GetProperty("remainingAmount").GetDecimal()).Should().Be(500m);
         openCharges[0].EnumerateObject().Select(p => p.Name)
-            .Should().BeEquivalentTo(["chargedAtUtc", "description", "petName", "amount", "paidAmount", "remainingAmount"]);
+            .Should().BeEquivalentTo(["chargedAtUtc", "petName", "amount", "paidAmount", "remainingAmount"]);
+        openCharges[0].GetProperty("petName").GetString().Should().Be("Pamuk");
 
         var (payments, _) = await GetOkAsync($"/api/portal/v1/links/{link}/payments", token);
         var paymentItems = payments.GetProperty("items").EnumerateArray().ToArray();

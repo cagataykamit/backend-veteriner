@@ -18,7 +18,7 @@ namespace Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalBalance;
 /// <summary>
 /// Bağın kliniğindeki bakiye (ADR-031 AK-9; docs/PORTAL_API_CONTRACT.md §6.5). Hesap klinik paneli bakiyesiyle aynı sorgular ve
 /// aynı kuraldır (<see cref="ClientBalanceTotals"/>). Borcun hangi ücretlerden geldiği açık ücretlerle döner (süreç denetimi 57):
-/// tarih, açıklama, hayvan, tutar, ödenen, kalan; not, personel ve ödeme kimliği dönmez. Online ödeme yok.
+/// tarih, hayvan, tutar, ödenen, kalan; kalem açıklaması, not, personel ve ödeme kimliği dönmez. Online ödeme yok.
 /// </summary>
 public sealed record GetPortalBalanceQuery(Guid OwnerAccountId, Guid LinkId) : IRequest<Result<PortalBalanceDto>>, IAuditableRequest
 {
@@ -73,7 +73,6 @@ public sealed class GetPortalBalanceQueryHandler : IRequestHandler<GetPortalBala
         var openCharges = open
             .Select(c => new PortalOpenChargeDto(
                 c.CreatedAtUtc,
-                c.Description,
                 c.PetId is { } petId ? petNames.GetValueOrDefault(petId) : null,
                 c.Amount,
                 c.AllocatedAmount,

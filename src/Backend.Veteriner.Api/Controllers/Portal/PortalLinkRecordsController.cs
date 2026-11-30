@@ -68,7 +68,7 @@ public sealed class PortalLinkRecordsController : ControllerBase
     public Task<IActionResult> GetPetVaccinations([FromRoute] Guid linkId, [FromRoute] Guid petId, CancellationToken ct)
         => SendAsync(ownerAccountId => new GetPortalPetVaccinationsQuery(ownerAccountId, linkId, petId), ct);
 
-    /// <summary>Randevular: <c>scope=upcoming</c> (varsayılan) veya <c>past</c>.</summary>
+    /// <summary>Randevular: <c>scope=upcoming</c> (varsayılan) veya <c>past</c> (son 12 ay; <c>includeOlder=true</c> ile tamamı).</summary>
     [HttpGet("appointments")]
     [ProducesResponseType(typeof(PagedResult<PortalAppointmentDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -79,13 +79,15 @@ public sealed class PortalLinkRecordsController : ControllerBase
         [FromQuery] string? scope,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
+        [FromQuery] bool? includeOlder,
         CancellationToken ct)
         => SendAsync(ownerAccountId => new GetPortalAppointmentsQuery(
             ownerAccountId,
             linkId,
             scope ?? PortalAppointmentScope.Upcoming,
             page ?? 1,
-            pageSize ?? OwnerPortalPaging.DefaultPageSize), ct);
+            pageSize ?? OwnerPortalPaging.DefaultPageSize,
+            includeOlder ?? false), ct);
 
     /// <summary>"Takvime ekle" (TIER-020): planlı ve saati gelmemiş randevunun .ics dosyası; değilse 404.</summary>
     [HttpGet("appointments/{appointmentId:guid}/calendar.ics")]

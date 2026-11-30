@@ -14,9 +14,10 @@ namespace Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalAppointment
 
 /// <summary>
 /// Müşterinin hayvanlarının randevuları (docs/PORTAL_API_CONTRACT.md §6.4): <c>upcoming</c> istek anından sonra artan,
-/// <c>past</c> son 12 ay azalan. Tüm durumlar (iptal dahil) döner; not dönmez.
+/// <c>past</c> varsayılan son 12 ay azalan; <paramref name="IncludeOlder"/> ile tamamı (veri gizlenmez kuralı, 2026-11-30).
+/// Tüm durumlar (iptal dahil) döner; not dönmez.
 /// </summary>
-public sealed record GetPortalAppointmentsQuery(Guid OwnerAccountId, Guid LinkId, string Scope, int Page, int PageSize)
+public sealed record GetPortalAppointmentsQuery(Guid OwnerAccountId, Guid LinkId, string Scope, int Page, int PageSize, bool IncludeOlder = false)
     : IRequest<Result<PagedResult<PortalAppointmentDto>>>, IAuditableRequest
 {
     public string AuditAction => "Portal.Read.Appointments";
@@ -28,6 +29,7 @@ public static class PortalAppointmentScope
 {
     public const string Upcoming = "upcoming";
     public const string Past = "past";
+    /// <summary>Geçmişin varsayılan penceresi; "Daha eskileri göster" (<c>includeOlder=true</c>) pencereyi kaldırır.</summary>
     public const int PastWindowMonths = 12;
 
     public static bool IsValid(string? scope)
@@ -75,7 +77,7 @@ public sealed class GetPortalAppointmentsQueryHandler
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var past = PortalAppointmentScope.IsPast(request.Scope);
         var (fromUtc, toUtcExclusive) = past
-            ? (nowUtc.AddMonths(-PortalAppointmentScope.PastWindowMonths), (DateTime?)nowUtc)
+            ? (request.IncludeOlder ? DateTime.MinValue : nowUtc.AddMonths(-PortalAppointmentScope.PastWindowMonths), (DateTime?)nowUtc)
             : (nowUtc, null);
 
         var total = await _appointments.CountAsync(

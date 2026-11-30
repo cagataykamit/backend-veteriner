@@ -95,10 +95,9 @@ public sealed record PortalBalanceDto(
     decimal CreditBalance = 0m,
     IReadOnlyList<PortalOpenChargeDto>? OpenCharges = null);
 
-/// <summary>Ödenmemiş ya da kısmi ödenmiş ücret: tarih, açıklama, hayvan ve tutarlar (süreç denetimi 57). Not ve personel dönmez.</summary>
+/// <summary>Ödenmemiş ya da kısmi ödenmiş ücret: tarih, hayvan ve tutarlar (süreç denetimi 57). Kalem açıklaması, not ve personel dönmez (§6.5).</summary>
 public sealed record PortalOpenChargeDto(
     DateTime ChargedAtUtc,
-    string Description,
     string? PetName,
     decimal Amount,
     decimal PaidAmount,
