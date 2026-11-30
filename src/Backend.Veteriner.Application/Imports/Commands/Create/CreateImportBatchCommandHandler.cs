@@ -30,7 +30,6 @@ public sealed class CreateImportBatchCommandHandler
     private readonly ImportUploadReader _reader;
     private readonly ImportTableInfoLoader _tableInfo;
     private readonly TimeProvider _timeProvider;
-    private readonly ITrialLimitPolicy _trialLimitPolicy;
     private readonly UploadMalwareGuard _malwareGuard;
     private readonly ITransactionLock _locks;
 
@@ -46,7 +45,6 @@ public sealed class CreateImportBatchCommandHandler
         ImportUploadReader reader,
         ImportTableInfoLoader tableInfo,
         TimeProvider timeProvider,
-        ITrialLimitPolicy trialLimitPolicy,
         UploadMalwareGuard malwareGuard,
         ITransactionLock locks)
     {
@@ -61,7 +59,6 @@ public sealed class CreateImportBatchCommandHandler
         _reader = reader;
         _tableInfo = tableInfo;
         _timeProvider = timeProvider;
-        _trialLimitPolicy = trialLimitPolicy;
         _malwareGuard = malwareGuard;
         _locks = locks;
     }
@@ -124,8 +121,8 @@ public sealed class CreateImportBatchCommandHandler
         if (await EnsureDraftCapacityAsync(tenantId, ct) is { } tooManyDrafts)
             return tooManyDrafts;
 
-        // Deneme kiracısında tablo başına satır tavanı düşüktür (TRIAL-004); aşım Trial.ImportLimitExceeded (422).
-        var read = _reader.Read(upload, trialTenant: await _trialLimitPolicy.IsTrialAsync(tenantId, ct));
+        // Deneme kiracısında içe aktarma satır sınırı yok (kullanıcı kararı 2026-11-30); yalnız teknik tavan (ImportFileLimits).
+        var read = _reader.Read(upload);
         if (!read.IsSuccess)
             return Result<ImportBatchCreateResultDto>.Failure(read.Error);
 

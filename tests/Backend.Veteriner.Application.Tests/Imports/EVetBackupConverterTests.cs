@@ -149,7 +149,7 @@ public sealed class EVetBackupConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(files, null, null, ImportSourceProfile.EVet);
         prepared.IsSuccess.Should().BeTrue(prepared.IsSuccess ? null : prepared.Error.Message);
-        var read = reader.Read(prepared.Value!, trialTenant: false);
+        var read = reader.Read(prepared.Value!);
         read.IsSuccess.Should().BeTrue(read.IsSuccess ? null : read.Error.Message);
         return read.Value!;
     }
@@ -257,7 +257,7 @@ public sealed class EVetBackupConverterTests
         var reader = Reader();
         var files = Files() with { EVetPatientReport = Csv("a;b;c\n1;2;3\n", "h.csv") };
 
-        reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!, false).Error.Code.Should().Be("Imports.UnsupportedFile");
+        reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!).Error.Code.Should().Be("Imports.UnsupportedFile");
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class EVetBackupConverterTests
         var reader = Reader();
         var files = new ImportFileSet(ImportTestFiles.XlsxFile(ImportTestFiles.Xlsx(("Musteriler", [["AdSoyad"], ["Ayşe Yılmaz"]]))), null, null, null);
 
-        var read = reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!, false);
+        var read = reader.Read(reader.Prepare(files, null, null, ImportSourceProfile.EVet).Value!);
 
         read.Value!.Tables.Single().Headers.Should().Equal("AdSoyad");
     }
@@ -276,7 +276,7 @@ public sealed class EVetBackupConverterTests
     {
         var reader = Reader(l => l.MaxRowsPerTable = 3);
 
-        var read = reader.Read(reader.Prepare(Files(), null, null, ImportSourceProfile.EVet).Value!, false);
+        var read = reader.Read(reader.Prepare(Files(), null, null, ImportSourceProfile.EVet).Value!);
 
         read.Error.Code.Should().Be("Imports.TooManyRows");
     }

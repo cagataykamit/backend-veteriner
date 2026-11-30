@@ -66,7 +66,7 @@ internal static class KolayvetExportConverter
                         return Fail($"{found.Display} dosyası birden fazla yüklendi ({file.FileName}).");
 
                     // Sayfa başlığı satırı atlanır: tablo, sütun adlarının satırından başlar.
-                    var assembled = ImportTableAssembler.Assemble(found.Table, rows.Skip(found.HeaderIndex), limits.ForSourceSheets());
+                    var assembled = ImportTableAssembler.Assemble(found.Table, rows.Skip(found.HeaderIndex), limits);
                     if (!assembled.IsSuccess)
                         return Result<ImportReadResult>.Failure(assembled.Error);
 

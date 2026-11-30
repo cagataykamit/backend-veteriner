@@ -81,7 +81,7 @@ public sealed class KolayvetExportConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(files, null, null, ImportSourceProfile.Kolayvet);
         prepared.IsSuccess.Should().BeTrue(prepared.IsSuccess ? null : prepared.Error.Message);
-        var read = reader.Read(prepared.Value!, trialTenant: false);
+        var read = reader.Read(prepared.Value!);
         read.IsSuccess.Should().BeTrue(read.IsSuccess ? null : read.Error.Message);
         return read.Value!;
     }
@@ -113,7 +113,7 @@ public sealed class KolayvetExportConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(Files(CustomersBytes, other), null, null, ImportSourceProfile.Kolayvet).Value!;
 
-        var read = reader.Read(prepared, trialTenant: false);
+        var read = reader.Read(prepared);
 
         read.Error.Code.Should().Be("Imports.UnsupportedFile");
         read.Error.Message.Should().Contain("kolayvet-1.xlsx").And.Contain("tanınmadı");
@@ -125,7 +125,7 @@ public sealed class KolayvetExportConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(Files(PetsBytes, PetsBytes), null, null, ImportSourceProfile.Kolayvet).Value!;
 
-        reader.Read(prepared, trialTenant: false).Error.Message.Should().Contain("Hasta Listesi dosyası birden fazla");
+        reader.Read(prepared).Error.Message.Should().Contain("Hasta Listesi dosyası birden fazla");
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class KolayvetExportConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(Files(CustomersBytes, ReportBytes), null, null, ImportSourceProfile.Kolayvet).Value!;
 
-        reader.Read(prepared, trialTenant: false).Error.Message.Should().Contain("Hasta Listesi dosyasıyla birlikte");
+        reader.Read(prepared).Error.Message.Should().Contain("Hasta Listesi dosyasıyla birlikte");
     }
 
     [Fact]
@@ -367,10 +367,10 @@ public sealed class KolayvetExportConverterTests
     }
 
     [Fact]
-    public void Trial_Limit_Should_Apply_To_Converted_Rows_Not_Raw_Vaccine_Sheet()
+    public void Large_Vaccine_Sheet_Should_Convert_Without_Trial_Row_Limit()
     {
-        // K-09: 520 ham satır (260 yapılmış + her birinin sonraki tarihine dönüşen 260 plan) → 260 aşı satırı; deneme sınırı (500) ham
-        // sayfaya değil aktarılacak tabloya uygulanır.
+        // K-09 + kullanıcı kararı 2026-11-30: deneme kiracısında satır sınırı yok; 520 ham satır (260 yapılmış + sonraki tarihine dönüşen
+        // 260 plan) → 260 aşı satırı.
         var rows = Enumerable.Range(0, 260).SelectMany(i => new[]
         {
             new object?[] { 1001, "Ayşe Yılmaz", null, null, 2001, "Pamuk", null, $"Aşı {i} X", null, "Yapıldı", "2026-01-05", null, null },
@@ -379,7 +379,7 @@ public sealed class KolayvetExportConverterTests
         var reader = Reader();
         var prepared = reader.Prepare(Files(PetsBytes, Sheet("Aşı Takvimi | Kolayvet", VaccineHeader, rows)), null, null, ImportSourceProfile.Kolayvet).Value!;
 
-        var read = reader.Read(prepared, trialTenant: true);
+        var read = reader.Read(prepared);
 
         read.IsSuccess.Should().BeTrue(read.IsSuccess ? null : read.Error.Message);
         read.Value!.Tables.Single(t => t.Table == ImportTable.Vaccinations).Rows.Should().HaveCount(260);
@@ -434,6 +434,7 @@ public sealed class KolayvetExportConverterTests
         KolayvetCells.PetInfo("SARI KIZ\r\nKöpek / Golden Retriever  Dişi").Should().Be(("SARI KIZ", "Köpek"));
         KolayvetCells.PetInfo("BONCUK\r\nGine Domuzu / Abyssinian  Dişi").Should().Be(("BONCUK", "Gine Domuzu"));
         KolayvetCells.PetInfo("TARÇIN Kedi / Tekir  Erkek").Should().Be(("TARÇIN", "Kedi"));
+        KolayvetCells.PetInfo("TOM/JERRY\r\nKedi / Tekir  Erkek").Should().Be(("TOM/JERRY", "Kedi"), "adın içindeki / adı kesmez (K-15)");
         KolayvetCells.PetDetails("Yaş: 2 yaşındaDoğum tarihi: 03 Mart 2024Mikroçip No: 985000000000003Kayıt tarihi: 04 Mart 2024")
             .Should().Be((new DateOnly(2024, 3, 3), "985000000000003", (string?)null, new DateOnly(2024, 3, 4)));
     }

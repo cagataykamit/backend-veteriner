@@ -76,14 +76,13 @@ public sealed class ImportUploadReader
     }
 
     /// <summary>
-    /// Ayrıştırma ve tavan denetimi. <paramref name="trialTenant"/> ise tablo satır tavanı deneme sınırıdır
-    /// (<see cref="ImportFileLimits.ForTrial"/>, TRIAL-004); kararı <c>ITrialLimitPolicy</c> ile çağıran verir.
+    /// Ayrıştırma ve tavan denetimi (teknik tavan; deneme ve ücretli kiracıda aynı, 2026-11-30).
     /// E-vet profilinde E-vet yedeği (<see cref="EVet.EVetBackupConverter"/>), Kolayvet profilinde liste dışa aktarmaları
     /// (<see cref="Kolayvet.KolayvetExportConverter"/>) kanonik tablolara çevrilir.
     /// </summary>
-    public Result<ImportReadResult> Read(ImportPreparedUpload upload, bool trialTenant)
+    public Result<ImportReadResult> Read(ImportPreparedUpload upload)
     {
-        var limits = trialTenant ? _limits.ForTrial() : _limits;
+        var limits = _limits;
         var files = upload.Files;
         if (files.HasKolayvetFiles)
             return Kolayvet.KolayvetExportConverter.Convert(files.KolayvetFiles!, limits, _timeProvider.GetUtcNow().UtcDateTime);

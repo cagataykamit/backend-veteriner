@@ -80,7 +80,7 @@ internal static class EVetBackupConverter
             if (table is null || sheets.ContainsKey(key))
                 continue;
 
-            var assembled = ImportTableAssembler.Assemble(table.Value, XlsxTableReader.ReadRows(worksheet), limits.ForSourceSheets());
+            var assembled = ImportTableAssembler.Assemble(table.Value, XlsxTableReader.ReadRows(worksheet), limits);
             if (!assembled.IsSuccess)
                 return Result<ImportReadResult>.Failure(assembled.Error);
             if (assembled.Value is { } source)
