@@ -8,14 +8,19 @@ public sealed record PaymentAllocationLineDto(Guid ChargeId, decimal Amount);
 /// <summary>Ödeme oluşturma sonucu; <see cref="Created"/> false ise aynı <c>requestId</c> ile tekrar istek ilk ödemeyi döndürmüştür.</summary>
 public sealed record PaymentCreateResultDto(Guid Id, bool Created);
 
-/// <summary>GET /payments/{id}/allocations satırı.</summary>
+/// <summary>
+/// GET /payments/{id}/allocations satırı. <see cref="ChargeAmount"/> ücretin tutarı, <see cref="ChargeRemainingAmount"/> ücretin şu anki
+/// açık tutarı (tüm tahsislerden sonra); kısmi ödemede ekran "kısmi, kalan" yazar (süreç denetimi 32).
+/// </summary>
 public sealed record PaymentAllocationItemDto(
     Guid Id,
     Guid ChargeId,
     string ChargeDescription,
     decimal Amount,
     DateTime CreatedAtUtc,
-    Guid CreatedByUserId);
+    Guid CreatedByUserId,
+    decimal? ChargeAmount = null,
+    decimal? ChargeRemainingAmount = null);
 
 /// <summary>
 /// GET /charges/{id}/allocations satırı. <see cref="Kind"/> <c>Payment</c>: ödeme tahsisi; <c>Credit</c>: krediden mahsup (FIN-005),

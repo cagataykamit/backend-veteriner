@@ -57,15 +57,16 @@ public sealed class GetPaymentAllocationsQueryHandler
 
         var rows = await _allocations.ListAsync(new PaymentAllocationsByPaymentIdSpec(tenantId, payment.Id), ct);
         var chargeIds = rows.Select(r => r.ChargeId).Distinct().ToArray();
-        var descriptions = chargeIds.Length == 0
-            ? new Dictionary<Guid, string>()
-            : (await _charges.ListAsync(new ChargesByIdsSpec(tenantId, chargeIds), ct))
-                .ToDictionary(c => c.Id, c => c.Description);
+        var charges = chargeIds.Length == 0
+            ? new Dictionary<Guid, Domain.Charges.Charge>()
+            : (await _charges.ListAsync(new ChargesByIdsSpec(tenantId, chargeIds), ct)).ToDictionary(c => c.Id);
 
         IReadOnlyList<PaymentAllocationItemDto> items = rows
             .Select(r => new PaymentAllocationItemDto(
-                r.Id, r.ChargeId, descriptions.GetValueOrDefault(r.ChargeId, string.Empty),
-                r.Amount, r.CreatedAtUtc, r.CreatedByUserId))
+                r.Id, r.ChargeId, charges.GetValueOrDefault(r.ChargeId)?.Description ?? string.Empty,
+                r.Amount, r.CreatedAtUtc, r.CreatedByUserId,
+                charges.GetValueOrDefault(r.ChargeId)?.Amount,
+                charges.GetValueOrDefault(r.ChargeId) is { } charge ? charge.Amount - charge.AllocatedAmount : null))
             .ToList();
         return Result<IReadOnlyList<PaymentAllocationItemDto>>.Success(items);
     }

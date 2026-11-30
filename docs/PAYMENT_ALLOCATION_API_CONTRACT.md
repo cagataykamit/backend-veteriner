@@ -89,7 +89,7 @@ Backend tek doğruluk kaynağıdır. Kaynak karar: ADR-012 (kabul edildi), backl
 | Uç | Değişiklik | Yetki |
 |---|---|---|
 | `GET /payments/{id}` | `PaymentDetailDto`'ya `allocatedAmount`, `unallocatedAmount` (Query DB yolunda `null`) | `Payments.Read` |
-| `GET /payments/{id}/allocations` | `[ { id, chargeId, chargeDescription, amount, createdAtUtc, createdByUserId } ]` | `Payments.Read` |
+| `GET /payments/{id}/allocations` | `[ { id, chargeId, chargeDescription, amount, createdAtUtc, createdByUserId, chargeAmount, chargeRemainingAmount } ]` — `chargeAmount` ücretin tutarı, `chargeRemainingAmount` ücretin şu anki açık tutarı (2026-11-30, süreç denetimi 32; kısmi ödemede "kalan") | `Payments.Read` |
 | `GET /charges/{id}` ve `GET /charges` | `ChargeDto`'ya `allocatedAmount`, `outstandingAmount` | `Charges.Read` |
 | `GET /charges/{id}/allocations` | `[ { id, paymentId, paidAtUtc, method, amount, createdAtUtc, createdByUserId } ]` | `Charges.Read` |
 

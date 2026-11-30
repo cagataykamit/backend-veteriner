@@ -64,6 +64,9 @@ public sealed class PaymentAllocationIntegrationTests : IClassFixture<CustomWebA
         var first = await ctx.PostPaymentAsync(ctx.Body(400m, chargeId));
         first.Response.StatusCode.Should().Be(HttpStatusCode.Created);
         (await ctx.GetChargeAsync(chargeId)).OutstandingAmount.Should().Be(600m);
+        // Kısmi ödemede satır ücretin tutarını ve kalanını taşır (süreç denetimi 32).
+        var partial = await ctx.Http.GetFromJsonAsync<List<PaymentAllocationItemDto>>($"/api/v1/payments/{first.Id}/allocations");
+        partial!.Single().Should().Match<PaymentAllocationItemDto>(r => r.ChargeAmount == 1000m && r.ChargeRemainingAmount == 600m);
 
         var second = await ctx.PostPaymentAsync(ctx.Body(600m, chargeId));
         second.Response.StatusCode.Should().Be(HttpStatusCode.Created);
