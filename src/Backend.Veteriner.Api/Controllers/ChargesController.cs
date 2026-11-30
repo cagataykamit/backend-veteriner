@@ -3,6 +3,7 @@ using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Charges.Commands.Create;
+using Backend.Veteriner.Application.Charges.Commands.CreateBatch;
 using Backend.Veteriner.Application.Charges.Commands.Correct;
 using Backend.Veteriner.Application.Charges.Commands.Void;
 using Backend.Veteriner.Application.Charges.Contracts.Dtos;
@@ -35,6 +36,36 @@ public sealed class ChargesController : ControllerBase
     {
         _mediator = mediator;
         _tenantContext = tenantContext;
+    }
+
+    /// <summary>
+    /// Aynı müşteri/hasta/geliş/muayene için birden çok ücret satırını tek istekte, atomik ekler (ADR-056 K2; en çok 50 satır). Her satır tekli
+    /// ücretle aynı kurallardan geçer; biri geçersizse hiçbiri kaydedilmez (mesaj satır numarasıyla başlar). <c>requestId</c> zorunlu;
+    /// aynı istek aynı ücretleri döndürür (<c>created: false</c>).
+    /// </summary>
+    [HttpPost("batch")]
+    [Authorize(Policy = PermissionCatalog.Charges.Create)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(ChargeBatchCreateResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CreateBatch([FromBody] CreateChargesBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(
+            new CreateChargesCommand(
+                body.ClinicId,
+                body.ClientId,
+                body.PetId,
+                body.VisitId,
+                body.ExaminationId,
+                (body.Lines ?? []).Select(l => new CreateChargeLineDto(l.Description, l.Quantity, l.UnitPrice, l.Tax)).ToList(),
+                body.RequestId),
+            ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>

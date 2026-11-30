@@ -1,4 +1,5 @@
 using Backend.Veteriner.Application.Administrations.Specs;
+using Backend.Veteriner.Application.ChargeSuggestions.Specs;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Examinations;
@@ -7,6 +8,7 @@ using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Application.Treatments.Access;
 using Backend.Veteriner.Application.Treatments.Specs;
 using Backend.Veteriner.Domain.Administrations;
+using Backend.Veteriner.Domain.ChargeSuggestions;
 using Backend.Veteriner.Domain.Prescriptions;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
@@ -33,6 +35,7 @@ public sealed class CancelTreatmentCommandHandler : IRequestHandler<CancelTreatm
     private readonly IRepository<Treatment> _treatments;
     private readonly IReadRepository<Prescription> _prescriptions;
     private readonly IReadRepository<Administration> _administrations;
+    private readonly IRepository<ChargeSuggestion> _chargeSuggestions;
     private readonly TimeProvider _timeProvider;
 
     public CancelTreatmentCommandHandler(
@@ -44,6 +47,7 @@ public sealed class CancelTreatmentCommandHandler : IRequestHandler<CancelTreatm
         IRepository<Treatment> treatments,
         IReadRepository<Prescription> prescriptions,
         IReadRepository<Administration> administrations,
+        IRepository<ChargeSuggestion> chargeSuggestions,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -54,6 +58,7 @@ public sealed class CancelTreatmentCommandHandler : IRequestHandler<CancelTreatm
         _treatments = treatments;
         _prescriptions = prescriptions;
         _administrations = administrations;
+        _chargeSuggestions = chargeSuggestions;
         _timeProvider = timeProvider;
     }
 
@@ -96,11 +101,19 @@ public sealed class CancelTreatmentCommandHandler : IRequestHandler<CancelTreatm
                 "Tedaviye bağlı iptal edilmemiş reçete ya da uygulama var; önce onları iptal edin.");
         }
 
-        var cancelled = t.Cancel(userId, request.Reason, _timeProvider.GetUtcNow().UtcDateTime);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var cancelled = t.Cancel(userId, request.Reason, utcNow);
         if (!cancelled.IsSuccess)
             return cancelled;
 
         t.SetExpectedRowVersion(expectedRowVersion);
+
+        // Hizmet seçilen tedavinin bekleyen "ücret bekliyor" kalemi aynı işlemde düşer (ADR-018 K6, ADR-056 K3). Ücreti kesilmiş ya da
+        // ücretsiz sayılmış kalem değişmez; kesilmiş ücret yönetici düzeltmesidir. Eşzamanlı çevirme kazanırsa çakışma döner.
+        var suggestion = await _chargeSuggestions.FirstOrDefaultAsync(
+            new ChargeSuggestionBySourceForUpdateSpec(t.TenantId, ChargeSuggestion.TreatmentSource, t.Id), ct);
+        if (suggestion is not null && suggestion.CancelForVoidedSource(userId, utcNow))
+            await _chargeSuggestions.UpdateAsync(suggestion, ct);
 
         try
         {

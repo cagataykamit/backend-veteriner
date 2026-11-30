@@ -154,6 +154,44 @@ public sealed class ClinicsController : ControllerBase
         return result.ToActionResult(this);
     }
 
+    /// <summary>Kliniğin muayene ücreti ayarı (ADR-056 K4): varsayılan ücret hizmeti ve randevu nedenine göre ücretler.</summary>
+    [HttpGet("{id:guid}/charge-settings")]
+    [Authorize]
+    [ProducesResponseType(typeof(Backend.Veteriner.Application.Clinics.ChargeSettings.ClinicChargeSettingsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetChargeSettings([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new Backend.Veteriner.Application.Clinics.ChargeSettings.GetClinicChargeSettingsQuery(id), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Muayene ücreti ayarını kaydeder (tamamı yazılır). Ürünler aktif hizmet, nedenler bu kliniğin nedeni olmalıdır.</summary>
+    [HttpPut("{id:guid}/charge-settings")]
+    [Authorize(Policy = PermissionCatalog.Clinics.Update)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(Backend.Veteriner.Application.Clinics.ChargeSettings.ClinicChargeSettingsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> PutChargeSettings(
+        [FromRoute] Guid id,
+        [FromBody] Backend.Veteriner.Application.Clinics.ChargeSettings.ClinicChargeSettingsDto body,
+        CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(
+            new Backend.Veteriner.Application.Clinics.ChargeSettings.UpdateClinicChargeSettingsCommand(
+                id, body.DefaultExaminationFeeProductId, body.ReasonFees ?? []),
+            ct);
+        return result.ToActionResult(this);
+    }
+
     /// <summary>Klinik randevu varsayılan ayarlarını kaydeder.</summary>
     [HttpPut("{id:guid}/appointment-settings")]
     [Authorize(Policy = PermissionCatalog.Clinics.Update)]

@@ -215,7 +215,8 @@ public sealed class CreateStockMovementCommandHandler
                     "Çıkış için yeterli stok yok.");
 
                 // Süresi geçmiş partiyi dışlayan çıkışta (uygulama) mesajı çözücü üretir: kullanılabilir/süresi geçmiş miktarı söyler.
-                if (onHand < request.Quantity && request.NotExpiredOn is null)
+                // Sayım bekleyen üründe toplam eksi olabilir; partide bakiye varsa karar çözücünündür (ADR-056 K6).
+                if (onHand < request.Quantity && request.NotExpiredOn is null && !request.AllowShortage && stock?.CountRequired != true)
                     return insufficient;
 
                 var consumption = await _batchResolver.ResolveForConsumptionAsync(
@@ -227,18 +228,52 @@ public sealed class CreateStockMovementCommandHandler
                     onHand,
                     request.NotExpiredOn,
                     ct);
-                if (!consumption.IsSuccess)
+                var shortageAllowed = ShortageAllowed(request, product);
+                if (!consumption.IsSuccess && !(shortageAllowed && IsShortfall(consumption.Error)))
                     return Result<StockMovementCreateResult>.Failure(consumption.Error);
 
-                if (stock is null || onHand < request.Quantity)
-                    return insufficient;
+                // Partiden düşümde parti kalanı belirleyicidir: ürün toplamı onaylı eksik stoktan dolayı eksi olabilir (ADR-056 K6).
+                var batchCovers = consumption.IsSuccess && consumption.Value is not null;
+                if (!consumption.IsSuccess || stock is null || (!batchCovers && onHand < request.Quantity))
+                {
+                    if (!shortageAllowed)
+                        return insufficient;
+
+                    // Onaylı eksik stok (ADR-056 K6): tamamı partisiz bakiyeden düşer, eksik kısım harekette tutulur, ürün sayım bekler.
+                    movement = CreateMovementEntity(
+                        tenantId, request, occurredAtUtc, createdBy, referenceId, StockMovementType.Out, request.Quantity, utcNow);
+                    var shortMovement = movement;
+                    if (stock is null)
+                    {
+                        newStock = new ProductStock(tenantId, request.ClinicId, request.ProductId, 0, 0, utcNow);
+                        shortMovement.MarkShortage(newStock.ConsumeAllowingShortage(request.Quantity, utcNow));
+                    }
+                    else
+                    {
+                        var shortStock = stock;
+                        changeExistingRows = () =>
+                        {
+                            var shortage = shortStock.ConsumeAllowingShortage(request.Quantity, utcNow);
+                            if (shortage > 0)
+                                shortMovement.MarkShortage(shortage);
+                        };
+                    }
+
+                    break;
+                }
 
                 batch = consumption.Value;
                 var consumedBatch = batch;
                 changeExistingRows = () =>
                 {
-                    consumedBatch?.Decrease(request.Quantity);
-                    stock.DecreaseQuantity(request.Quantity, utcNow);
+                    if (consumedBatch is null)
+                    {
+                        stock.DecreaseQuantity(request.Quantity, utcNow);
+                        return;
+                    }
+
+                    consumedBatch.Decrease(request.Quantity);
+                    stock.AdjustBy(-request.Quantity, utcNow);
                 };
                 movement = CreateMovementEntity(
                     tenantId,
@@ -285,7 +320,7 @@ public sealed class CreateStockMovementCommandHandler
                     changeExistingRows = () =>
                     {
                         countedBatch.SetRemaining(targetQty);
-                        countedStock.SetAbsoluteQuantity(countedStock.QuantityOnHand + delta, utcNow);
+                        countedStock.AdjustBy(delta, utcNow);
                     };
                 }
                 else
@@ -388,6 +423,14 @@ public sealed class CreateStockMovementCommandHandler
         return Result<StockMovementCreateResult>.Success(
             new StockMovementCreateResult(movement.ToDto(product, categoryName, clinic.Name), true));
     }
+
+    /// <summary>Eksik stok yolu (ADR-056 K6): onaylı istek, parti seçilmemiş, lot/SKT zorunlu olmayan ürün.</summary>
+    internal static bool ShortageAllowed(CreateStockMovementCommand request, Product product)
+        => request.AllowShortage && request.BatchId is null && !product.RequiresLotAndExpiry;
+
+    /// <summary>Bakiye yetmezliği (süresi geçmiş partiler dışlandığı için yetmemesi dahil); bulunamayan parti değildir.</summary>
+    internal static bool IsShortfall(Error error)
+        => error.Code is StockBatchResolver.InsufficientStockCode or StockBatchResolver.ExpiredCode;
 
     private async Task<bool> StockRowExistsAsync(Guid tenantId, Guid clinicId, Guid productId, CancellationToken ct)
         => await _productStocksWrite.FirstOrDefaultAsync(

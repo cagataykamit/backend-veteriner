@@ -122,6 +122,9 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<ClinicSiteImage> ClinicSiteImages => Set<ClinicSiteImage>();
     public DbSet<ClinicVetFinderListing> ClinicVetFinderListings => Set<ClinicVetFinderListing>();
     public DbSet<ClinicPortalSettings> ClinicPortalSettings => Set<ClinicPortalSettings>();
+    public DbSet<ClinicChargeSettings> ClinicChargeSettings => Set<ClinicChargeSettings>();
+    public DbSet<LabTestDefinition> LabTestDefinitions => Set<LabTestDefinition>();
+    public DbSet<StockCount> StockCounts => Set<StockCount>();
     public DbSet<ClinicReminderRule> ClinicReminderRules => Set<ClinicReminderRule>();
     public DbSet<ClinicKvkkFormTemplate> ClinicKvkkFormTemplates => Set<ClinicKvkkFormTemplate>();
     public DbSet<ClinicTaxpayerSettings> ClinicTaxpayerSettings => Set<ClinicTaxpayerSettings>();

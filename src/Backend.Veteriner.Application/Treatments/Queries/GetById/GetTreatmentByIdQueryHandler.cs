@@ -108,7 +108,9 @@ public sealed class GetTreatmentByIdQueryHandler
             t.CancelledAtUtc,
             t.CancelReason,
             t.AddedAfterFinalization,
-            t.LateEntryReason);
+            t.LateEntryReason,
+            t.ServiceProductId,
+            t.ServiceQuantity);
 
         return Result<TreatmentDetailDto>.Success(dto);
     }

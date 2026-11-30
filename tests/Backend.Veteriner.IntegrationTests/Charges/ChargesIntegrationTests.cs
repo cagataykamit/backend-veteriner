@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Backend.IntegrationTests.Infrastructure;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Charges.Contracts.Dtos;
@@ -461,6 +462,49 @@ public sealed class ChargesIntegrationTests : IClassFixture<CustomWebApplication
             .ToListAsync();
         logs.Should().Contain(l => l.Success && l.ActorUserId == ctx.UserId);
         logs.Should().Contain(l => !l.Success);
+    }
+
+    // ---- Çok kalemli ücret (ADR-056 K2, süreç denetimi 30) ----
+
+    [Fact]
+    public async Task Create_Batch_Should_Write_All_Lines_Atomically_And_Replay_By_RequestId()
+    {
+        var ctx = await SeedAsync();
+        var requestId = Guid.NewGuid();
+        object Body(decimal secondPrice) => new
+        {
+            clinicId = ctx.ClinicId,
+            clientId = ctx.ClientId,
+            petId = ctx.PetId,
+            requestId,
+            lines = new object[]
+            {
+                new { description = "Genel muayene", quantity = 1m, unitPrice = 500m },
+                new { description = "Serum", quantity = 2m, unitPrice = secondPrice },
+            },
+        };
+
+        var invalid = await ctx.Http.PostAsJsonAsync("/api/v1/charges/batch", Body(0m));
+        invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ChargeCountAsync(ctx)).Should().Be(0, "ikinci satır geçersizse ilk satır da kaydedilmez");
+
+        var first = await ctx.Http.PostAsJsonAsync("/api/v1/charges/batch", Body(75m));
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await first.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("created").GetBoolean().Should().BeTrue();
+        body.GetProperty("totalAmount").GetDecimal().Should().Be(650m);
+        body.GetProperty("charges").EnumerateArray().Select(c => c.GetProperty("petId").GetGuid()).Should().AllBeEquivalentTo(ctx.PetId);
+
+        var replay = await ctx.Http.PostAsJsonAsync("/api/v1/charges/batch", Body(75m));
+        (await replay.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("created").GetBoolean().Should().BeFalse();
+        (await ChargeCountAsync(ctx)).Should().Be(2);
+    }
+
+    private async Task<int> ChargeCountAsync(ChargeTestContext ctx)
+    {
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Charges.AsNoTracking().IgnoreQueryFilters().CountAsync(c => c.ClientId == ctx.ClientId);
     }
 
     // ---- Kurulum ----

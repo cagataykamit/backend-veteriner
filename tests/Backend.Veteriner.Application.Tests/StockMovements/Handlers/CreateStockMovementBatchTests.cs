@@ -382,8 +382,9 @@ public sealed class CreateStockMovementBatchTests
         var result = await CreateHandler(a, b).Handle(
             Cmd(StockMovementType.Out, 4m, notExpiredOn: Today), CancellationToken.None);
 
-        result.Error.Code.Should().Be("StockMovements.InsufficientStock");
-        result.Error.Message.Should().Contain("tek başına");
+        // Eksik stok değil, bölme gerekir: ayrı kod, onaylı eksik stok yolu sunulmaz (ADR-056 K6).
+        result.Error.Code.Should().Be(StockBatchResolver.SplitRequiredCode);
+        result.Error.Message.Should().Contain("tek bir parti");
     }
 
     // ---- Süresi geçmiş giriş onayı ----

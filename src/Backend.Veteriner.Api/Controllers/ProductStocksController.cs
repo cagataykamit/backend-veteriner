@@ -43,6 +43,7 @@ public sealed class ProductStocksController : ControllerBase
         [FromQuery] Guid? productId,
         [FromQuery] bool? isBelowMinimum,
         [FromQuery] bool? isActiveProduct,
+        [FromQuery] bool? countRequired,
         CancellationToken ct)
     {
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
@@ -50,7 +51,7 @@ public sealed class ProductStocksController : ControllerBase
 
         var paging = PageRequestQuery.BindFromQuery(Request.Query, page);
         var result = await _mediator.Send(
-            new GetProductStocksListQuery(paging, clinicId, productCategoryId, productId, isBelowMinimum, isActiveProduct),
+            new GetProductStocksListQuery(paging, clinicId, productCategoryId, productId, isBelowMinimum, isActiveProduct, countRequired),
             ct);
 
         return result.ToActionResult(this);

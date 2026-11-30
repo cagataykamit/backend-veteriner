@@ -13,7 +13,8 @@ public sealed class ProductsFilteredPagedSpec : Specification<Product>
         string? searchPattern,
         Guid? productCategoryId,
         bool? isActive,
-        string? barcode = null)
+        string? barcode = null,
+        ProductKind? kind = null)
     {
         Query.AsNoTracking().Where(x => x.TenantId == tenantId);
 
@@ -22,6 +23,9 @@ public sealed class ProductsFilteredPagedSpec : Specification<Product>
 
         if (isActive.HasValue)
             Query.Where(x => x.IsActive == isActive.Value);
+
+        if (kind.HasValue)
+            Query.Where(x => x.Kind == kind.Value);
 
         if (barcode is not null)
             Query.Where(x => x.Barcode == barcode);

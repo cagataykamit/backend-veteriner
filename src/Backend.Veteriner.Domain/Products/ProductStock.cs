@@ -13,6 +13,14 @@ public sealed class ProductStock : IClinicScoped, ITenantOwned
     public decimal MinimumStockLevel { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
 
+    /// <summary>
+    /// Stoktan fazla uygulama kaydedildiğinde işaretlenir (ADR-056 K6): eldeki miktar fiziksel sayımla doğrulanmalıdır. Miktar eksiye
+    /// düşmüş olabilir. Bu ürünü kapsayan sayım oturumu tamamlanınca temizlenir (<see cref="MarkCounted"/>).
+    /// </summary>
+    public DateTime? CountRequiredSinceUtc { get; private set; }
+
+    public bool CountRequired => CountRequiredSinceUtc.HasValue;
+
     /// <summary>SQL Server rowversion — eşzamanlı güncelleme için.</summary>
     public byte[] RowVersion { get; private set; } = default!;
 
@@ -64,6 +72,39 @@ public sealed class ProductStock : IClinicScoped, ITenantOwned
             throw new InvalidOperationException("Stok miktarı yetersiz.");
 
         QuantityOnHand -= amount;
+        UpdatedAtUtc = utcNow;
+    }
+
+    /// <summary>
+    /// Stoktan fazla tüketim (ADR-056 K6, yalnız uygulama kaydı): miktarın tamamı düşülür, eldeki miktar eksiye inebilir. Eldeki
+    /// (eksi değilse) miktarı aşan kısım döner ve ürün "sayım gerekli" olarak işaretlenir.
+    /// </summary>
+    public decimal ConsumeAllowingShortage(decimal amount, DateTime utcNow)
+    {
+        if (amount <= 0)
+            throw new ArgumentOutOfRangeException(nameof(amount), "Azalış miktarı sıfırdan büyük olmalıdır.");
+
+        var shortage = amount - Math.Max(0, QuantityOnHand);
+        QuantityOnHand -= amount;
+        UpdatedAtUtc = utcNow;
+        if (shortage <= 0)
+            return 0;
+
+        CountRequiredSinceUtc ??= utcNow;
+        return shortage;
+    }
+
+    /// <summary>Parti sayımı farkı (ADR-056 K7): toplam farkla değişir; eksi stoklu üründe sonuç geçici olarak eksi kalabilir.</summary>
+    public void AdjustBy(decimal delta, DateTime utcNow)
+    {
+        QuantityOnHand += delta;
+        UpdatedAtUtc = utcNow;
+    }
+
+    /// <summary>Sayım oturumu ürünün tüm satırlarını saydı: "sayım gerekli" işareti kalkar.</summary>
+    public void MarkCounted(DateTime utcNow)
+    {
+        CountRequiredSinceUtc = null;
         UpdatedAtUtc = utcNow;
     }
 

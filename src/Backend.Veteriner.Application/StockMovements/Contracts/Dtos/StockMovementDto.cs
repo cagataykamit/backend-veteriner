@@ -25,4 +25,5 @@ public sealed record StockMovementDto(
     Guid? RequestId,
     Guid? ReversesMovementId,
     Guid? BatchId = null,
-    decimal? BatchBalanceAfter = null);
+    decimal? BatchBalanceAfter = null,
+    decimal? ShortageQuantity = null);

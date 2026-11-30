@@ -63,7 +63,8 @@ public sealed class CreateExaminationWithVisitTests
             new Mock<IRepository<Visit>>().Object,
             Mock.Of<IClientContext>(c => c.UserId == (Guid?)Guid.Parse("00000000-0000-0000-0000-0000000000aa")),
             new Mock<Backend.Veteriner.Application.Clinics.Veterinarians.IClinicVeterinarianReader>().Object,
-            VisitHandlerTestSupport.FixedClock);
+            VisitHandlerTestSupport.FixedClock,
+            Backend.Veteriner.Application.Tests.TestHelpers.ExaminationFeeServiceMock.WithoutSettings());
 
     private static CreateExaminationCommand VisitOnly(
         Guid visitId, Guid? petId = null, Guid? appointmentId = null, Guid? clinicId = null)

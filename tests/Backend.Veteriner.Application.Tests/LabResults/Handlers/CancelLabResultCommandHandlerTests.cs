@@ -52,7 +52,8 @@ public sealed class CancelLabResultCommandHandlerTests
             _tenants.Object,
             _labResultsWrite.Object,
             new StoredFileAccessCloser(_files.Object),
-            TimeProvider.System);
+            TimeProvider.System,
+            new Mock<IRepository<Backend.Veteriner.Domain.ChargeSuggestions.ChargeSuggestion>>().Object);
 
     private LabResult Setup(bool withResult)
     {

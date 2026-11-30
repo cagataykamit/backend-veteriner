@@ -1,3 +1,4 @@
+using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Treatments;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,8 @@ public sealed class TreatmentConfiguration : IEntityTypeConfiguration<Treatment>
 
         b.Property(x => x.Title).IsRequired().HasMaxLength(500);
         b.Property(x => x.Description).IsRequired().HasMaxLength(8000);
+        b.Property(x => x.ServiceProductId);
+        b.Property(x => x.ServiceQuantity).HasPrecision(18, Charge.QuantityDecimals);
         b.Property(x => x.Notes).HasMaxLength(4000);
         b.Property(x => x.FollowUpDateUtc);
         b.Property(x => x.CreatedAtUtc).IsRequired();
