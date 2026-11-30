@@ -12,9 +12,9 @@ namespace Backend.Veteriner.Application.Vaccinations;
 /// karşılanmıştır (<see cref="IsNextDueFulfilled"/>) ve vadeli sayılmaz; karşılanmış kayıt kimlikleri sorgudan önce <see cref="VaccinationNextDueReads"/>
 /// ile okunur ve ifadelere verilir.
 /// Gecikmiş = vadesi bugünün başından önce; bugün vadesi olan aşı saati geçse de gecikmiş değildir. Kapsam (ADR-028 eki, 2026-11-30;
-/// <see cref="VaccinationOverdueScope"/>): <b>uyarılar</b> (pano ve Bugün uyarıları, Rapor Merkezi sayacı, AI araması) yalnız son
+/// <see cref="VaccinationOverdueScope"/>): <b>uyarılar</b> (pano ve Bugün uyarıları, Rapor Merkezi sayacı ve rozetler) yalnız son
 /// <see cref="OverdueVisibleMonths"/> takvim ayındaki vadeyi sayar (<see cref="OverdueWindow(DateOnly)"/>; klinik uzun süredir gelmeyenlerle
-/// bunalmasın). <b>Veri</b> gizlenmez: hasta kartı (özet, Yapılacaklar), takvim, portal ve hasta geçmişi AI bağlamı bütün gecikmişleri
+/// bunalmasın). <b>Veri</b> gizlenmez: hasta kartı (özet, Yapılacaklar), takvim, portal, AI hasta araması ve geçmiş bağlamı bütün gecikmişleri
 /// gösterir; gecikmiş aşı listesi varsayılan son 1 ay, istenince tümü (<c>overdueScope=all</c>).
 /// Yaklaşan N gün = vade <c>[bugünün başı, bugün + N gün başı)</c>, yani bugün dahil N takvim günü.
 /// Tanım yalnızca burada yaşar; pano sayaçları, Rapor Merkezi, <c>onlyOverdue</c> liste filtresi, hasta özeti <c>isOverdue</c>, hasta
