@@ -257,7 +257,11 @@ internal static class KolayvetExportConverter
             if (candidates.Count > 1 && phoneKey is not null)
                 candidates = candidates.Where(o => o.Phone == phoneKey).ToList();
 
-            var petNos = candidates is [var owner] ? petsByOwner.GetValueOrDefault(PetKey(owner.No, petName, species)) : null;
+            // Aday sahiplerin (aynı ad + telefonlu mükerrer kartlar dahil, K-15) o ad + türdeki hastaları: tek hasta varsa bağlanır.
+            var petNos = candidates
+                .SelectMany(owner => petsByOwner.GetValueOrDefault(PetKey(owner.No, petName, species)) ?? [])
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             if (petNos is not [var petNo] || details.ContainsKey(petNo))
             {
                 unmatched++;

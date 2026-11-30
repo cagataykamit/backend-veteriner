@@ -1267,4 +1267,7 @@ Kural yerleri değişmedi: aşı takvimi `ImportVaccineSchedule` (E-vet ve Kolay
 - **Aktarma sonu gecikmiş aşılar:** §7.16.
 - **Devir toplamı (önizleme, §7.6, geriye uyumlu ekleme):** `openingBalances { debtCount, debtTotal, creditCount, creditTotal }`: yeni oluşacak (`Create`) müşterilere açılacak devir borcu (artı bakiye) ve devir alacağı (eksi bakiye) sayısı ve toplamı; mükerrer kartın bakiyesi ilk karta eklenmiş hâliyle. Eşleşen müşterinin farkı ayrıca `balanceDifferences`. Devir yoksa hepsi `0`.
 - **Tür `Kemirgen`** (Kolayvet'in sabit tür listesi) yerleşik eş anlamla Küçük Kemirgen'e gider.
-- **Detaylı rapor hasta adı** satır sonuna kadar alınır; adın içindeki `/` adı kesmez.
+- **Detaylı rapor hasta adı** satır sonuna kadar alınır; adın içindeki `/` adı kesmez. Aynı ad + telefonlu birden çok müşteri kartında satır, kartların o ad + türdeki **tek** hastasına bağlanır.
+- **Cinsiyet `Bilinmiyor`** (Kolayvet'in seçeneği) boş sayılır: uyarı ve not üretmez (bütün profiller).
+- **Geçersiz kimlik / vergi no** fatura bilgisine girmez, müşteri notuna `Dosyadaki kimlik no: … (geçersiz, fatura bilgisine alınmadı)` yazılır (bütün profiller).
+- **Özgün ırk adı:** katalog ırkına başka adla inen yazım (`Sarman`, `Tekir` → Ev Kedisi (Kısa Tüylü)) hasta notuna `Dosyadaki ırk: …` olarak yazılır; katalog adında geçen yazım not üretmez (bütün profiller).

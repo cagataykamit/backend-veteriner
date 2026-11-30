@@ -906,6 +906,44 @@ public sealed class ImportValidationEngineTests
         Codes(Single(output, ImportTable.Pets, 3)).Should().Contain("Imports.DuplicateReference");
     }
 
+    [Theory]
+    [InlineData("Bilinmiyor")]
+    [InlineData("BİLİNMİYOR")]
+    public void Unknown_Gender_Option_Should_Be_Empty_Without_Warning_Or_Note(string gender)
+    {
+        // K-17: Kolayvet'in "Bilinmiyor" seçeneği tanınmayan değer değildir.
+        var r = Single(Run(customers: Customers(Customer(no: "M-1")), pets: Pets(Pet(customerNo: "M-1", gender: gender))), ImportTable.Pets);
+
+        Codes(r).Should().NotContain("Imports.GenderUnrecognized");
+        var pet = (ImportNormalizedPet)r.Normalized;
+        pet.Gender.Should().BeNull();
+        (pet.Notes ?? string.Empty).Should().NotContain("cinsiyet");
+    }
+
+    [Fact]
+    public void Breed_Resolved_Under_Another_Catalog_Name_Should_Keep_Source_Name_In_Note()
+    {
+        // K-37: "Sarman" Ev Kedisi (Kısa Tüylü) ırkına iner; desen bilgisi kaybolmasın. Katalog adında geçen yazım not üretmez.
+        Guid shortHair = Guid.NewGuid();
+        var catalogs = Catalogs with { Breeds = [.. Catalogs.Breeds, new(shortHair, "Ev Kedisi (Kısa Tüylü)", null, Cat)] };
+        ImportRowResult RunBreed(string breed) => Single(ImportValidationEngine.Run(new ImportValidationInput(
+            new Dictionary<ImportTable, IReadOnlyList<ImportSourceRow>>
+            {
+                [ImportTable.Customers] = Customers(Customer(no: "M-1")),
+                [ImportTable.Pets] = Pets(Pet(customerNo: "M-1", breed: breed)),
+            },
+            Mapping(CustomerFields, PetFields),
+            new ImportOptionsDocument(ImportOptionsDocument.Match),
+            catalogs,
+            ImportExistingData.Empty,
+            Now)), ImportTable.Pets);
+
+        var sarman = (ImportNormalizedPet)RunBreed("Sarman").Normalized;
+        sarman.BreedId.Should().Be(shortHair);
+        sarman.Notes.Should().Be("Dosyadaki ırk: Sarman");
+        ((ImportNormalizedPet)RunBreed("tekir").Normalized).Notes.Should().BeNull("katalog adıyla aynı yazım");
+    }
+
     // ================================================================ Aşı
 
     private static ImportValidationOutput WithPet(string?[] vaccination, ImportExistingData? existing = null, string?[]? petRow = null)

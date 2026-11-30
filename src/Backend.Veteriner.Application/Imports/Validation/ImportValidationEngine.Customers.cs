@@ -98,6 +98,9 @@ public sealed partial class ImportValidationEngine
 
         var (openingBalance, balanceDate) = ReadOpeningBalance(reader, issues);
         var (nationalId, taxNumber, taxOffice) = ReadInvoicingIdentity(reader, issues);
+        // Geçersiz kimlik / vergi no fatura bilgisine girmez; kaybolmasın diye müşteri notuna yazılır (K-14).
+        if (issues.Any(i => i.Code == ImportRules.TaxIdInvalid.Code) && reader.Raw("KimlikNo") is { } rawTaxId)
+            notes = string.Join('\n', new[] { notes, $"Dosyadaki kimlik no: {rawTaxId.Trim()} (geçersiz, fatura bilgisine alınmadı)" }.Where(s => s is not null));
         var remindersOptedOut = ReadClientInactive(reader, issues);
 
         // Çok kısa adlı müşteri: bağlı hastası, hesap hareketi ya da bakiyesi yoksa büyük olasılıkla deneme kaydıdır, atlanır;

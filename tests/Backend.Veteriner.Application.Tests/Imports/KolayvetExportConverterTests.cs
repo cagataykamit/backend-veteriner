@@ -212,6 +212,25 @@ public sealed class KolayvetExportConverterTests
     }
 
     [Fact]
+    public void Patient_Report_Should_Link_Through_Duplicate_Customer_Cards()
+    {
+        // K-15a: aynı ad + telefonlu iki müşteri kartı (eski programda mükerrer kart); hasta ikincisinde. Rapor satırı tek hastaya bağlanır.
+        var customers = Sheet("Müşteri Listesi | Kolayvet", CustomerHeader,
+        [
+            [1001, "Ayşe Yılmaz", "0532 111 22 33", 0d, null],
+            [1004, "Ayşe Yılmaz", "0532 111 22 33", 0d, null],
+        ]);
+        var pets = Sheet("Hasta Listesi | Kolayvet", PetHeader, [[1004, "Ayşe Yılmaz", 2001, "Pamuk", "Kedi", "Dişi", "Tekir", "Oluşturuldu", null]]);
+        var report = Sheet("Yeni Hasta Listesi | Kolayvet", ReportHeader,
+            [["Ayşe Yılmaz\r\nTel: 0532 111 22 33", "PAMUK\r\nKedi / Tekir  Dişi", "Yaş: 3 yaşındaDoğum tarihi: 12 Temmuz 2023"]]);
+
+        var result = Read(Files(customers, pets, report));
+
+        Rows(result, ImportTable.Pets).Single()["DogumTarihi"].Should().Be("2023-07-12");
+        result.Warnings.Single(w => w.Code == KolayvetNotes.PatientReportCode).Severity.Should().Be(ImportNoteSeverity.Info, "eşleşmeyen satır yok");
+    }
+
+    [Fact]
     public void Missing_Patient_Report_Should_Warn_That_Birth_Dates_Will_Not_Come()
     {
         var result = Read(Files(CustomersBytes, PetsBytes));

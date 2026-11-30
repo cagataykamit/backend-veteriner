@@ -69,6 +69,9 @@ public static class ImportValueParsers
 
     private static readonly HashSet<string> MaleValues = ["erkek", "e", "male", "m", "er"];
     private static readonly HashSet<string> FemaleValues = ["disi", "d", "female", "f"];
+
+    /// <summary>Eski programın "bilinmiyor" seçeneği (Kolayvet): boş sayılır, uyarı ve not üretmez (K-17).</summary>
+    private static readonly HashSet<string> UnknownGenderValues = ["bilinmiyor", "unknown"];
     private static readonly HashSet<string> TrueValues =
         ["evet", "e", "kisir", "kisirlastirilmis", "kisirlastirildi", "1", "true", "yes", "y", "var"];
     private static readonly HashSet<string> FalseValues = ["hayir", "h", "0", "false", "no", "n", "yok"];
@@ -178,11 +181,11 @@ public static class ImportValueParsers
         return new(cleaned, ImportMicrochipProblem.None);
     }
 
-    /// <summary>Boş → <c>(null, true)</c>; tanınmayan → <c>(null, false)</c>.</summary>
+    /// <summary>Boş ya da "Bilinmiyor" → <c>(null, true)</c>; tanınmayan → <c>(null, false)</c>.</summary>
     public static (PetGender? Gender, bool Recognized) ParseGender(string? value)
     {
         var key = ImportTextFolding.Fold(value);
-        if (key.Length == 0)
+        if (key.Length == 0 || UnknownGenderValues.Contains(key))
             return (null, true);
         if (MaleValues.Contains(key))
             return (PetGender.Male, true);

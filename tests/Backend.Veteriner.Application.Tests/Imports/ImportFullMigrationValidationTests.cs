@@ -110,6 +110,24 @@ public sealed class ImportFullMigrationValidationTests
         Codes(duplicate).Should().Contain("Imports.BalanceMergedFromDuplicate").And.NotContain("Imports.BalanceNotAppliedToExisting");
     }
 
+    [Fact]
+    public void Invalid_National_Id_Should_Be_Kept_In_Customer_Note()
+    {
+        // K-14: doğrulama basamağı tutmayan numara fatura bilgisine girmez ama kaybolmaz.
+        var tables = new Dictionary<ImportTable, IReadOnlyList<ImportSourceRow>>
+        {
+            [ImportTable.Customers] = [new ImportSourceRow(2, new Dictionary<string, string?> { ["AdSoyad"] = "Deneme Kişi", ["KimlikNo"] = "12345678901" })],
+        };
+        var output = ImportValidationEngine.Run(new ImportValidationInput(
+            tables,
+            new ImportMappingDocument { Columns = new() { ["customers"] = new() { ["AdSoyad"] = "AdSoyad", ["KimlikNo"] = "KimlikNo" } } },
+            new ImportOptionsDocument(ImportOptionsDocument.Match), Catalogs, ImportExistingData.Empty, Now));
+
+        var row = Row(output, ImportTable.Customers);
+        Codes(row).Should().Contain("Imports.TaxIdInvalid");
+        ((ImportNormalizedCustomer)row.Normalized).Notes.Should().Be("Dosyadaki kimlik no: 12345678901 (geçersiz, fatura bilgisine alınmadı)");
+    }
+
     [Theory]
     [InlineData("0212 000 00 00")]
     [InlineData("+49 30 0000000")]

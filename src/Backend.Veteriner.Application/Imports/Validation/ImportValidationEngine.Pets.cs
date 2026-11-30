@@ -95,6 +95,7 @@ public sealed partial class ImportValidationEngine
         // Irk (türe bağlı; eşlenmezse serbest metin)
         Guid? breedId = null;
         string? breedText = null;
+        string? breedNote = null;
         if (reader.Raw("Irk") is { } rawBreed)
         {
             var breed = speciesId is null
@@ -104,6 +105,9 @@ public sealed partial class ImportValidationEngine
                 && _breedsById.TryGetValue(breed.TargetId!.Value, out var entry) && entry.ParentId == speciesId)
             {
                 breedId = breed.TargetId;
+                // Katalog ırkına inen özgün ad (Tekir, Sarman → Ev Kedisi (Kısa Tüylü); desen bilgisi) notta kalır (K-37).
+                if (!ImportTextFolding.Fold(entry.Name).Contains(ImportTextFolding.Fold(rawBreed), StringComparison.Ordinal))
+                    breedNote = $"Dosyadaki ırk: {rawBreed.Trim()}";
             }
             else
             {
@@ -215,7 +219,7 @@ public sealed partial class ImportValidationEngine
 
         var (deceased, deceasedOn) = ReadPetStatus(reader, birthDate, issues, dropped);
 
-        var notes = string.Join('\n', new[] { colorNote }.Concat(dropped).Concat([allergyNote, reader.Raw("Not")]).Where(s => s is not null));
+        var notes = string.Join('\n', new[] { colorNote, breedNote }.Concat(dropped).Concat([allergyNote, reader.Raw("Not")]).Where(s => s is not null));
         if (notes.Length > MaxPetNotesLength)
             issues.Add(ImportRules.FieldTooLong.At("Not", $"Not (renk satırıyla birlikte) en fazla {MaxPetNotesLength} karakter olabilir."));
 
