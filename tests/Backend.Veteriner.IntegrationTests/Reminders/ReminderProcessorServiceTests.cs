@@ -599,7 +599,7 @@ public sealed class ReminderProcessorServiceTests : IAsyncLifetime
         await service.ProcessOnceAsync(CancellationToken.None);
 
         email.Enqueued.Count.Should().Be(1);
-        email.Enqueued[0].Body.Should().Contain("planlandığını");
+        email.Enqueued[0].Body.Should().Contain("tarihine planlandı.");
     }
 
     [Fact]
@@ -672,7 +672,7 @@ public sealed class ReminderProcessorServiceTests : IAsyncLifetime
         email.Enqueued.Count.Should().Be(1);
         var log = await db.ReminderDispatchLogs.SingleAsync();
         log.ReminderDueAtUtc.Should().BeBefore(now);
-        email.Enqueued[0].Body.Should().Contain("planlandığını");
+        email.Enqueued[0].Body.Should().Contain("tarihine planlandı.");
     }
 
     [Fact]
