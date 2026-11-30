@@ -333,7 +333,8 @@ public sealed class CreateAdministrationCommandHandler
     /// </summary>
     private static Error MapStockError(Error error, CreateAdministrationCommand request, Product product)
     {
-        if (CreateStockMovementCommandHandler.IsShortfall(error) && !request.AcceptStockShortage && request.BatchId is null && !product.RequiresLotAndExpiry)
+        if (CreateStockMovementCommandHandler.IsShortfall(error) && request.OfferShortageConfirmation && !request.AcceptStockShortage
+            && request.BatchId is null && !product.RequiresLotAndExpiry)
         {
             return new Error(
                 StockShortageConfirmationRequiredCode,

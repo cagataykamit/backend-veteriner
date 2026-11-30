@@ -292,4 +292,7 @@ Bölüm 5'teki "yetersiz stok" kuralını (D7) değiştirir. Hekim fiilen uygula
 - Süresi geçmiş parti yokken yetersiz bakiye mesajı "süresi geçmiş 0 (hariç)" demez.
 - Uygulama iptali (`void`) eksik stoklu hareketi de geri alır; stok toplamı artar, "sayım gerekli" işareti sayıma kadar kalır.
 
+- Onay yalnız bu uçta sunulur. Aşı kaydı (`POST /vaccinations` ürünle) ve muayene şablonu uygulaması onay soramaz; yetersiz stokta
+  eskisi gibi `400 Administrations.InsufficientStock` döner (şablonda ürün kimliğiyle). Ürün "Uygulama kaydet" ile eksik stok onayıyla eklenir.
+
 Hata tablosuna ek: `Administrations.StockShortageConfirmationRequired` → 409.
