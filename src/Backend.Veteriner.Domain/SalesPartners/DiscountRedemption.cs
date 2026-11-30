@@ -27,6 +27,13 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
     public string Code { get; private set; } = default!;
     public decimal DiscountPercent { get; private set; }
     public decimal CommissionPercent { get; private set; }
+
+    /// <summary>Koddan kopyalanan ücretsiz ay (kurucu klinik); aboneliğe kullanım anında bir kez işlenir.</summary>
+    public int FreeMonths { get; private set; }
+
+    /// <summary>Koddan kopyalanan fiyat kilidi süresi (ay); aboneliğe kullanım anında bir kez işlenir.</summary>
+    public int PriceLockMonths { get; private set; }
+
     public DateTime RedeemedAtUtc { get; private set; }
     public DateTime? WindowStartsAtUtc { get; private set; }
     public DateTime? WindowEndsAtUtc { get; private set; }
@@ -63,6 +70,8 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
             Code = code.Code,
             DiscountPercent = code.DiscountPercent,
             CommissionPercent = code.CommissionPercent,
+            FreeMonths = code.FreeMonths,
+            PriceLockMonths = code.PriceLockMonths,
             RedeemedAtUtc = DiscountTime.ToUtc(utcNow),
         });
     }

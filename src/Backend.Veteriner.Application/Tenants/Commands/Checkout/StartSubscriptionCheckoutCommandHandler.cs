@@ -143,9 +143,14 @@ public sealed class StartSubscriptionCheckoutCommandHandler
                 "Yıllık dönemden aylığa dönem bitince geçilir.");
         }
 
+        // Kurucu klinik ücretsiz dönemi: ödeme alınmamışsa yükseltme ödemesizdir; aynı paket için isterse ödeme (aylık ya da
+        // yıllık) yapılır ve ödenen dönem ücretsiz dönemin bittiği gün başlar (kural TenantSubscription.ActivatePaidPlan'da).
+        var freePlanChange = sub.IsInComplimentaryPeriod(now) && !sub.HasPaidAfterComplimentary;
+        var prepaysAfterFreePeriod = freePlanChange && decision == SubscriptionPlanChangeDecision.Same;
+
         if (!isExpiredReadOnly)
         {
-            if (decision == SubscriptionPlanChangeDecision.Same && !switchesToYearly)
+            if (decision == SubscriptionPlanChangeDecision.Same && !switchesToYearly && !prepaysAfterFreePeriod)
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Subscriptions.SamePlanAlreadyActive",
@@ -179,7 +184,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         // subscription üzerine yazılır; trial status/tarihleri değişmez. Bkz. StartSubscriptionCheckoutCommandHandlerTests
         // (Trial_*) ve TenantSubscription.ChangePlanDuringTrial.
         // Süresi dolmuş trial (effective ReadOnly) bu yola girmez; yenileme checkout'u ödeme ile devam eder.
-        if (sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly)
+        // Kurucu klinik ücretsiz döneminde (ödeme alınmamışsa) yükseltme de ödemesizdir (aynı yol).
+        if ((sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly) || (freePlanChange && !prepaysAfterFreePeriod))
         {
             return await ApplyTrialPlanChangeAsync(request.TenantId, sub, targetPlanCode, now, ct);
         }
@@ -198,9 +204,10 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         var prices = _billingOptions.Value;
         // Süresi dolmuş deneme/ücretli dönemde (effective ReadOnly) açık bir dönem kalmadığı için plan yönü ne olursa olsun
         // hedef planın seçilen dönem fiyatı tam çekilir (BILL-003, BILL-001); oranlama yalnız etkin ücretli dönem içinde.
-        if (isExpiredReadOnly)
+        // Ücretsiz dönemde yapılan ödeme de tam dönem fiyatıdır (dönem ücretsiz dönemin sonunda başlar).
+        if (isExpiredReadOnly || prepaysAfterFreePeriod)
         {
-            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, targetPlanCode, out var targetPriceMinor))
+            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Billing.PlanPriceNotConfigured",
@@ -213,8 +220,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         }
         else if (switchesToYearly)
         {
-            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub.PlanCode, out var currentPriceMinor)
-                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, targetPlanCode, out var targetPriceMinor))
+            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, sub.PlanCode, now, out var currentPriceMinor)
+                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Billing.PlanPriceNotConfigured",
@@ -235,8 +242,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         }
         else if (decision == SubscriptionPlanChangeDecision.Upgrade)
         {
-            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub.PlanCode, out var currentPriceMinor)
-                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, targetPlanCode, out var targetPriceMinor))
+            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, sub.PlanCode, now, out var currentPriceMinor)
+                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Billing.PlanPriceNotConfigured",

@@ -27,6 +27,12 @@ public sealed class DiscountCodeTermsBody
     public DateTime? ValidFromUtc { get; set; }
     public DateTime? ValidUntilUtc { get; set; }
     public int? MaxRedemptions { get; set; }
+
+    /// <summary>Kurucu klinik: ödeme alınmadan verilecek ay (0 = yok).</summary>
+    public int FreeMonths { get; set; }
+
+    /// <summary>Kurucu klinik: kullanım anındaki paket fiyatlarının sabit kalacağı ay (0 = yok).</summary>
+    public int PriceLockMonths { get; set; }
 }
 
 public sealed class MarkCommissionsPaidBody

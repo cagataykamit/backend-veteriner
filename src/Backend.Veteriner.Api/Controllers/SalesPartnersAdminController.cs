@@ -87,7 +87,9 @@ public sealed class SalesPartnersAdminController : ControllerBase
             body.CommissionPercent,
             body.ValidFromUtc,
             body.ValidUntilUtc,
-            body.MaxRedemptions), ct);
+            body.MaxRedemptions,
+            body.FreeMonths,
+            body.PriceLockMonths), ct);
         if (!result.IsSuccess)
             return result.ToActionResult(this);
 
@@ -111,7 +113,9 @@ public sealed class SalesPartnersAdminController : ControllerBase
             body.CommissionPercent,
             body.ValidFromUtc,
             body.ValidUntilUtc,
-            body.MaxRedemptions), ct)).ToActionResult(this);
+            body.MaxRedemptions,
+            body.FreeMonths,
+            body.PriceLockMonths), ct)).ToActionResult(this);
 
     [HttpPost("{id:guid}/codes/{codeId:guid}/deactivate")]
     [ProducesResponseType(typeof(DiscountCodeDto), StatusCodes.Status200OK)]
