@@ -45,6 +45,28 @@ public sealed class CreateClientCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_Should_Pass_Import_Origin_To_Quota_Guard()
+    {
+        // Kullanıcı kararı 2026-11-30: içe aktarmanın açtığı müşteri deneme kotasına bakmaz; kararı TrialQuotaGuard verir.
+        var tid = Guid.NewGuid();
+        var tenant = new Tenant("A.Ş.", DateTime.UtcNow);
+        AlignTenantId(tenant, tid);
+        _tenantContext.SetupGet(t => t.TenantId).Returns(tid);
+        _tenantsRead.Setup(r => r.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        var quota = new Mock<ITrialQuotaGuard>();
+        quota.Setup(q => q.EnsureCanAddClientAsync(tid, It.IsAny<CancellationToken>(), true)).ReturnsAsync(Domain.Shared.Result.Success());
+        quota.Setup(q => q.EnsureCanAddClientAsync(tid, It.IsAny<CancellationToken>(), false))
+            .ReturnsAsync(Domain.Shared.Result.Failure(TrialLimits.ClientQuotaExceeded()));
+
+        var manual = await CreateHandler(quota.Object).Handle(new CreateClientCommand("Ali Veli", Phone: "05321111111"), CancellationToken.None);
+        await CreateHandler(quota.Object).Handle(new CreateClientCommand("Ayşe Veli", Phone: "05321111112") { FromImport = true }, CancellationToken.None);
+
+        manual.Error.Code.Should().Be(TrialLimits.ClientQuotaExceededCode);
+        quota.Verify(q => q.EnsureCanAddClientAsync(tid, It.IsAny<CancellationToken>(), true), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_Should_ReturnFailure_When_TenantContextMissing()
     {
         var handler = CreateHandler();

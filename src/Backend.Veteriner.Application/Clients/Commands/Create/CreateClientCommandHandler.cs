@@ -57,8 +57,8 @@ public sealed class CreateClientCommandHandler : IRequestHandler<CreateClientCom
                 "Tenants.TenantInactive",
                 "Pasif kiracı için müşteri oluşturulamaz.");
 
-        // Deneme kullanım kotası (TRIAL-006); hızlı kayıt ve içe aktarma da bu komuttan geçer.
-        var quota = await _trialQuota.EnsureCanAddClientAsync(tenantId, ct);
+        // Deneme kullanım kotası (TRIAL-006); hızlı kayıt da bu komuttan geçer. İçe aktarmanın açtığı kayıt kotaya bakmaz (kural TrialQuotaGuard).
+        var quota = await _trialQuota.EnsureCanAddClientAsync(tenantId, ct, request.FromImport);
         if (!quota.IsSuccess)
             return Result<ClientCreatedDto>.Failure(quota.Error);
 

@@ -27,5 +27,9 @@ public sealed record CreatePetCommand(
     Guid? PatternId = null)
     : IRequest<Result<Guid>>, IActivationSignalRequest
 {
+    /// <summary>İçe aktarmadan gelen kayıt: deneme kotası uygulanmaz (TRIAL-006, 2026-11-30). API gövdesinden okunmaz.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool FromImport { get; init; }
+
     public ActivationSignalKind ActivationSignal => ActivationSignalKind.PetCreated;
 }

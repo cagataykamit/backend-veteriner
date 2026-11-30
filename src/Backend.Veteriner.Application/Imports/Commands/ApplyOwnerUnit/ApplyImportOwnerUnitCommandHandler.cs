@@ -452,7 +452,7 @@ public sealed class ApplyImportOwnerUnitCommandHandler
                 IsNeutered: data.IsNeutered,
                 AlertFlags: data.AlertNote is null ? null : [nameof(PetAlertFlags.Allergy)],
                 AlertNote: data.AlertNote,
-                PatternId: data.PatternId),
+                PatternId: data.PatternId) { FromImport = true },
             ct);
         if (!created.IsSuccess)
             return Result<Guid>.Failure(ImportOwnerUnitErrors.ForRow(row.Id, created.Error));
