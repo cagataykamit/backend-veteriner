@@ -10,12 +10,13 @@ namespace Backend.Veteriner.Application.Visits.Queries.GetOpenItemVisits;
 
 /// <summary>
 /// Açık iş listesi: Bugün özetiyle aynı klinik kapsamı, izin süzmesi ve pencere (<see cref="OpenItemsSummaryRequest.ForToday"/>);
-/// kural <see cref="IVisitOpenItemsReader"/>'dadır, burada tekrar yazılmaz.
+/// "ücret yok" için tarih filtresi pencereyi değiştirir (<see cref="OpenItemsSummaryRequest.WithUnchargedRange"/>), liste sayfalıdır.
+/// Kural <see cref="IVisitOpenItemsReader"/>'dadır, burada tekrar yazılmaz.
 /// </summary>
 public sealed class GetOpenItemVisitsQueryHandler : IRequestHandler<GetOpenItemVisitsQuery, Result<OpenItemVisitsDto>>
 {
-    /// <summary>Listede en çok satır; toplam sayı yine tam döner.</summary>
-    public const int MaxItems = 200;
+    public const int DefaultPageSize = 50;
+    public const int MaxPageSize = 200;
 
     private readonly ITenantContext _tenantContext;
     private readonly IClinicContext _clinicContext;
@@ -65,6 +66,15 @@ public sealed class GetOpenItemVisitsQueryHandler : IRequestHandler<GetOpenItemV
         if (!Enum.IsDefined(request.Kind))
             return Result<OpenItemVisitsDto>.Failure("Visits.Validation", "Geçersiz açık iş türü.");
 
+        if (request.FromDate is { } from && request.ToDate is { } to && from > to)
+            return Result<OpenItemVisitsDto>.Failure("Visits.Validation", "Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+
+        if (request.Kind != OpenItemVisitKind.Uncharged && (request.FromDate.HasValue || request.ToDate.HasValue))
+            return Result<OpenItemVisitsDto>.Failure("Visits.Validation", "Tarih filtresi yalnız ücret yok listesinde kullanılır.");
+
+        var page = Math.Max(1, request.Page);
+        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+
         var clinicScope = await _clinicScopeResolver.ResolveAsync(tenantId, clinicId, ct);
         if (!clinicScope.IsSuccess)
             return Result<OpenItemVisitsDto>.Failure(clinicScope.Error);
@@ -79,7 +89,8 @@ public sealed class GetOpenItemVisitsQueryHandler : IRequestHandler<GetOpenItemV
         }
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var data = await _openItems.ListVisitsAsync(OpenItemsSummaryRequest.ForToday(scope, nowUtc), request.Kind, MaxItems, ct);
+        var window = OpenItemsSummaryRequest.ForToday(scope, nowUtc).WithUnchargedRange(request.FromDate, request.ToDate, nowUtc);
+        var data = await _openItems.ListVisitsAsync(window, request.Kind, (page - 1) * pageSize, pageSize, ct);
 
         var responsibleIds = data.Rows.Where(r => r.ResponsibleVeterinarianUserId.HasValue)
             .Select(r => r.ResponsibleVeterinarianUserId!.Value).Distinct().ToList();
@@ -107,6 +118,6 @@ public sealed class GetOpenItemVisitsQueryHandler : IRequestHandler<GetOpenItemV
                 workByVisit?.GetValueOrDefault(r.VisitId)?.ChargeableWorkCount))
             .ToList();
 
-        return Result<OpenItemVisitsDto>.Success(new OpenItemVisitsDto(request.Kind, data.TotalCount, items));
+        return Result<OpenItemVisitsDto>.Success(new OpenItemVisitsDto(request.Kind, data.TotalCount, items, page, pageSize));
     }
 }

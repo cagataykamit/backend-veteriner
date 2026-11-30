@@ -106,7 +106,7 @@ Kural tek bileşendedir: `IVisitOpenItemsReader` (Application, `Visits/ReadModel
 - **K-D2-4:** Özet klinik geneli, hekim/tarih süzgecinden bağımsızdır; ücretsiz ziyaret sayımı 30 gün pencerelidir.
 - **K-D2-7 (2026-11-19, kullanıcı):** Muayene ve ücret kaydı olmadan tamamlanan ziyaret sessizce kapanmaz; ücretsiz bırakılacaksa kullanıcı bunu "Ücretsiz tamamla" ile bilerek seçer (madde 1a), aksi halde "Ücret yok" listesine girer. Neden: kısa kontrol, tırnak kesimi gibi muayenesiz gelişlerde ücret unutuluyordu.
 - **K-D2-8 (2026-11-19, kullanıcı):** Yatan hastanın gelişi taburcuya kadar açık kalır; "Önceki günden açık" ve panelde "Unutulmuş olabilir" göstergesine girmez. Taburcu edilince yatış ekranı açık gelişi "Gelişi tamamla" ile kapatmayı önerir. Rakip pratiği: yatış süresince kabul açık kalır, taburcuda kapanır.
-- **K-D2-6 (2026-11-18):** Bugün şeridindeki her açık iş sayısı bir yere götürür. Liste sayfası olmayan iki sayı (ücret yok, önceki günden açık geliş) için ayrı sayfa değil, çipten açılan küçük liste (madde 10); en eski önce, en çok 200 satır. Rakip pratiği: açık kabul/ücretsiz işlem listesi günlük ekrandan açılır ve satırdan işe gidilir.
+- **K-D2-6 (2026-11-18):** Bugün şeridindeki her açık iş sayısı bir yere götürür. Liste sayfası olmayan iki sayı (ücret yok, önceki günden açık geliş) için ayrı sayfa değil, çipten açılan küçük liste (madde 10); en eski önce, en çok 200 satır. 2026-11-30: 200 sınırı kalktı; liste sayfalı ve "ücret yok" tarih filtreli (veri gizlenmez kuralı). Rakip pratiği: açık kabul/ücretsiz işlem listesi günlük ekrandan açılır ve satırdan işe gidilir.
 - **K-D2-5:** Borçlu çıkan yalnız Visit'e bağlı ücretlerden hesaplanır; ziyaretsiz müşteri borcu için mevcut `clientOutstandingAmount`, bakiye ve borç raporu (`OUTSTANDING_BALANCE_REPORT_API_CONTRACT.md`) geçerlidir.
 
 ## 9) Bilinen eksikler
@@ -118,10 +118,13 @@ Kural tek bileşendedir: `IVisitOpenItemsReader` (Application, `Visits/ReadModel
 
 ## 10) Açık iş listesi (2026-11-18)
 
-`GET /api/v1/visits/open-items/{kind}?clinicId=` — `kind`: `uncharged` | `incomplete` (büyük/küçük harf duyarsız). Salt okunur; Bugün şeridindeki "Ücret yok: N ziyaret" ve "Önceki günden açık geliş: N" çiplerinin açtığı listedir.
+`GET /api/v1/visits/open-items/{kind}?clinicId=&fromDate=&toDate=&page=&pageSize=` — `kind`: `uncharged` | `incomplete` (büyük/küçük harf duyarsız). Salt okunur; Bugün şeridindeki "Ücret yok: N ziyaret" ve "Önceki günden açık geliş: N" çiplerinin açtığı listedir.
+
+- **Veri gizlenmez (2026-11-30):** Sayaç son 30 günde kalır, liste filtreyle tamamına ulaşır. `uncharged` için `fromDate` / `toDate` (İstanbul günü, `yyyy-MM-dd`, ikisi de dahil) 30 gün penceresinin yerine geçer; yalnız `toDate` verilirse başlangıç sınırsızdır, yalnız `fromDate` verilirse bitiş şimdidir. İkisi de boşsa pencere Bugün özetiyle aynıdır. `fromDate > toDate` ya da `incomplete` için tarih → 400 `Visits.Validation` (`incomplete` zaten tarih sınırsızdır: bugünden önceki tüm açık gelişler). Kural tek yerde: `OpenItemsSummaryRequest.WithUnchargedRange`.
+- **Sayfalama:** `page` 1'den başlar (varsayılan 1), `pageSize` varsayılan 50, en çok 200 (üstü 200'e indirilir). Yanıt `page` ve `pageSize` döner; `totalCount` filtredeki tüm gelişlerdir.
 
 - **Kural ve pencere özetle aynıdır:** `uncharged` = madde 1 "ücret yok" + madde 4 penceresi (son 30 İstanbul günü), `incomplete` = madde 1 "tamamlanmamış geliş". Sayım ve liste okuyucudaki aynı sorgu parçasından gelir; pencere `OpenItemsSummaryRequest.ForToday` ile kurulur (madde 6). Bu yüzden `totalCount` aynı anda alınan özetteki sayıya eşittir.
-- **Kapsam ve yetki Bugün ile aynıdır:** `Visits.Read` politikası; klinik `clinicId` veya klinik bağlamından, Bugün'ün klinik kapsamı çözümüyle (`Visits.ClinicContextMismatch`, `Visits.ClinicScopeRequired`, `Clinics.AccessDenied`). Hekim ve tarih süzgeci yoktur (özet gibi klinik geneli). İşlem türü görünürlüğü madde 4'teki izin süzmesiyle aynıdır.
+- **Kapsam ve yetki Bugün ile aynıdır:** `Visits.Read` politikası; klinik `clinicId` veya klinik bağlamından, Bugün'ün klinik kapsamı çözümüyle (`Visits.ClinicContextMismatch`, `Visits.ClinicScopeRequired`, `Clinics.AccessDenied`). Hekim filtresi yoktur (özet gibi klinik geneli). İşlem türü görünürlüğü madde 4'teki izin süzmesiyle aynıdır.
 - `uncharged` için `Charges.Read` gerekir (özette alan `null` döner); yoksa **403** `Visits.OpenItemsForbidden`. `incomplete` ek izin istemez.
 - Geçersiz `kind` → 400.
 
@@ -130,8 +133,9 @@ Yanıt `OpenItemVisitsDto`:
 | Alan | Tip | Not |
 |---|---|---|
 | `kind` | `Uncharged` \| `Incomplete` | İstenen tür |
-| `totalCount` | int | Özetteki sayı (kesilmemiş) |
-| `items` | dizi | Geliş zamanı artan (en eski önce), en çok **200** satır |
+| `totalCount` | int | Tarih filtresi yoksa özetteki sayı; filtreliyse filtredeki tüm gelişler (kesilmemiş) |
+| `items` | dizi | Geliş zamanı artan (en eski önce); yalnız istenen sayfa |
+| `page`, `pageSize` | int | Uygulanan sayfa ve sayfa boyu |
 
 Satır (`OpenItemVisitDto`):
 

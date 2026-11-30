@@ -174,7 +174,7 @@ public sealed class VisitOpenItemsReader : IVisitOpenItemsReader
     }
 
     public async Task<OpenItemVisitsReadResult> ListVisitsAsync(
-        OpenItemsSummaryRequest request, OpenItemVisitKind kind, int maxItems, CancellationToken ct = default)
+        OpenItemsSummaryRequest request, OpenItemVisitKind kind, int skip, int take, CancellationToken ct = default)
     {
         var visits = kind switch
         {
@@ -210,7 +210,8 @@ public sealed class VisitOpenItemsReader : IVisitOpenItemsReader
                         .ThenByDescending(e => e.Id)
                         .Select(e => (Guid?)e.Id)
                         .FirstOrDefault()))
-            .Take(maxItems)
+            .Skip(skip)
+            .Take(take)
             .ToListAsync(ct);
 
         return new OpenItemVisitsReadResult(total, rows);

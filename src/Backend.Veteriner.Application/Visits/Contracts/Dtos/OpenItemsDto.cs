@@ -54,11 +54,13 @@ public sealed record OpenItemVisitDto(
     Guid? LatestExaminationId,
     int? ChargeableWorkCount);
 
-/// <param name="TotalCount">Özetteki sayıyla aynı; <paramref name="Items"/> en çok <c>MaxItems</c> satırdır.</param>
+/// <param name="TotalCount">Tarih filtresi yoksa özetteki sayıyla aynı; filtreliyse filtredeki tüm gelişler. <paramref name="Items"/> yalnız istenen sayfadır.</param>
 public sealed record OpenItemVisitsDto(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OpenItemVisitKind Kind,
     int TotalCount,
-    IReadOnlyList<OpenItemVisitDto> Items);
+    IReadOnlyList<OpenItemVisitDto> Items,
+    int Page,
+    int PageSize);
 
 public static class OpenItemsDefaults
 {

@@ -43,9 +43,12 @@ public sealed class GetOpenItemVisitsQueryHandlerTests
         OpenItemVisitKind kind, Guid? clinicId = null)
         => CreateHandler().Handle(new GetOpenItemVisitsQuery(clinicId ?? _clinicId, kind), CancellationToken.None);
 
+    private ValueTask<Backend.Veteriner.Domain.Shared.Result<OpenItemVisitsDto>> RunAsync(GetOpenItemVisitsQuery query)
+        => CreateHandler().Handle(query, CancellationToken.None);
+
     private void ReturnsRows(int total, params OpenItemVisitRow[] rows)
         => _openItems.Setup(r => r.ListVisitsAsync(
-                It.IsAny<OpenItemsSummaryRequest>(), It.IsAny<OpenItemVisitKind>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                It.IsAny<OpenItemsSummaryRequest>(), It.IsAny<OpenItemVisitKind>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new OpenItemVisitsReadResult(total, rows));
 
     private static OpenItemVisitRow Row(Guid? veterinarianId = null)
@@ -71,7 +74,7 @@ public sealed class GetOpenItemVisitsQueryHandlerTests
 
         result.Error.Code.Should().Be("Clinics.AccessDenied");
         _openItems.Verify(r => r.ListVisitsAsync(
-            It.IsAny<OpenItemsSummaryRequest>(), It.IsAny<OpenItemVisitKind>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+            It.IsAny<OpenItemsSummaryRequest>(), It.IsAny<OpenItemVisitKind>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -97,8 +100,8 @@ public sealed class GetOpenItemVisitsQueryHandlerTests
     {
         OpenItemsSummaryRequest? captured = null;
         _openItems.Setup(r => r.ListVisitsAsync(
-                It.IsAny<OpenItemsSummaryRequest>(), OpenItemVisitKind.Incomplete, GetOpenItemVisitsQueryHandler.MaxItems, It.IsAny<CancellationToken>()))
-            .Callback((OpenItemsSummaryRequest r, OpenItemVisitKind _, int _, CancellationToken _) => captured = r)
+                It.IsAny<OpenItemsSummaryRequest>(), OpenItemVisitKind.Incomplete, 0, GetOpenItemVisitsQueryHandler.DefaultPageSize, It.IsAny<CancellationToken>()))
+            .Callback((OpenItemsSummaryRequest r, OpenItemVisitKind _, int _, int _, CancellationToken _) => captured = r)
             .ReturnsAsync(new OpenItemVisitsReadResult(0, []));
 
         var result = await RunAsync(OpenItemVisitKind.Incomplete);
@@ -109,6 +112,52 @@ public sealed class GetOpenItemVisitsQueryHandlerTests
         // FixedNowUtc = 2026-10-10 09:00 UTC → İstanbul günü 2026-10-10; ücret yok penceresi 30 gün geriden başlar.
         captured!.IncompleteBeforeUtc.Should().Be(OperationDayBounds.ForLocalDate(new DateOnly(2026, 10, 10)).DayStartUtc);
         captured.UnchargedFromUtc.Should().Be(OperationDayBounds.ForLocalDate(new DateOnly(2026, 9, 10)).DayStartUtc);
+    }
+
+    [Fact]
+    public async Task Handle_Should_Replace_Uncharged_Window_With_Date_Filter_And_Page()
+    {
+        OpenItemsSummaryRequest? captured = null;
+        _openItems.Setup(r => r.ListVisitsAsync(
+                It.IsAny<OpenItemsSummaryRequest>(), OpenItemVisitKind.Uncharged, 40, 20, It.IsAny<CancellationToken>()))
+            .Callback((OpenItemsSummaryRequest r, OpenItemVisitKind _, int _, int _, CancellationToken _) => captured = r)
+            .ReturnsAsync(new OpenItemVisitsReadResult(0, []));
+
+        var result = await RunAsync(new GetOpenItemVisitsQuery(
+            _clinicId, OpenItemVisitKind.Uncharged, new DateOnly(2025, 1, 1), new DateOnly(2025, 6, 30), Page: 3, PageSize: 20));
+
+        (result.Value!.Page, result.Value.PageSize).Should().Be((3, 20));
+        captured!.UnchargedFromUtc.Should().Be(OperationDayBounds.ForLocalDate(new DateOnly(2025, 1, 1)).DayStartUtc);
+        captured.UnchargedToUtc.Should().Be(OperationDayBounds.ForLocalDate(new DateOnly(2025, 6, 30)).DayEndUtc);
+        // Sayaç pencereleri değişmez.
+        captured.IncompleteBeforeUtc.Should().Be(OperationDayBounds.ForLocalDate(new DateOnly(2026, 10, 10)).DayStartUtc);
+    }
+
+    [Fact]
+    public async Task Handle_Should_Leave_Start_Unbounded_When_Only_End_Date_Given()
+    {
+        OpenItemsSummaryRequest? captured = null;
+        _openItems.Setup(r => r.ListVisitsAsync(
+                It.IsAny<OpenItemsSummaryRequest>(), OpenItemVisitKind.Uncharged, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Callback((OpenItemsSummaryRequest r, OpenItemVisitKind _, int _, int _, CancellationToken _) => captured = r)
+            .ReturnsAsync(new OpenItemVisitsReadResult(0, []));
+
+        await RunAsync(new GetOpenItemVisitsQuery(_clinicId, OpenItemVisitKind.Uncharged, ToDate: new DateOnly(2026, 9, 1), PageSize: 999));
+
+        captured!.UnchargedFromUtc.Should().Be(DateTime.MinValue);
+        _openItems.Verify(r => r.ListVisitsAsync(
+            It.IsAny<OpenItemsSummaryRequest>(), OpenItemVisitKind.Uncharged, 0, GetOpenItemVisitsQueryHandler.MaxPageSize, It.IsAny<CancellationToken>()));
+    }
+
+    [Theory]
+    [InlineData(OpenItemVisitKind.Uncharged, "2026-10-05", "2026-10-01")]
+    [InlineData(OpenItemVisitKind.Incomplete, "2026-10-01", null)]
+    public async Task Handle_Should_Reject_Invalid_Date_Filter(OpenItemVisitKind kind, string from, string? to)
+    {
+        var result = await RunAsync(new GetOpenItemVisitsQuery(
+            _clinicId, kind, DateOnly.Parse(from), to is null ? null : DateOnly.Parse(to)));
+
+        result.Error.Code.Should().Be("Visits.Validation");
     }
 
     [Fact]

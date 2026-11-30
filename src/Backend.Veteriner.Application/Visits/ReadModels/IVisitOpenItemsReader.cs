@@ -95,6 +95,20 @@ public sealed record OpenItemsSummaryRequest(
             OperationDayBounds.ForLocalDate(todayLocal.AddDays(-OpenItemsDefaults.OverdueAppointmentLookbackDays)).DayStartUtc,
             todayStartUtc);
     }
+
+    /// <summary>
+    /// Açık iş listesinin tarih filtresi (veri gizlenmez kuralı, 2026-11-30): "ücret yok" penceresi İstanbul günleriyle verilir.
+    /// İkisi de boşsa pencere değişmez (Bugün sayacıyla aynı). Yalnız biri verilirse başlangıç sınırsız, bitiş şimdi olur; bitiş günü dahildir.
+    /// </summary>
+    public OpenItemsSummaryRequest WithUnchargedRange(DateOnly? fromLocalDate, DateOnly? toLocalDate, DateTime nowUtc)
+    {
+        if (fromLocalDate is null && toLocalDate is null)
+            return this;
+
+        var fromUtc = fromLocalDate is { } from ? OperationDayBounds.ForLocalDate(from).DayStartUtc : DateTime.MinValue;
+        var toUtc = toLocalDate is { } to ? OperationDayBounds.ForLocalDate(to).DayEndUtc : nowUtc;
+        return this with { UnchargedFromUtc = fromUtc, UnchargedToUtc = toUtc };
+    }
 }
 
 /// <summary>Açık iş listesindeki ziyaret satırı (ham; hekim adı ve işlem sayısı işleyicide eklenir).</summary>
@@ -111,7 +125,7 @@ public sealed record OpenItemVisitRow(
     Guid? ResponsibleVeterinarianUserId,
     Guid? LatestExaminationId);
 
-/// <param name="TotalCount">Özetteki sayıyla aynı kural ve pencere; <paramref name="Rows"/> sınırla kesilmiş olabilir.</param>
+/// <param name="TotalCount">Özetteki sayıyla aynı kural ve pencere; <paramref name="Rows"/> yalnız istenen sayfadır.</param>
 public sealed record OpenItemVisitsReadResult(int TotalCount, IReadOnlyList<OpenItemVisitRow> Rows);
 
 /// <summary>
@@ -128,8 +142,9 @@ public interface IVisitOpenItemsReader
 
     /// <summary>
     /// Özetteki ziyaret sayılarının (<see cref="OpenItemVisitKind"/>) arkasındaki ziyaretler: özetle aynı sorgu parçası ve pencere,
-    /// geliş zamanı artan (en eski önce), en çok <paramref name="maxItems"/> satır. Ücret yok için <c>Charges</c> görünürlüğü çağıranda denetlenir.
+    /// geliş zamanı artan (en eski önce), <paramref name="skip"/> satır atlanıp en çok <paramref name="take"/> satır (sayfa).
+    /// Ücret yok için <c>Charges</c> görünürlüğü çağıranda denetlenir.
     /// </summary>
     Task<OpenItemVisitsReadResult> ListVisitsAsync(
-        OpenItemsSummaryRequest request, OpenItemVisitKind kind, int maxItems, CancellationToken ct = default);
+        OpenItemsSummaryRequest request, OpenItemVisitKind kind, int skip, int take, CancellationToken ct = default);
 }

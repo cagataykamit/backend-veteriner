@@ -238,18 +238,27 @@ public sealed class VisitsController : ControllerBase
     /// <summary>
     /// Bugün "Açık işler" özetindeki ziyaret sayısının arkasındaki ziyaretler: <c>Uncharged</c> (ücret yok, <c>Charges.Read</c> gerekir) veya
     /// <c>Incomplete</c> (önceki günden açık geliş). Özetle aynı kural, pencere ve klinik kapsamı; <c>totalCount</c> özetteki sayıdır.
+    /// <c>Uncharged</c> için <c>fromDate</c>/<c>toDate</c> (İstanbul günü, dahil) son 30 gün penceresinin yerine geçer; liste sayfalıdır
+    /// (<c>page</c>, <c>pageSize</c> en çok 200).
     /// </summary>
     [HttpGet("open-items/{kind}")]
     [Authorize(Policy = PermissionCatalog.Visits.Read)]
     [ProducesResponseType(typeof(OpenItemVisitsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> GetOpenItemVisits(OpenItemVisitKind kind, [FromQuery] Guid? clinicId, CancellationToken ct)
+    public async Task<IActionResult> GetOpenItemVisits(
+        OpenItemVisitKind kind,
+        [FromQuery] Guid? clinicId,
+        [FromQuery] DateOnly? fromDate,
+        [FromQuery] DateOnly? toDate,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = GetOpenItemVisitsQueryHandler.DefaultPageSize,
+        CancellationToken ct = default)
     {
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
 
-        var result = await _mediator.Send(new GetOpenItemVisitsQuery(clinicId, kind), ct);
+        var result = await _mediator.Send(new GetOpenItemVisitsQuery(clinicId, kind, fromDate, toDate, page, pageSize), ct);
         return result.ToActionResult(this);
     }
 

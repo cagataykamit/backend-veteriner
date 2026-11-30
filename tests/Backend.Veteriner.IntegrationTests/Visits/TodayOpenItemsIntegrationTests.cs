@@ -343,6 +343,16 @@ public sealed class TodayOpenItemsIntegrationTests : IClassFixture<CustomWebAppl
         row.ClientName.Should().StartWith("OClient-");
         row.CareStatus.Should().Be(VisitCareStatus.InProgress, "muayene açılınca geliş başlar");
 
+        // Veri gizlenmez: tarih filtresiyle 30 günden eski ücretsiz geliş de görülür; sayaç 30 günde kalır. Liste sayfalıdır.
+        var allTime = await ctx.GetOpenItemVisitsAsync("uncharged", $"&toDate={DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)):yyyy-MM-dd}&pageSize=2");
+        allTime.TotalCount.Should().Be(3);
+        allTime.Items.Select(i => i.VisitId).Should().Equal(oldVisit, carriedVisit);
+        var secondPage = await ctx.GetOpenItemVisitsAsync("uncharged", $"&toDate={DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)):yyyy-MM-dd}&pageSize=2&page=2");
+        secondPage.Items.Select(i => i.VisitId).Should().Equal(unchargedVisit);
+        (secondPage.Page, secondPage.PageSize).Should().Be((2, 2));
+        (await ctx.GetOpenItemVisitsResponseAsync("uncharged", "&fromDate=2026-02-01&toDate=2026-01-01")).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+
         incomplete.Kind.Should().Be(OpenItemVisitKind.Incomplete);
         incomplete.TotalCount.Should().Be(summary.IncompleteVisitCount).And.Be(1);
         var open = incomplete.Items.Single();
@@ -517,12 +527,12 @@ public sealed class TodayOpenItemsIntegrationTests : IClassFixture<CustomWebAppl
             return (await response.Content.ReadFromJsonAsync<ReportHubSummaryDto>())!.Attention;
         }
 
-        public Task<HttpResponseMessage> GetOpenItemVisitsResponseAsync(string kind)
-            => _http.GetAsync($"/api/v1/visits/open-items/{kind}?clinicId={ClinicId}");
+        public Task<HttpResponseMessage> GetOpenItemVisitsResponseAsync(string kind, string query = "")
+            => _http.GetAsync($"/api/v1/visits/open-items/{kind}?clinicId={ClinicId}{query}");
 
-        public async Task<OpenItemVisitsDto> GetOpenItemVisitsAsync(string kind)
+        public async Task<OpenItemVisitsDto> GetOpenItemVisitsAsync(string kind, string query = "")
         {
-            var response = await GetOpenItemVisitsResponseAsync(kind);
+            var response = await GetOpenItemVisitsResponseAsync(kind, query);
             response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
             return (await response.Content.ReadFromJsonAsync<OpenItemVisitsDto>())!;
         }
