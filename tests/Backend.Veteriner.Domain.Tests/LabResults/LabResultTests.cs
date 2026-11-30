@@ -81,6 +81,32 @@ public sealed class LabResultTests
     }
 
     [Fact]
+    public void Update_Should_Reject_Result_Before_Request_But_Allow_Same_Minute()
+    {
+        var l = Requested(); // istem: Now (09:00:00)
+        typeof(LabResult).GetProperty(nameof(LabResult.RequestedAtUtc))!.SetValue(l, Now.AddSeconds(37));
+
+        var before = UpdateWith(l, Now.AddMinutes(-1), "Sonuç");
+
+        before.IsSuccess.Should().BeFalse();
+        before.Error.Code.Should().Be("LabResults.ResultBeforeRequest");
+        l.Status.Should().Be(LabResultStatus.Requested);
+        UpdateWith(l, Now, "Sonuç").IsSuccess.Should().BeTrue("aynı dakika (formda saniye yok)");
+        UpdateWith(l, Now.AddMinutes(-5), "Sonuç").IsSuccess.Should().BeFalse("sonuçlanmış kayıtta da istemden önceye alınamaz");
+    }
+
+    [Fact]
+    public void Update_Of_Record_Created_With_Result_Should_Move_Request_With_Result_Date()
+    {
+        var resultDate = Now.AddDays(-3);
+        var l = new LabResult(TenantId, ClinicId, PetId, null, null, UserId, resultDate, "Kan sayımı", "Normal", null, null, Now);
+
+        UpdateWith(l, resultDate.AddDays(-1), "Normal").IsSuccess.Should().BeTrue("ayrı istem yok; istem anı sonuçla açıldı");
+
+        l.RequestedAtUtc.Should().Be(resultDate.AddDays(-1));
+    }
+
+    [Fact]
     public void Update_Should_Keep_Requested_When_No_Result()
     {
         var l = Requested();

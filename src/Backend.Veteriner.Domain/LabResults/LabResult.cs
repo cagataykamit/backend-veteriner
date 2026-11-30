@@ -165,6 +165,11 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
                 "Sonuçlanmış kaydın sonucu (metin ve değer satırları) silinemez; yanlış kayıt iptal edilmelidir.");
         }
 
+        // Sonuçla birlikte açılan kayıtta istem anı sonuç tarihidir ve onunla birlikte kalır; ayrı istemde sonuç istemden önce olamaz.
+        var requestFollowsResult = ResultDateUtc is { } previousResult && previousResult == RequestedAtUtc;
+        if (hasResult && !requestFollowsResult && NormalizeUtc(resultDateUtc!.Value) < TruncateToMinute(RequestedAtUtc))
+            return Result.Failure("LabResults.ResultBeforeRequest", "Sonuç tarihi istem tarihinden önce olamaz.");
+
         ClinicId = clinicId;
         PetId = petId;
         ExaminationId = examinationId;
@@ -172,6 +177,8 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
         if (hasResult)
             Status = LabResultStatus.Resulted;
         ResultDateUtc = hasResult ? NormalizeUtc(resultDateUtc!.Value) : null;
+        if (requestFollowsResult && ResultDateUtc is { } newResult)
+            RequestedAtUtc = newResult;
         TestName = testName.Trim();
         ResultText = Trimmed(resultText);
         Interpretation = Trimmed(interpretation);
@@ -282,6 +289,10 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
 
     private static string? Trimmed(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Formlar dakika hassasiyetinde yazar; istemin saniyesi yüzünden aynı dakikadaki sonuç reddedilmez.</summary>
+    private static DateTime TruncateToMinute(DateTime value)
+        => new(value.Ticks - value.Ticks % TimeSpan.TicksPerMinute, value.Kind);
 
     private static DateTime NormalizeUtc(DateTime value)
         => value.Kind switch
