@@ -22,7 +22,8 @@ public sealed record TenantSubscriptionSummaryDto(
     string BillingPeriod = "Monthly",
     PendingSubscriptionPlanChangeDto? RejectedPlanChange = null,
     DateTime? ComplimentaryUntilUtc = null,
-    DateTime? PriceLockedUntilUtc = null);
+    DateTime? PriceLockedUntilUtc = null,
+    DateTime? PaidPeriodStartsAtUtc = null);
 
 /// <summary>
 /// Hedef paketin sınırları ve bugünkü kullanım (ADR-035 2026-11-08, seçenek A); <c>Subscriptions.PlanLimitsExceeded</c> yanıtıyla aynı

@@ -143,18 +143,14 @@ public sealed class StartSubscriptionCheckoutCommandHandler
                 "Yıllık dönemden aylığa dönem bitince geçilir.");
         }
 
-        // Kurucu klinik ücretsiz dönemi: ödeme dönem bitince başlar; yıllığa geçiş de o zaman seçilir.
-        var inComplimentaryPeriod = sub.IsInComplimentaryPeriod(now);
-        if (inComplimentaryPeriod && requestedPeriod == BillingPeriodKind.Yearly)
-        {
-            return Result<SubscriptionCheckoutSessionDto>.Failure(
-                "Subscriptions.ComplimentaryPeriodActive",
-                "Ücretsiz döneminiz sürüyor; yıllık ödemeyi dönem bitince seçebilirsiniz.");
-        }
+        // Kurucu klinik ücretsiz dönemi: ödeme alınmamışsa yükseltme ödemesizdir; aynı paket için isterse ödeme (aylık ya da
+        // yıllık) yapılır ve ödenen dönem ücretsiz dönemin bittiği gün başlar (kural TenantSubscription.ActivatePaidPlan'da).
+        var freePlanChange = sub.IsInComplimentaryPeriod(now) && !sub.HasPaidAfterComplimentary;
+        var prepaysAfterFreePeriod = freePlanChange && decision == SubscriptionPlanChangeDecision.Same;
 
         if (!isExpiredReadOnly)
         {
-            if (decision == SubscriptionPlanChangeDecision.Same && !switchesToYearly)
+            if (decision == SubscriptionPlanChangeDecision.Same && !switchesToYearly && !prepaysAfterFreePeriod)
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Subscriptions.SamePlanAlreadyActive",
@@ -188,8 +184,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         // subscription üzerine yazılır; trial status/tarihleri değişmez. Bkz. StartSubscriptionCheckoutCommandHandlerTests
         // (Trial_*) ve TenantSubscription.ChangePlanDuringTrial.
         // Süresi dolmuş trial (effective ReadOnly) bu yola girmez; yenileme checkout'u ödeme ile devam eder.
-        // Kurucu klinik ücretsiz döneminde de yükseltme ödemesizdir (aynı yol).
-        if ((sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly) || inComplimentaryPeriod)
+        // Kurucu klinik ücretsiz döneminde (ödeme alınmamışsa) yükseltme de ödemesizdir (aynı yol).
+        if ((sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly) || (freePlanChange && !prepaysAfterFreePeriod))
         {
             return await ApplyTrialPlanChangeAsync(request.TenantId, sub, targetPlanCode, now, ct);
         }
@@ -208,7 +204,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         var prices = _billingOptions.Value;
         // Süresi dolmuş deneme/ücretli dönemde (effective ReadOnly) açık bir dönem kalmadığı için plan yönü ne olursa olsun
         // hedef planın seçilen dönem fiyatı tam çekilir (BILL-003, BILL-001); oranlama yalnız etkin ücretli dönem içinde.
-        if (isExpiredReadOnly)
+        // Ücretsiz dönemde yapılan ödeme de tam dönem fiyatıdır (dönem ücretsiz dönemin sonunda başlar).
+        if (isExpiredReadOnly || prepaysAfterFreePeriod)
         {
             if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {

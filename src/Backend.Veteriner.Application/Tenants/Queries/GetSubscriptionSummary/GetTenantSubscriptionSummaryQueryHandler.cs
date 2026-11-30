@@ -194,7 +194,8 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
             sub.BillingPeriod.ToString(),
             rejectedDto,
             sub.IsInComplimentaryPeriod(utcNow) ? sub.ComplimentaryUntilUtc : null,
-            sub.HasActivePriceLock(utcNow) ? sub.PriceLockUntilUtc : null);
+            sub.HasActivePriceLock(utcNow) ? sub.PriceLockUntilUtc : null,
+            sub.IsInComplimentaryPeriod(utcNow) && sub.HasPaidAfterComplimentary ? sub.ActivatedAtUtc : null);
 
         _logger.LogInformation(
             "Tenant subscription summary generated. TenantId={TenantId} QuerySteps={QuerySteps} SlowestStep={SlowestStep} SlowestStepMs={SlowestStepMs} TotalElapsedMs={TotalElapsedMs}",

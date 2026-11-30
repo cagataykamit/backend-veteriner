@@ -121,6 +121,59 @@ public sealed class FounderClinicOfferTests
         sub.ComplimentaryUntilUtc.Should().Be(SignupAt.AddDays(14).AddMonths(3), "dönem değişmez");
     }
 
+    [Theory]
+    [InlineData(BillingPeriodKind.Monthly, 1)]
+    [InlineData(BillingPeriodKind.Yearly, 12)]
+    public void Payment_During_Complimentary_Period_Should_Start_When_Free_Period_Ends(BillingPeriodKind period, int paidMonths)
+    {
+        // "Ücretsiz dönemde isterse ödeme yapsın insanlar" (2026-11-29): 1. ayda ödeyen klinik kalan ücretsiz günleri kaybetmez.
+        var sub = Founder();
+        var freeUntil = sub.ComplimentaryUntilUtc!.Value;
+        var paidAt = SignupAt.AddMonths(1);
+
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, period, paidAt);
+
+        sub.ActivatedAtUtc.Should().Be(freeUntil, "ödenen dönem ücretsiz dönemin bittiği gün başlar");
+        sub.BillingPeriod.Should().Be(period);
+        sub.PaidPeriodEndUtc.Should().Be(freeUntil.AddMonths(paidMonths));
+        sub.IsInComplimentaryPeriod(paidAt).Should().BeTrue("ücretsiz günler sürer");
+        sub.HasPaidAfterComplimentary.Should().BeTrue();
+        sub.Status.Should().Be(TenantSubscriptionStatus.Active);
+        sub.PriceLockUntilUtc.Should().Be(SignupAt.AddMonths(24), "kilit kayıt gününden 2 yıl, değişmez");
+        sub.HasActivePriceLock(freeUntil.AddMonths(paidMonths).AddDays(-1)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void After_Payment_During_Free_Period_Upgrade_Should_Need_Payment_And_Keep_Anchor()
+    {
+        var sub = Founder();
+        var freeUntil = sub.ComplimentaryUntilUtc!.Value;
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, BillingPeriodKind.Monthly, SignupAt.AddMonths(1));
+
+        var freeChange = () => sub.ChangePlanDuringTrial(SubscriptionPlanCode.Pro, SignupAt.AddMonths(2));
+        freeChange.Should().Throw<InvalidOperationException>("ödenmiş dönemde yükseltme farkı ödenir");
+
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Pro, BillingPeriodKind.Monthly, SignupAt.AddMonths(2));
+        sub.PlanCode.Should().Be(SubscriptionPlanCode.Pro);
+        sub.ActivatedAtUtc.Should().Be(freeUntil);
+        sub.PaidPeriodEndUtc.Should().Be(freeUntil.AddMonths(1));
+    }
+
+    [Fact]
+    public void Renewal_After_Prepaid_Period_Should_Continue_Normally()
+    {
+        var sub = Founder();
+        var freeUntil = sub.ComplimentaryUntilUtc!.Value;
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, BillingPeriodKind.Monthly, SignupAt.AddMonths(1));
+        var renewAt = freeUntil.AddMonths(1).AddDays(2);
+
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, BillingPeriodKind.Monthly, renewAt);
+
+        sub.ActivatedAtUtc.Should().Be(renewAt);
+        sub.PaidPeriodEndUtc.Should().Be(renewAt.AddMonths(1));
+        sub.HasActivePriceLock(renewAt).Should().BeTrue();
+    }
+
     [Fact]
     public void First_Payment_After_Complimentary_Period_Should_Start_Monthly_Period_And_Keep_Lock()
     {
@@ -129,7 +182,7 @@ public sealed class FounderClinicOfferTests
 
         sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, BillingPeriodKind.Monthly, paidAt);
 
-        sub.ComplimentaryUntilUtc.Should().BeNull();
+        sub.IsInComplimentaryPeriod(paidAt).Should().BeFalse();
         sub.ActivatedAtUtc.Should().Be(paidAt);
         sub.PaidPeriodEndUtc.Should().Be(paidAt.AddMonths(1));
         sub.HasActivePriceLock(paidAt).Should().BeTrue("pay süresi içinde ödendi");

@@ -80,7 +80,8 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
     public void ChangePlanDuringTrial(SubscriptionPlanCode targetPlanCode, DateTime utcNow)
     {
         var now = NormalizeUtc(utcNow);
-        if (Status != TenantSubscriptionStatus.Trialing && !IsInComplimentaryPeriod(now))
+        // Ücretsiz dönemde ödeme alınmışsa yükseltme ödemelidir (ödenen dönemin farkı).
+        if (Status != TenantSubscriptionStatus.Trialing && !(IsInComplimentaryPeriod(now) && !HasPaidAfterComplimentary))
         {
             throw new InvalidOperationException(
                 "ChangePlanDuringTrial yalnızca deneme ya da ücretsiz dönemdeki abonelikler için kullanılabilir.");
@@ -90,13 +91,27 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
         UpdatedAtUtc = now;
     }
 
-    /// <summary>Ücretli (ya da ücretsiz verilmiş) etkin dönemin bitişi; hiç etkinleşmediyse <c>null</c>.</summary>
+    /// <summary>
+    /// Ücretli (ya da ücretsiz verilmiş) etkin dönemin bitişi; hiç etkinleşmediyse <c>null</c>. Ücretsiz dönem sürerken ödeme
+    /// alınmadıysa ücretsiz dönemin sonu; ödeme alındıysa ödenen dönem ücretsiz dönemin bitişinde başlar ve türüne göre biter.
+    /// </summary>
     public DateTime? PaidPeriodEndUtc
-        => ComplimentaryUntilUtc ?? (ActivatedAtUtc is { } start ? BillingPeriods.EndOf(start, BillingPeriod) : null);
+        => ActivatedAtUtc is not { } start
+            ? null
+            : ComplimentaryUntilUtc is { } freeUntil && start < freeUntil
+                ? freeUntil
+                : BillingPeriods.EndOf(start, BillingPeriod);
 
-    /// <summary>Ödeme alınmadan verilen etkin dönem sürüyor mu (bu dönemde paket yükseltmesi ödemesizdir).</summary>
+    /// <summary>Ödeme alınmadan verilen etkin dönem sürüyor mu (ödeme önceden alınmış olsa da ücretsiz günler sürer).</summary>
     public bool IsInComplimentaryPeriod(DateTime utcNow)
         => Status == TenantSubscriptionStatus.Active && ComplimentaryUntilUtc is { } until && NormalizeUtc(utcNow) < until;
+
+    /// <summary>
+    /// Ücretsiz dönem sürerken ödeme alındı mı (2026-11-29 kullanıcı kararı): ödenen dönem ücretsiz dönemin bittiği gün başlar,
+    /// bu yüzden dönem başlangıcı (<see cref="ActivatedAtUtc"/>) ücretsiz dönemin sonudur.
+    /// </summary>
+    public bool HasPaidAfterComplimentary
+        => ComplimentaryUntilUtc is { } freeUntil && ActivatedAtUtc is { } start && start >= freeUntil;
 
     /// <summary>
     /// Kurucu klinik (2026-11-30): ödemesiz etkin dönem verir. Denemenin kalanı korunur, ay sayısı deneme bitişinin üstüne eklenir;
@@ -196,6 +211,19 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
     public void ActivatePaidPlan(SubscriptionPlanCode targetPlanCode, BillingPeriodKind period, DateTime utcNow)
     {
         var now = NormalizeUtc(utcNow);
+
+        // Kurucu klinik (kullanıcı kararı: "Ücretsiz dönemde isterse ödeme yapsın insanlar"): ücretsiz dönemdeki her ödemede
+        // (ilk ödeme, yükseltme, aylıktan yıllığa) ödenen dönem ücretsiz dönemin bittiği gün başlar; kalan ücretsiz günler korunur.
+        if (IsInComplimentaryPeriod(now))
+        {
+            PlanCode = targetPlanCode;
+            BillingPeriod = period;
+            ActivatedAtUtc = ComplimentaryUntilUtc;
+            CancelledAtUtc = null;
+            UpdatedAtUtc = now;
+            return;
+        }
+
         var anchor = ActivatedAtUtc;
         var currentPeriodExpired = PaidPeriodEndUtc is { } end && end <= now;
         var periodChanged = period != BillingPeriod;
@@ -221,8 +249,6 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
         BillingPeriod = period;
         Status = TenantSubscriptionStatus.Active;
         ActivatedAtUtc = startsNewPeriod ? now : anchor!.Value;
-        if (startsNewPeriod)
-            ComplimentaryUntilUtc = null;
         CancelledAtUtc = null;
         UpdatedAtUtc = now;
     }

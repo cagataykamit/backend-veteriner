@@ -1068,18 +1068,58 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
         _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task Founder_Yearly_Switch_During_Complimentary_Period_Should_Wait_For_Period_End()
+    [Theory]
+    [InlineData(null, 10_000L, BillingPeriodKind.Monthly)]
+    [InlineData("Monthly", 10_000L, BillingPeriodKind.Monthly)]
+    [InlineData("Yearly", 100_000L, BillingPeriodKind.Yearly)]
+    public async Task Founder_May_Pay_During_Complimentary_Period_At_Full_Locked_Price(string? period, long expectedCharge, BillingPeriodKind expectedPeriod)
     {
+        // "Ücretsiz dönemde isterse ödeme yapsın insanlar" (2026-11-29): aylık ya da yıllık; dönem ücretsiz dönemin sonunda başlar.
         var tid = Guid.NewGuid();
         var sub = FounderSubscription(tid, DateTime.UtcNow.AddDays(-30));
         SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
         SetupManualCheckoutProvider();
+        BillingCheckoutSession? created = null;
+        _checkoutSessionsWrite.Setup(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()))
+            .Callback<BillingCheckoutSession, CancellationToken>((s, _) => created = s)
+            .ReturnsAsync((BillingCheckoutSession s, CancellationToken _) => s);
 
-        var result = await CreateHandler(CreateBillingOptions()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic", "Yearly"), CancellationToken.None);
+        var result = await CreateHandler(RaisedPrices()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic", period), CancellationToken.None);
 
-        result.Error.Code.Should().Be("Subscriptions.ComplimentaryPeriodActive");
-        _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TrialPlanChangeApplied.Should().BeFalse();
+        _chargedMinor.Should().Be(expectedCharge, "tam dönem fiyatı, kilitli aylık 10.000 üzerinden");
+        created!.BillingPeriod.Should().Be(expectedPeriod);
+    }
+
+    [Fact]
+    public async Task Founder_Upgrade_After_Paying_During_Free_Period_Should_Charge_Full_Difference()
+    {
+        var tid = Guid.NewGuid();
+        var sub = FounderSubscription(tid, DateTime.UtcNow.AddDays(-30));
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, BillingPeriodKind.Monthly, DateTime.UtcNow.AddDays(-1));
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+
+        var result = await CreateHandler(CreateBillingOptions()).Handle(new StartSubscriptionCheckoutCommand(tid, "Pro"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TrialPlanChangeApplied.Should().BeFalse("ödenmiş dönemde yükseltme ödemesiz değil");
+        _chargedMinor.Should().Be(10_000L, "ödenen dönem henüz başlamadı: farkın tamamı (20.000 - 10.000)");
+    }
+
+    [Fact]
+    public async Task Founder_Same_Plan_After_Paying_During_Free_Period_Should_Be_Already_Active()
+    {
+        var tid = Guid.NewGuid();
+        var sub = FounderSubscription(tid, DateTime.UtcNow.AddDays(-30));
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, BillingPeriodKind.Monthly, DateTime.UtcNow.AddDays(-1));
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+
+        var result = await CreateHandler(CreateBillingOptions()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic"), CancellationToken.None);
+
+        result.Error.Code.Should().Be("Subscriptions.SamePlanAlreadyActive");
     }
 
     [Fact]
