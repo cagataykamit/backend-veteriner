@@ -20,13 +20,15 @@ public sealed class PendingAppointmentRequestsByEmailSpec : Specification<Appoin
             && x.Status == AppointmentRequestStatus.Pending);
 }
 
-/// <summary>Portal "taleplerim": bağın müşterisinin bu klinikteki talepleri, yeniden eskiye.</summary>
+/// <summary>Portal "taleplerim": bağın müşterisinin bu klinikteki talepleri, yeniden eskiye (sayfa). Sayım da bu spec'le yapılır.</summary>
 public sealed class PortalAppointmentRequestsSpec : Specification<AppointmentRequest>
 {
-    public PortalAppointmentRequestsSpec(Guid tenantId, Guid clinicId, Guid clientId, int take)
+    public PortalAppointmentRequestsSpec(Guid tenantId, Guid clinicId, Guid clientId, int skip, int take)
         => Query.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ClinicId == clinicId && x.ClientId == clientId && x.Source == AppointmentRequestSource.Portal)
             .OrderByDescending(x => x.CreatedAtUtc)
+            .ThenByDescending(x => x.Id)
+            .Skip(skip)
             .Take(take);
 }
 

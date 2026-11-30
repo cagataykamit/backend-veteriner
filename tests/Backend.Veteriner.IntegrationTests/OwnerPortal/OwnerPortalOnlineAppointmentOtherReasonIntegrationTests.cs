@@ -149,7 +149,7 @@ public sealed partial class OwnerPortalIntegrationTests
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
         var mine = await (await SendAsync(HttpMethod.Get, url, portal.AccessToken)).Content.ReadFromJsonAsync<JsonElement>();
-        var row = mine.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == id);
+        var row = mine.GetProperty("items").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == id);
         row.GetProperty("reasonName").GetString().Should().Be("Diğer / emin değilim");
         row.GetProperty("durationMinutes").GetInt32().Should().Be(30);
 

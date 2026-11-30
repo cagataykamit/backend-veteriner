@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Api.Middleware;
@@ -149,13 +150,17 @@ public sealed class PortalAppointmentRequestsController : ControllerBase
     }
 
     [HttpGet("appointment-requests")]
-    [ProducesResponseType(typeof(IReadOnlyList<PortalAppointmentRequestDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PagedResult<PortalAppointmentRequestDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetRequests([FromRoute] Guid linkId, CancellationToken ct)
+    public async Task<IActionResult> GetRequests(
+        [FromRoute] Guid linkId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = GetPortalAppointmentRequestsQueryHandler.DefaultPageSize,
+        CancellationToken ct = default)
     {
         if (!this.TryGetOwnerAccountId(out var ownerAccountId, out var problem))
             return problem!;
-        return (await _mediator.Send(new GetPortalAppointmentRequestsQuery(ownerAccountId, linkId), ct)).ToActionResult(this);
+        return (await _mediator.Send(new GetPortalAppointmentRequestsQuery(ownerAccountId, linkId, page, pageSize), ct)).ToActionResult(this);
     }
 
     [HttpPost("appointment-requests")]

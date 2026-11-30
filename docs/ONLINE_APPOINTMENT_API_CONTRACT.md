@@ -136,7 +136,7 @@ bildirim gider.
 |---|---|
 | `GET /booking` | §5 sayfa DTO'su (bağın kliniği; kapalıysa 404 `OnlineBooking.NotFound`). |
 | `GET /booking/availability?reasonId&from&days` | §5 ile aynı. |
-| `GET /appointment-requests` | Bağın müşterisinin bu klinikteki portal talepleri (son 50): `[{ id, status, reasonName, requestedStartUtc, durationMinutes, petId, petName, approvedStartUtc, wasRescheduled, rejectionReason, createdAtUtc, canCancel }]`. |
+| `GET /appointment-requests?page=&pageSize=` | Bağın müşterisinin bu klinikteki portal talepleri, yeniden eskiye, sayfalı (2026-11-30; eski "son 50" kesmesi kalktı, veri gizlenmez kuralı): `{ items: [{ id, status, reasonName, requestedStartUtc, durationMinutes, petId, petName, approvedStartUtc, wasRescheduled, rejectionReason, createdAtUtc, canCancel }], page, pageSize, totalItems, totalPages }`. `pageSize` varsayılan 20, en çok 100. |
 | `POST /appointment-requests` | `{ petId? , petName?, petSpecies?, petBreed?, reasonId?, requestedStartUtc, phone?, note? }` → 201. `reasonId` boşsa "Diğer" ve `note` zorunlu (§11). `petId` bağın müşterisinin hayvanı olmalı (değilse 404); yoksa `petName` zorunlu (klinik kaydı onayda oluşturur). Telefon boşsa müşteri kaydındaki. İletişim adı/e-posta müşteri kaydından ve hesaptan. |
 | `POST /appointment-requests/{id}/cancel` | Yalnız bekleyen; aksi 409 `AppointmentRequests.NotPending`. Kuyruk yetkisi olanlara bildirim. |
 

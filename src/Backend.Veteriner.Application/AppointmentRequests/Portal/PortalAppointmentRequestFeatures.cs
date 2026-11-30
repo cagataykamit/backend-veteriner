@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Appointments.Availability;
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Clinics.OnlineBooking;
@@ -42,9 +43,13 @@ public sealed record CreatePortalAppointmentRequestCommand(
     public string? AuditTarget => $"OwnerAccountId={OwnerAccountId};LinkId={LinkId}";
 }
 
-/// <summary>Bağın müşterisinin bu klinikteki talepleri (son 50, yeniden eskiye).</summary>
-public sealed record GetPortalAppointmentRequestsQuery(Guid OwnerAccountId, Guid LinkId)
-    : IRequest<Result<IReadOnlyList<PortalAppointmentRequestDto>>>;
+/// <summary>Bağın müşterisinin bu klinikteki talepleri (yeniden eskiye, sayfalı; eski "son 50" kesmesi kalktı).</summary>
+public sealed record GetPortalAppointmentRequestsQuery(
+    Guid OwnerAccountId,
+    Guid LinkId,
+    int Page = 1,
+    int PageSize = GetPortalAppointmentRequestsQueryHandler.DefaultPageSize)
+    : IRequest<Result<PagedResult<PortalAppointmentRequestDto>>>;
 
 /// <summary>Sahip bekleyen talebini iptal eder; kuyruk yetkisi olanlara bildirim gider.</summary>
 public sealed record CancelPortalAppointmentRequestCommand(Guid OwnerAccountId, Guid LinkId, Guid RequestId)
@@ -235,9 +240,10 @@ public sealed class CreatePortalAppointmentRequestCommandHandler
 }
 
 public sealed class GetPortalAppointmentRequestsQueryHandler
-    : IRequestHandler<GetPortalAppointmentRequestsQuery, Result<IReadOnlyList<PortalAppointmentRequestDto>>>
+    : IRequestHandler<GetPortalAppointmentRequestsQuery, Result<PagedResult<PortalAppointmentRequestDto>>>
 {
-    private const int Take = 50;
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 100;
 
     private readonly OwnerPortalAccess _access;
     private readonly IReadRepository<AppointmentRequest> _requests;
@@ -253,21 +259,25 @@ public sealed class GetPortalAppointmentRequestsQueryHandler
         _pets = pets;
     }
 
-    public async ValueTask<Result<IReadOnlyList<PortalAppointmentRequestDto>>> Handle(GetPortalAppointmentRequestsQuery request, CancellationToken ct)
+    public async ValueTask<Result<PagedResult<PortalAppointmentRequestDto>>> Handle(GetPortalAppointmentRequestsQuery request, CancellationToken ct)
     {
         var link = await _access.ResolveLinkAsync(request.OwnerAccountId, request.LinkId, ct);
         if (!link.IsSuccess)
-            return Result<IReadOnlyList<PortalAppointmentRequestDto>>.Failure(link.Error);
+            return Result<PagedResult<PortalAppointmentRequestDto>>.Failure(link.Error);
         var scope = link.Value!;
 
-        var rows = await _requests.ListAsync(new PortalAppointmentRequestsSpec(scope.TenantId, scope.ClinicId, scope.ClientId, Take), ct);
+        var page = Math.Max(1, request.Page);
+        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        var spec = new PortalAppointmentRequestsSpec(scope.TenantId, scope.ClinicId, scope.ClientId, (page - 1) * pageSize, pageSize);
+        var total = await _requests.CountAsync(spec, ct);
+        var rows = total == 0 ? [] : await _requests.ListAsync(spec, ct);
         var petNames = (await _pets.ListAsync(new Backend.Veteriner.Application.OwnerPortal.Specs.PortalPetNamesByClientSpec(scope.TenantId, scope.ClientId), ct))
             .ToDictionary(p => p.Id, p => p.Name);
 
         IReadOnlyList<PortalAppointmentRequestDto> dto = rows
             .Select(r => PortalAppointmentRequestMapping.ToDto(r, r.PetId is { } id ? petNames.GetValueOrDefault(id) : null))
             .ToList();
-        return Result<IReadOnlyList<PortalAppointmentRequestDto>>.Success(dto);
+        return Result<PagedResult<PortalAppointmentRequestDto>>.Success(PagedResult<PortalAppointmentRequestDto>.Create(dto, total, page, pageSize));
     }
 }
 

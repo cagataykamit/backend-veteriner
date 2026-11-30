@@ -227,10 +227,15 @@ public sealed partial class OwnerPortalIntegrationTests
         newPet.StatusCode.Should().Be(HttpStatusCode.Created, await newPet.Content.ReadAsStringAsync());
         var newPetId = (await newPet.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
-        var mine = await (await SendAsync(HttpMethod.Get, url, portal.AccessToken)).Content.ReadFromJsonAsync<JsonElement>();
+        var mine = (await (await SendAsync(HttpMethod.Get, url, portal.AccessToken)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items");
         mine.EnumerateArray().Select(r => r.GetProperty("petName").GetString()).Should().BeEquivalentTo("Boncuk", "Minnoş");
         mine.EnumerateArray().Should().OnlyContain(r => r.GetProperty("canCancel").GetBoolean());
         mine.EnumerateArray().Should().OnlyContain(r => r.GetProperty("status").GetString() == "Pending", "portal enumları metindir (PORTAL_API_CONTRACT §13.4)");
+
+        // Sayfalı (eski "son 50" kesmesi kalktı): yeniden eskiye, ikinci sayfada ilk talep.
+        var secondPage = await (await SendAsync(HttpMethod.Get, $"{url}?page=2&pageSize=1", portal.AccessToken)).Content.ReadFromJsonAsync<JsonElement>();
+        secondPage.GetProperty("totalItems").GetInt32().Should().Be(2);
+        secondPage.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid().Should().Be(ownId);
 
         var cancel = await SendAsync(HttpMethod.Post, $"{url}/{newPetId}/cancel", portal.AccessToken);
         cancel.StatusCode.Should().Be(HttpStatusCode.OK);
