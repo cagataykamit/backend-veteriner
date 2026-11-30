@@ -1,6 +1,8 @@
+using System.Globalization;
 using Backend.Veteriner.Application.Appointments.Calendar;
 using Backend.Veteriner.Application.Appointments.OwnerLinks;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.OwnerPortal.MarketingOptOut;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Application.Vaccinations;
@@ -402,9 +404,14 @@ public sealed partial class ReminderProcessorService
         var clinicRows = await _db.Clinics
             .AsNoTracking()
             .Where(c => c.TenantId == tenantId && clinicIds.Contains(c.Id))
-            .Select(c => new ClinicNameRow(c.Id, c.Name))
+            .Select(c => new ClinicNameRow(c.Id, c.Name, c.Phone))
             .ToListAsync(ct);
         var clinicById = clinicRows.ToDictionary(x => x.ClinicId);
+        // Online randevu açık kliniğin kendi bağlantısı (ADR-042 K1); kapalıysa e-postada yalnız telefon.
+        var bookingCodeByClinic = await _db.ClinicOnlineBookingSettings
+            .AsNoTracking()
+            .Where(s => s.TenantId == tenantId && clinicIds.Contains(s.ClinicId) && s.IsEnabled)
+            .ToDictionaryAsync(s => s.ClinicId, s => s.BookingCode, ct);
 
         var dedupeKeys = candidates
             .Select(c => BuildVaccinationDedupeKey(c.VaccinationId, daysBefore))
@@ -428,9 +435,8 @@ public sealed partial class ReminderProcessorService
             var client = pet is null
                 ? null
                 : clientById.TryGetValue(pet.ClientId, out var clientRow) ? clientRow : null;
-            var clinicName = clinicById.TryGetValue(candidate.ClinicId, out var clinicRow)
-                ? clinicRow.Name
-                : "Klinik";
+            var clinicRow = clinicById.GetValueOrDefault(candidate.ClinicId);
+            var clinicName = clinicRow?.Name ?? "Klinik";
 
             var recipientEmail = client?.Email?.Trim().ToLowerInvariant() ?? string.Empty;
             var recipientName = string.IsNullOrWhiteSpace(client?.FullName) ? "Müşterimiz" : client!.FullName.Trim();
@@ -468,12 +474,16 @@ public sealed partial class ReminderProcessorService
 
             try
             {
-                var subject = "Aşı hatırlatması";
-                var body = candidate.Status == VaccinationStatus.Applied
-                    ? $"Sayın {recipientName},\n" +
-                      $"{petName} için {candidate.VaccineName} aşısı için sonraki uygulama tarihinin {FormatForDisplay(candidate.DueAtUtc)} olduğunu hatırlatırız. ({clinicName})"
-                    : $"Sayın {recipientName},\n" +
-                      $"{petName} için {candidate.VaccineName} aşısının {FormatForDisplay(candidate.DueAtUtc)} tarihinde planlandığını hatırlatırız. ({clinicName})";
+                var subject = VaccinationReminderEmail.Subject;
+                var body = VaccinationReminderEmail.Body(
+                    recipientName,
+                    petName,
+                    candidate.VaccineName,
+                    isPlanned: candidate.Status != VaccinationStatus.Applied,
+                    FormatDueForDisplay(candidate.DueAtUtc),
+                    clinicName,
+                    clinicRow?.Phone,
+                    bookingCodeByClinic.TryGetValue(candidate.ClinicId, out var bookingCode) ? _ownerLinks.OnlineBookingLink(bookingCode) : null);
 
                 var outboxMessageId = await _reminderEmailOutboxEnqueuer.EnqueueReminderEmailAsync(
                     recipientEmail,
@@ -706,6 +716,15 @@ public sealed partial class ReminderProcessorService
 
     private static string VaccinationDedupeSuffix(int daysBefore) => $":days-before:{daysBefore}";
 
+    /// <summary>Aşı vadesi: saat gece yarısıysa yalnız gün (vade günü), değilse gün ve saat (saati belli plan).</summary>
+    private static string FormatDueForDisplay(DateTime utcDateTime)
+    {
+        var local = OperationDayBounds.ToLocal(utcDateTime);
+        return local.TimeOfDay == TimeSpan.Zero
+            ? local.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+            : local.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+    }
+
     private static string FormatForDisplay(DateTime utcDateTime)
     {
         try
@@ -759,6 +778,6 @@ public sealed partial class ReminderProcessorService
 
     private sealed record PetClientRow(Guid PetId, Guid ClientId, string Name);
     private sealed record ClientRecipientRow(Guid ClientId, string FullName, string? Email);
-    private sealed record ClinicNameRow(Guid ClinicId, string Name);
+    private sealed record ClinicNameRow(Guid ClinicId, string Name, string? Phone);
     private sealed record ClinicContactRow(Guid ClinicId, string Name, string? Phone, string? Address, string? District, string City);
 }

@@ -358,7 +358,7 @@ public sealed class ReminderProcessorServiceTests : IAsyncLifetime
         log.Status.Should().Be(ReminderDispatchStatus.Enqueued);
         log.OutboxMessageId.Should().NotBeNull();
         (await db.OutboxMessages.CountAsync()).Should().Be(1);
-        email.Enqueued[0].Body.Should().Contain("sonraki uygulama tarihinin");
+        email.Enqueued[0].Body.Should().Contain("Pamuk için").And.Contain("sonraki dozu").And.Contain("tarihinde yapılmalı");
     }
 
     /// <summary>

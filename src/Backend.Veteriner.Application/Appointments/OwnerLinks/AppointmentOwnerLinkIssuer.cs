@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.OnlineBooking;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Options;
 using Backend.Veteriner.Application.OwnerPortal;
@@ -41,6 +42,9 @@ public sealed class AppointmentOwnerLinkIssuer
             AppointmentOwnerLinkUrls.Page(_portal, _app, rawToken, AppointmentOwnerLinkAction.Confirm),
             AppointmentOwnerLinkUrls.Page(_portal, _app, rawToken, AppointmentOwnerLinkAction.Cancel));
     }
+
+    /// <summary>Kliniğin online randevu bağlantısı (ADR-042 K1); hatırlatma e-postalarında "randevu al" için. Token üretmez.</summary>
+    public string OnlineBookingLink(string bookingCode) => ClinicOnlineBookingMapping.BookingLink(_portal, _app, bookingCode);
 
     /// <summary>
     /// "Takvime ekle" (TIER-020): .ics indiren kimliksiz uca giden takvim bağlantısı. Aynı token deseni ve tablo; amaç
