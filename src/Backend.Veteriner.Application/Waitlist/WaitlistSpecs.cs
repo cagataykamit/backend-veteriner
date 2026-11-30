@@ -20,7 +20,8 @@ public sealed class WaitingEntriesByClinicSpec : Specification<WaitlistEntry>
 /// <summary>Panel listesi: filtre klinik, hekim (istenen hekim), durum. Sıradakiler önce, sırayla; kapananlar yeniden eskiye.</summary>
 public sealed class WaitlistEntriesFilterSpec : Specification<WaitlistEntry>
 {
-    public WaitlistEntriesFilterSpec(Guid tenantId, Guid? clinicId, Guid? veterinarianUserId, WaitlistEntryStatus? status, int take)
+    /// <remarks>Sayım da bu spec'le yapılır (<c>CountAsync</c> yalnız süzgeci uygular); kural tek yerde.</remarks>
+    public WaitlistEntriesFilterSpec(Guid tenantId, Guid? clinicId, Guid? veterinarianUserId, WaitlistEntryStatus? status, int skip, int take)
     {
         Query.AsNoTracking();
         Query.Where(e => e.TenantId == tenantId);
@@ -31,7 +32,7 @@ public sealed class WaitlistEntriesFilterSpec : Specification<WaitlistEntry>
         if (status is { } s)
             Query.Where(e => e.Status == s);
 
-        Query.OrderBy(e => e.Status).ThenBy(e => e.SortKey).ThenByDescending(e => e.ClosedAtUtc).ThenBy(e => e.Id).Take(take);
+        Query.OrderBy(e => e.Status).ThenBy(e => e.SortKey).ThenByDescending(e => e.ClosedAtUtc).ThenBy(e => e.Id).Skip(skip).Take(take);
     }
 }
 

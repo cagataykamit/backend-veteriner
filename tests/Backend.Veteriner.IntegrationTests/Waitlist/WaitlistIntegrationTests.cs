@@ -273,10 +273,18 @@ public sealed class WaitlistIntegrationTests : IClassFixture<CustomWebApplicatio
         var reachable = await ctx.AddEntryAsync("ulasilir@example.com", "Ulasilir");
 
         var list = await ctx.Http.GetFromJsonAsync<JsonElement>($"{Url}?clinicId={ctx.ClinicId}");
-        var blockers = list.EnumerateArray().ToDictionary(e => e.GetProperty("id").GetGuid(), e => e.GetProperty("offerBlocker").GetString());
+        var blockers = list.GetProperty("items").EnumerateArray().ToDictionary(e => e.GetProperty("id").GetGuid(), e => e.GetProperty("offerBlocker").GetString());
         blockers[noEmail].Should().Be("NoEmail", "klinik uyarılır");
         blockers[optedOut].Should().Be("RemindersOff");
         blockers[reachable].Should().Be("None");
+
+        // Sayfalı liste (500 satır kesmesi yerine): sıra numarası sayfadan bağımsız, klinikteki gerçek sıradır.
+        var second = await ctx.Http.GetFromJsonAsync<JsonElement>($"{Url}?clinicId={ctx.ClinicId}&page=2&pageSize=2");
+        second.GetProperty("totalItems").GetInt32().Should().Be(3);
+        second.GetProperty("totalPages").GetInt32().Should().Be(2);
+        var last = second.GetProperty("items").EnumerateArray().Single();
+        last.GetProperty("id").GetGuid().Should().Be(reachable);
+        last.GetProperty("position").GetInt32().Should().Be(3);
 
         var source = await ctx.BookAndCancelAsync(Slot());
         var slotInfo = await ctx.Http.GetFromJsonAsync<JsonElement>($"{Url}/slots/{source}");
@@ -360,7 +368,7 @@ public sealed class WaitlistIntegrationTests : IClassFixture<CustomWebApplicatio
         var entry = await a.AddEntryAsync("izole@example.com", "Izole");
 
         (await b.Http.GetAsync($"{Url}/{entry}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await b.Http.GetFromJsonAsync<JsonElement>(Url)).EnumerateArray().Should().BeEmpty();
+        (await b.Http.GetFromJsonAsync<JsonElement>(Url)).GetProperty("items").EnumerateArray().Should().BeEmpty();
         (await b.Http.PostAsJsonAsync($"{Url}/{entry}/close", new { reason = "x" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         var (clientId, petId) = await a.SeedClientWithPetAsync("a-sahip@example.com", "ASahip");
         (await b.Http.PostAsJsonAsync(Url, EntryBody(b.ClinicId, clientId, petId))).StatusCode.Should().Be(HttpStatusCode.NotFound,

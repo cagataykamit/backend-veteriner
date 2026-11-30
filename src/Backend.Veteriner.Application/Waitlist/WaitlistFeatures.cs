@@ -6,6 +6,7 @@ using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Pets.Specs;
 using Backend.Veteriner.Application.Tenants;
@@ -114,9 +115,14 @@ public enum WaitlistMoveDirection
 
 // ---------- İstekler ----------
 
-/// <summary>GET /api/v1/waitlist-entries. Her pakette okunur (paket düşünce kayıtlar görünür kalır).</summary>
-public sealed record GetWaitlistEntriesQuery(Guid? ClinicId, Guid? VeterinarianUserId, WaitlistEntryStatus? Status)
-    : IRequest<Result<IReadOnlyList<WaitlistEntryDto>>>;
+/// <summary>GET /api/v1/waitlist-entries (sayfalı). Her pakette okunur (paket düşünce kayıtlar görünür kalır).</summary>
+public sealed record GetWaitlistEntriesQuery(
+    Guid? ClinicId,
+    Guid? VeterinarianUserId,
+    WaitlistEntryStatus? Status,
+    int Page = 1,
+    int PageSize = GetWaitlistEntriesQueryHandler.DefaultPageSize)
+    : IRequest<Result<PagedResult<WaitlistEntryDto>>>;
 
 /// <summary>GET /api/v1/waitlist-entries/{id}: kayıt, geçmiş ve teklifler.</summary>
 public sealed record GetWaitlistEntryQuery(Guid Id) : IRequest<Result<WaitlistEntryDetailDto>>;
@@ -313,10 +319,10 @@ public sealed class WaitlistAccess
 
 // ---------- İşleyiciler ----------
 
-public sealed class GetWaitlistEntriesQueryHandler : IRequestHandler<GetWaitlistEntriesQuery, Result<IReadOnlyList<WaitlistEntryDto>>>
+public sealed class GetWaitlistEntriesQueryHandler : IRequestHandler<GetWaitlistEntriesQuery, Result<PagedResult<WaitlistEntryDto>>>
 {
-    /// <summary>Liste üst sınırı (çalışma varsayımı); sayfalama ilk dilimde yok.</summary>
-    public const int MaxRows = 500;
+    public const int DefaultPageSize = 50;
+    public const int MaxPageSize = 200;
 
     private readonly WaitlistAccess _access;
     private readonly IReadRepository<WaitlistEntry> _entries;
@@ -327,21 +333,26 @@ public sealed class GetWaitlistEntriesQueryHandler : IRequestHandler<GetWaitlist
         _entries = entries;
     }
 
-    public async ValueTask<Result<IReadOnlyList<WaitlistEntryDto>>> Handle(GetWaitlistEntriesQuery request, CancellationToken ct)
+    public async ValueTask<Result<PagedResult<WaitlistEntryDto>>> Handle(GetWaitlistEntriesQuery request, CancellationToken ct)
     {
         var tenant = await _access.TenantAsync(requireFeature: false, ct);
         if (!tenant.IsSuccess)
-            return Result<IReadOnlyList<WaitlistEntryDto>>.Failure(tenant.Error);
+            return Result<PagedResult<WaitlistEntryDto>>.Failure(tenant.Error);
         if (request.ClinicId is { } clinicId)
         {
             var clinic = await _access.EnsureClinicAsync(tenant.Value, clinicId, ct);
             if (!clinic.IsSuccess)
-                return Result<IReadOnlyList<WaitlistEntryDto>>.Failure(clinic.Error);
+                return Result<PagedResult<WaitlistEntryDto>>.Failure(clinic.Error);
         }
 
-        var rows = await _entries.ListAsync(
-            new WaitlistEntriesFilterSpec(tenant.Value, request.ClinicId, request.VeterinarianUserId, request.Status, MaxRows), ct);
-        return Result<IReadOnlyList<WaitlistEntryDto>>.Success(await _access.ToDtosAsync(tenant.Value, rows, ct));
+        var page = Math.Max(1, request.Page);
+        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        var spec = new WaitlistEntriesFilterSpec(
+            tenant.Value, request.ClinicId, request.VeterinarianUserId, request.Status, (page - 1) * pageSize, pageSize);
+        var total = await _entries.CountAsync(spec, ct);
+        var rows = total == 0 ? [] : await _entries.ListAsync(spec, ct);
+        return Result<PagedResult<WaitlistEntryDto>>.Success(
+            PagedResult<WaitlistEntryDto>.Create(await _access.ToDtosAsync(tenant.Value, rows, ct), total, page, pageSize));
     }
 }
 

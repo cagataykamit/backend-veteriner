@@ -24,9 +24,9 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `TIER-018`, A
 
 ## 2) Panel uçları — `/api/v1/waitlist-entries`
 
-### `GET /?clinicId=&veterinarianUserId=&status=` → `200 WaitlistEntryDto[]`
+### `GET /?clinicId=&veterinarianUserId=&status=&page=&pageSize=` → `200 PagedResult<WaitlistEntryDto>`
 
-Filtre: klinik, istenen hekim, durum (`Waiting` | `Booked` | `Closed`). Sıradakiler önce ve sırayla. En çok 500 satır (sayfalama yok; çalışma varsayımı). Her pakette.
+Filtre: klinik, istenen hekim, durum (`Waiting` | `Booked` | `Closed`). Sıradakiler önce ve sırayla. Sayfalı (2026-11-30, veri gizlenmez kuralı; eski 500 satır kesmesi kalktı): `page` 1'den, `pageSize` varsayılan 50, en çok 200. Yanıt `{ items, page, pageSize, totalItems, totalPages }`; `position` sayfadan bağımsız, klinikteki gerçek sıradır. Her pakette.
 
 ```json
 { "id": "…", "clinicId": "…", "clientId": "…", "clientName": "Ayşe Yılmaz", "petId": "…", "petName": "Pamuk",
@@ -121,7 +121,7 @@ TIER-019 tablosu ve deseni: `AppointmentOwnerLinks`, yeni amaç `Purpose = 2 (Wa
 
 ## 8) Bilinen sınırlar
 
-- Bugün ekranı ve iptal ekranı bilgisi hesaplanır; sayfalama yok (liste 500 satır).
+- Bugün ekranı ve iptal ekranı bilgisi hesaplanır. Panel listesi sayfalıdır (2026-11-30).
 - Kabul ile personelin aynı anda aynı saate elle randevu açması, mevcut randevu oluşturma kuralı gibi kilitsizdir (klinik/hekim çakışma denetimi okumaya dayanır); bekleme listesi kabulleri kendi aralarında veritabanı indeksiyle korunur.
 - Ham token e-postanın outbox yükünde durur (TIER-019 §7 ile aynı).
 - Hasta sahibinin portaldan kendini listeye eklemesi ve SMS/WhatsApp kanalı yok.

@@ -4,6 +4,7 @@ using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Waitlist;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.Waitlist;
@@ -56,16 +57,18 @@ public sealed class WaitlistEntriesController : ControllerBase
 
     [HttpGet]
     [Authorize(Policy = PermissionCatalog.Appointments.Read)]
-    [ProducesResponseType(typeof(IReadOnlyList<WaitlistEntryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PagedResult<WaitlistEntryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetList(
         [FromQuery] Guid? clinicId,
         [FromQuery] Guid? veterinarianUserId,
         [FromQuery] WaitlistEntryStatus? status,
-        CancellationToken ct)
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = GetWaitlistEntriesQueryHandler.DefaultPageSize,
+        CancellationToken ct = default)
     {
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
-        return (await _mediator.Send(new GetWaitlistEntriesQuery(clinicId, veterinarianUserId, status), ct)).ToActionResult(this);
+        return (await _mediator.Send(new GetWaitlistEntriesQuery(clinicId, veterinarianUserId, status, page, pageSize), ct)).ToActionResult(this);
     }
 
     [HttpGet("{id:guid}")]
