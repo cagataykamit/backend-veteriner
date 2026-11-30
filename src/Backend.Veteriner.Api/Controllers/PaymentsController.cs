@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Payments.Commands.Create;
+using Backend.Veteriner.Application.Payments.Queries.OverpaymentPreview;
 using Backend.Veteriner.Application.Payments.Commands.Update;
 using Backend.Veteriner.Application.Payments.Commands.Void;
 using Backend.Veteriner.Application.Payments.Contracts.Dtos;
@@ -36,6 +37,24 @@ public sealed class PaymentsController : ControllerBase
     {
         _mediator = mediator;
         _tenantContext = tenantContext;
+    }
+
+    /// <summary>
+    /// Fazla ödemenin dağılım önizlemesi (süreç denetimi 31): fazla tutar önce müşterinin diğer açık ücretlerine (en eskiden) sayılır,
+    /// kalanı krediye. Ödeme oluşturmayla aynı kural (<c>OverpaymentDistribution</c>); hiçbir şey yazmaz.
+    /// </summary>
+    [HttpPost("overpayment-preview")]
+    [Authorize(Policy = PermissionCatalog.Payments.Create)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(OverpaymentPreviewDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> OverpaymentPreview([FromBody] GetOverpaymentPreviewQuery query, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(query, ct);
+        return result.ToActionResult(this);
     }
 
     [HttpPost]

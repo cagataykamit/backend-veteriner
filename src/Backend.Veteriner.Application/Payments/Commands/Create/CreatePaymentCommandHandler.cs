@@ -275,6 +275,17 @@ public sealed class CreatePaymentCommandHandler : IRequestHandler<CreatePaymentC
             return Fail("Payments.Validation", "Kasa yalnız nakit ödemede seçilir.");
         }
 
+        // Fazla ödeme önce müşterinin diğer açık ücretlerine (en eskiden) sayılır, kalanı krediye (süreç denetimi 31; kural tek yerde).
+        var creditAmount = request.CreditAmount;
+        if (creditAmount > 0m && allocationLines.Count > 0)
+        {
+            var clientCharges = await _chargesWrite.ListAsync(
+                new ChargesForClientBalanceSpec(tenantId, request.ClientId, effectiveClinicId, accessibleClinicIds: null), ct);
+            var plan = OverpaymentDistribution.Apply(allocationLines, creditAmount, clientCharges);
+            allocationLines = plan.Allocations;
+            creditAmount = plan.CreditAmount;
+        }
+
         // İzlenen ücretler: tahsis sayacı concurrency token ile güncellenir (iki kullanıcı çakışması 409).
         var chargeIds = allocationLines.Select(l => l.ChargeId).Distinct().ToArray();
         var charges = chargeIds.Length == 0
@@ -328,7 +339,7 @@ public sealed class CreatePaymentCommandHandler : IRequestHandler<CreatePaymentC
         }
 
         // 2) Tahsis ve kredi kuralları domain'de; hata dönerse işlem geri alınır (ITransactionalRollbackOnFailureRequest) ve ödeme kalmaz.
-        var settled = payment.Settle(lines, request.CreditAmount, userId, utcNow);
+        var settled = payment.Settle(lines, creditAmount, userId, utcNow);
         if (!settled.IsSuccess)
             return Result<PaymentCreateResultDto>.Failure(settled.Error);
 

@@ -54,6 +54,12 @@ Gövdeye **opsiyonel** `creditAmount` (decimal, varsayılan 0, en fazla 2 ondal�
 - Yanıt değişmez (201, `Guid`). `payment.created.v1` olayı değişmez (kredi olaya girmez; Query DB kredi bilmez).
 - `GET /payments/{id}`: `PaymentDetailDto`'ya `creditedAmount` eklenir; `unallocatedAmount` artık `amount − allocatedAmount − creditedAmount`.
 
+### 3.1) Fazla ödeme önce açık borca (2026-11-30, kullanıcı kararı; süreç denetimi 31)
+
+K1(a) değişti: ödeme seçilen ücretlere tahsis edildikten sonra artan tutar (`creditAmount` > 0 **ve** `allocations` dolu) **önce müşterinin aynı klinikteki diğer açık ücretlerine, en eskisinden başlayarak** (`createdAtUtc`, sonra `id`) sayılır; seçilen ücretin kalan açığı da açık borçtur. Ancak kalan krediye yazılır (kaynak `Overpayment`). Avans (`allocations` boş) dağıtılmaz. Kural tek yerde: `OverpaymentDistribution`; `POST /payments` bunu kayıtta uygular (istemci gövdesindeki `creditAmount` üst sınırdır, krediye kalan bundan az olabilir; `requestId` parmak izi istemcinin gövdesidir).
+
+`POST /api/v1/payments/overpayment-preview` (`Payments.Create`): gövde `{ clinicId, clientId, allocations, creditAmount }` → `200 { added: [{ chargeId, description, chargedAtUtc, outstandingAmount, amount }], creditAmount }`. Aynı kural, hiçbir şey yazmaz; ödeme ekranı kaydetmeden önce dağılımı bununla gösterir. `creditAmount` < 0 → 400 `Payments.Validation`.
+
 ## 4) Mahsup — `POST /api/v1/clients/{clientId}/credits/apply`
 
 `Payments.Create` (tahsilat alan herkes mahsup yapabilir). Klinik context-first (`clinicId` JWT/başlıkla uyuşmazsa `Payments.ClinicContextMismatch` 400).

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -97,6 +98,39 @@ public sealed class ClientCreditIntegrationTests : IClassFixture<CustomWebApplic
         credits[0].Source.Should().Be(ClientCreditSource.Overpayment);
         credits[0].RemainingAmount.Should().Be(150m);
         credits[0].Applications.Should().ContainSingle(a => a.ChargeId == second && a.ChargeDescription == "Seed ucret");
+
+        await ctx.AssertCountersMatchRowsAsync();
+    }
+
+    [Fact]
+    public async Task Overpayment_Pays_Oldest_Open_Charges_First_And_Preview_Shows_The_Same_Split()
+    {
+        // Süreç denetimi 31 (kullanıcı kararı): fazla tutar önce açık borçlara (en eskiden), kalanı krediye; kural tek yerde.
+        var ctx = await SeedAsync();
+        var older = await ctx.SeedChargeAsync(300m);
+        var selected = await ctx.SeedChargeAsync(600m);
+
+        var preview = await ctx.Http.PostAsJsonAsync("/api/v1/payments/overpayment-preview", new
+        {
+            clinicId = ctx.ClinicId,
+            clientId = ctx.ClientId,
+            allocations = new[] { new { chargeId = selected, amount = 600m } },
+            creditAmount = 400m,
+        });
+        preview.StatusCode.Should().Be(HttpStatusCode.OK, await preview.Content.ReadAsStringAsync());
+        var split = (await preview.Content.ReadFromJsonAsync<JsonElement>());
+        split.GetProperty("added").EnumerateArray().Select(a => (a.GetProperty("chargeId").GetGuid(), a.GetProperty("amount").GetDecimal()))
+            .Should().Equal((older, 300m));
+        split.GetProperty("creditAmount").GetDecimal().Should().Be(100m);
+
+        var paymentId = await ctx.PostPaymentAsync(1000m, [(selected, 600m)], creditAmount: 400m);
+
+        (await ctx.GetChargeAsync(older)).OutstandingAmount.Should().Be(0m);
+        var balance = await ctx.GetBalanceAsync();
+        balance.OutstandingAmount.Should().Be(0m);
+        balance.CreditBalance.Should().Be(100m);
+        var detail = (await ctx.Http.GetFromJsonAsync<PaymentDetailDto>($"/api/v1/payments/{paymentId}"))!;
+        (detail.AllocatedAmount, detail.CreditedAmount).Should().Be((900m, 100m));
 
         await ctx.AssertCountersMatchRowsAsync();
     }
