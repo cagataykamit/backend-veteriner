@@ -30,7 +30,9 @@ public static class VaccineDefinitionSeeder
         new("MIXED_RABIES_CAT", "Kedi Karma + Kuduz", "CAT", VaccineCategory.Core, 365),
         new("DISTEMPER_PARVO", "Köpek DP (Distemper-Parvovirüs)", "DOG", VaccineCategory.Core, 21),
         new("PARVO", "Köpek Parvovirüs (CPV-2)", "DOG", VaccineCategory.Core, 21),
-        new("LEPTOSPIROSIS", "Leptospiroz", null, VaccineCategory.Core, 365),
+        // Leptospiroz aşısı yalnız köpekte (WSAVA 2024); kedide ruhsatlı aşı yok (süreç denetimi 19). Var olan boş türlü satır
+        // aşağıdaki "tür boşsa doldur" adımıyla güncellenir.
+        new("LEPTOSPIROSIS", "Leptospiroz", "DOG", VaccineCategory.Core, 365),
         new("BRONCHINE", "Bordetella / Parainfluenza (Bronşin)", "DOG", VaccineCategory.NonCore, 365),
         new("LYME", "Lyme (Borelyoz)", "DOG", VaccineCategory.NonCore, 365),
         new("CORONA", "Köpek Koronavirüs Enteriti (CCoV)", "DOG", VaccineCategory.NotRecommended),
