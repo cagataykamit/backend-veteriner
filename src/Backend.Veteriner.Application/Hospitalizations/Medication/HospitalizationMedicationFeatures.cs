@@ -452,7 +452,9 @@ public sealed class RecordMedicationDoseCommandHandler : IRequestHandler<RecordM
                         LateEntryReason: null,
                         RequestId: MedicationChartRules.AdministrationRequestId(order.Id, scheduledAtUtc),
                         BatchId: request.BatchId,
-                        Route: order.Route),
+                        Route: order.Route,
+                        // Çizelge eksik stok onayı sormaz (ADR-056 K6 onayı uygulama ucunda); yetersiz stok InsufficientStock döner.
+                        OfferShortageConfirmation: false),
                     ct);
                 if (!administration.IsSuccess)
                     return Result<MedicationSlotDto>.Failure(administration.Error);
