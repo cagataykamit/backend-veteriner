@@ -940,7 +940,7 @@ public sealed class VisitsIntegrationTests : IClassFixture<CustomWebApplicationF
         await ctx.PostRawAsync($"/api/v1/visits/{apptVisit.Id}/start");
 
         var plannedPet = await ctx.SeedPetAsync();
-        var planned = await ctx.SeedAppointmentAsync(TimeSpan.FromMinutes(45), plannedPet);
+        var planned = await ctx.SeedAppointmentAsync(TimeSpan.FromMinutes(45), plannedPet, notes: "Kusma, iştahsızlık");
 
         var cancelledPet = await ctx.SeedPetAsync();
         var cancelled = await ctx.SeedAppointmentAsync(TimeSpan.FromMinutes(50), cancelledPet);
@@ -962,6 +962,8 @@ public sealed class VisitsIntegrationTests : IClassFixture<CustomWebApplicationF
         today.Items[2].AppointmentId.Should().Be(planned);
         today.Items[2].CareStatus.Should().BeNull();
         today.Items[2].AppointmentStatus.Should().Be(AppointmentStatus.Scheduled);
+        today.Items[2].AppointmentNotes.Should().Be("Kusma, iştahsızlık", "Geldi penceresi geliş nedenine önerir (süreç denetimi 9)");
+        today.Items[0].AppointmentNotes.Should().BeNull("randevusuz geliş");
         today.Items.Should().NotContain(i => i.AppointmentId == cancelled);
         today.Items.Count(i => i.AppointmentId == apptWithVisit).Should().Be(1);
         today.Items.Should().OnlyContain(i => !string.IsNullOrEmpty(i.PetName) && !string.IsNullOrEmpty(i.ClientName));
@@ -1482,13 +1484,13 @@ public sealed class VisitsIntegrationTests : IClassFixture<CustomWebApplicationF
             return pet.Id;
         }
 
-        public async Task<Guid> SeedAppointmentAsync(TimeSpan fromNow, Guid? petId = null, Guid? veterinarianUserId = null)
+        public async Task<Guid> SeedAppointmentAsync(TimeSpan fromNow, Guid? petId = null, Guid? veterinarianUserId = null, string? notes = null)
         {
             await using var scope = _services.CreateSystemScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var appointment = new Appointment(
                 TenantId, ClinicId, petId ?? PetId, TodaySlot.FromNow(fromNow), 30,
-                AppointmentType.Consultation, AppointmentStatus.Scheduled, veterinarianUserId: veterinarianUserId);
+                AppointmentType.Consultation, AppointmentStatus.Scheduled, notes, veterinarianUserId: veterinarianUserId);
             db.Appointments.Add(appointment);
             await db.SaveChangesAsync();
             return appointment.Id;

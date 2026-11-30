@@ -56,6 +56,9 @@ public sealed record TodayItemDto(
     /// <summary>Randevu nedeni (APPT-005); randevusuz satırda veya nedensiz randevuda null. Geliş nedenine varsayılan önerilir.</summary>
     public string? AppointmentReasonName { get; init; }
 
+    /// <summary>Randevu notu (çoğu zaman şikâyet; süreç denetimi 9). "Geldi"de geliş nedenine nedenle birlikte önerilir; randevusuz satırda null.</summary>
+    public string? AppointmentNotes { get; init; }
+
     /// <summary>Geliş hazırlığı (CHECKIN-001): resepsiyonun yazdığı geliş nedeni; planlı satırda null.</summary>
     public string? ArrivalReason { get; init; }
 

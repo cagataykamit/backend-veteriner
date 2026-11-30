@@ -107,7 +107,8 @@ public sealed class VisitTodayReader : IVisitTodayReader
                     v.PreparedExaminationTemplateId != null
                         ? _db.ExaminationTemplates.Where(t => t.Id == v.PreparedExaminationTemplateId).Select(t => t.Name).FirstOrDefault()
                         : null,
-                    a != null ? a.OwnerConfirmedAtUtc : null))
+                    a != null ? a.OwnerConfirmedAtUtc : null,
+                    a != null ? a.Notes : null))
             .Take(request.MaxItems + 1)
             .ToListAsync(ct);
     }
@@ -161,7 +162,8 @@ public sealed class VisitTodayReader : IVisitTodayReader
                     null,
                     null,
                     null,
-                    a.OwnerConfirmedAtUtc))
+                    a.OwnerConfirmedAtUtc,
+                    a.Notes))
             .Take(request.MaxItems + 1)
             .ToListAsync(ct);
     }
@@ -256,7 +258,8 @@ public sealed class VisitTodayReader : IVisitTodayReader
         string? ArrivalReason,
         Guid? PreparedExaminationTemplateId,
         string? PreparedExaminationTemplateName,
-        DateTime? OwnerConfirmedAtUtc)
+        DateTime? OwnerConfirmedAtUtc,
+        string? AppointmentNotes)
     {
         /// <summary>Satırı tekil tanımlar: Visit satırı Visit kimliğiyle, planlı satır randevu kimliğiyle.</summary>
         public string Key => VisitId.HasValue ? $"v:{VisitId}" : $"a:{AppointmentId}";
@@ -291,6 +294,7 @@ public sealed class VisitTodayReader : IVisitTodayReader
                 PreparedExaminationTemplateId = PreparedExaminationTemplateId,
                 PreparedExaminationTemplateName = PreparedExaminationTemplateName,
                 OwnerConfirmedAtUtc = OwnerConfirmedAtUtc,
+                AppointmentNotes = AppointmentNotes,
             };
     }
 }

@@ -293,6 +293,7 @@ Randevulu Visit **tek satırdır** (randevu ayrıca satır üretmez). Satır kay
 | `chargeableWorkCount` | int? | Açık iş: ziyaretteki ücretlendirilebilir işlem sayısı (yalnız görünür türler) |
 | `awaitingLabCount` | int? | Açık iş: ziyarete bağlı `Requested` lab sayısı; `LabResults.Read` yoksa `null` |
 | `appointmentReasonName` | string? | Randevu nedeni (APPT-005); randevusuz satırda veya nedensiz randevuda `null`. Geliş diyaloğunda geliş nedenine varsayılan önerilir |
+| `appointmentNotes` | string? | Randevu notu (2026-11-30, süreç denetimi 9). Geliş diyaloğu geliş nedenini "neden — not" olarak önerir (500 karakterde kesilir); randevusuz satırda `null` |
 | `arrivalReason` | string? | Geliş hazırlığı (madde 4.5); planlı satırda `null` |
 | `preparedExaminationTemplateId` | guid? | Geliş hazırlığı: hazırlanan şablon/paket |
 | `preparedExaminationTemplateName` | string? | Hazırlanan şablonun adı (şablon sonradan pasifleşse de döner) |
