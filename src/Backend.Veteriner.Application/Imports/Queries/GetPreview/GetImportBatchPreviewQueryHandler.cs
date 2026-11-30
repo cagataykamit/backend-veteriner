@@ -93,6 +93,8 @@ public sealed class GetImportBatchPreviewQueryHandler : IRequestHandler<GetImpor
         {
             Overlap = ImportPreviewAggregator.Overlap(batch.CountsOf, reasons, issueCounts),
             BalanceDifferences = ImportPreviewAggregator.BalanceDifferences(balanceRows.Select(r => (r.RowNumber, r.NormalizedJson))),
+            OpeningBalances = ImportPreviewAggregator.OpeningBalances(
+                (await _rows.ListAsync(new ImportOpeningBalanceRowsSpec(batch.Id), ct)).Select(r => r.NormalizedJson)),
         });
     }
 

@@ -74,6 +74,7 @@ public sealed class ImportValueResolverTests
     private static readonly Guid BorderTerrier = Guid.NewGuid();
     private static readonly Guid Corona = Guid.NewGuid();
     private static readonly Guid Ferret = Guid.NewGuid();
+    private static readonly Guid Rodent = Guid.NewGuid();
     private static readonly Guid BrownWhite = Guid.NewGuid();
     private static readonly Guid YellowWhite = Guid.NewGuid();
     private static readonly Guid LightBrown = Guid.NewGuid();
@@ -83,7 +84,7 @@ public sealed class ImportValueResolverTests
     private static readonly Guid BritishShorthair = Guid.NewGuid();
 
     private static readonly ImportCatalogs ExtendedCatalogs = new(
-        Species: [new(Dog, "Köpek", "DOG", null), new(Cat, "Kedi", "CAT", null), new(GuineaPig, "Kobay (Gine Domuzu)", "GUINEA_PIG", null), new(Exotic, "Egzotik", "EXOTIC", null), new(Ferret, "Ferret (Gelincik)", "FERRET", null), new(Other, "Diğer", "OTHER", null)],
+        Species: [new(Dog, "Köpek", "DOG", null), new(Cat, "Kedi", "CAT", null), new(GuineaPig, "Kobay (Gine Domuzu)", "GUINEA_PIG", null), new(Exotic, "Egzotik", "EXOTIC", null), new(Ferret, "Ferret (Gelincik)", "FERRET", null), new(Rodent, "Küçük Kemirgen", "SMALL_RODENT", null), new(Other, "Diğer", "OTHER", null)],
         Breeds: [new(ChowChow, "Chow Chow", null, Dog), new(Persian, "Persian", null, Cat), new(MixedBreedDog, "Melez", null, Dog), new(BullTerrier, "Bull Terrier", null, Dog), new(BorderTerrier, "Border Terrier", null, Dog), new(ScottishFold, "Scottish Fold", null, Cat), new(BritishShorthair, "British Shorthair", null, Cat), new(Setter, "İngiliz Setter", null, Dog), new(Malinois, "Belçika Çoban Köpeği (Malinois)", null, Dog), new(Maltese, "Maltese", null, Dog), new(Husky, "Sibirya Kurdu (Siberian Husky)", null, Dog), new(Dobermann, "Dobermann", null, Dog), new(Vizsla, "Vizsla (Macar Kısa Tüylü Pointer)", null, Dog), new(Brittany, "Epagneul Breton (Brittany)", null, Dog)],
         Colors:
         [
@@ -264,6 +265,7 @@ public sealed class ImportValueResolverTests
         Extended.Resolve(ImportValueKind.Species, "Guinea Pig").TargetId.Should().Be(GuineaPig);
         Extended.Resolve(ImportValueKind.Species, "Gelincik").TargetId.Should().Be(Ferret);
         Extended.Resolve(ImportValueKind.Species, "Ferret").TargetId.Should().Be(Ferret);
+        Extended.Resolve(ImportValueKind.Species, "Kemirgen").TargetId.Should().Be(Rodent, "Kolayvet tür listesi (K-16)");
         Extended.Resolve(ImportValueKind.Species, "ARABA").Kind.Should().Be(ImportValueResolutionKind.Unmapped);
     }
 

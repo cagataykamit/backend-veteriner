@@ -117,7 +117,13 @@ internal static class KolayvetCells
     /// </summary>
     public static (string? Name, string? Species) PetInfo(string? value)
     {
-        var first = EVetCells.Clean(value)?.Split('/')[0].Trim();
+        // Ad satır sonuna kadardır; adın içinde "/" olabilir ("Tom/Jerry", K-15). Tür ikinci satırın "/" öncesidir.
+        var text = EVetCells.Clean(value);
+        var lineEnd = text?.IndexOfAny(['\r', '\n']) ?? -1;
+        if (lineEnd > 0)
+            return (EVetCells.Clean(text![..lineEnd]), EVetCells.Clean(text[lineEnd..].Split('/')[0]));
+
+        var first = text?.Split('/')[0].Trim();
         if (string.IsNullOrEmpty(first))
             return (null, null);
 

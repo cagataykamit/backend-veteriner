@@ -195,7 +195,7 @@ Taslak = `Uploaded`, `Mapped`, `Validating`, `Validated`, `ValidationFailed` (a�
 | CSV kodlama | UTF-8 (BOM'lu/BOM'suz). BOM yoksa ve UTF-8 geçersizse Windows-1254 denenir; istek `encoding` alanıyla zorlanabilir. Karakter bozulması (`�`) varsa `Imports.EncodingSuspect` uyarısı. |
 | CSV ayırıcı | Otomatik: `;` `,` `\t` (Türkçe Excel `;` üretir); `delimiter` ile zorlanabilir. Tırnaklı alanlar RFC 4180. |
 | Başlık | İlk dolu satır başlıktır. Başlık eşleştirme: büyük/küçük harf ve Türkçe harf farkı yok sayılır (`Telefon`, `telefon`, `TELEFON`, `Mikrocip` = `Mikroçip`). |
-| Boyut | Dosya ≤ **10 MB**; tablo başına ≤ **50.000** veri satırı, parti toplamı ≤ **100.000** (2026-11-11; önce 10.000 / 25.000: E-vet yedeğinde randevu sayfası 28 bin satır) (`Imports.FileTooLarge`, `Imports.TooManyRows`). Sayılar pilot hacmine göredir (5–10 bin hasta); değerler yapılandırılabilir. **Deneme kiracısında** tablo başına ≤ **500** satır; aşımda `Trial.ImportLimitExceeded` (422) — bkz. `TRIAL_LIMITS_API_CONTRACT.md`. |
+| Boyut | Dosya ≤ **10 MB**; tablo başına ≤ **50.000** veri satırı, parti toplamı ≤ **100.000** (2026-11-11; önce 10.000 / 25.000: E-vet yedeğinde randevu sayfası 28 bin satır) (`Imports.FileTooLarge`, `Imports.TooManyRows`). Sayılar pilot hacmine göredir (5–10 bin hasta); değerler yapılandırılabilir. Deneme kiracısında ayrı sınır yoktur (2026-11-30); tavanlar her kiracıda aynıdır (`TRIAL_LIMITS_API_CONTRACT.md` K4). |
 | Boş satırlar | Tamamen boş satırlar sayılmaz ve yok sayılır. |
 | Formül/Biçim | XLSX'te hücrenin **görüntülenen/önbellek değeri** okunur; formül çalıştırılmaz. Dış bağlantılar yok sayılır. |
 
@@ -207,7 +207,7 @@ Taslak = `Uploaded`, `Mapped`, `Validating`, `Validated`, `ValidationFailed` (a�
 | İmza / MIME | İçerik uzantıya değil imzaya bakılır: xlsx = zip (`PK\x03\x04`); OLE2 imzası (`D0 CF 11 E0`: eski `.xls` veya parolalı xlsx) reddedilir; CSV'de zip/OLE/PDF/EXE imzası veya NUL bayt (ilk 8 KB) reddedilir. `Content-Type` güvenilmez ama verilmişse izinli kümede olmalıdır (xlsx: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/octet-stream`, `application/zip`, `application/x-zip-compressed`; csv: `text/csv`, `application/csv`, `text/plain`, `text/comma-separated-values`, `application/vnd.ms-excel`, `application/octet-stream`); aksi `Imports.UnsupportedFile`. |
 | XLSX güvenliği | Dosya belleğe alınmadan önce zip denetlenir: giriş sayısı ≤ 1.000, **gerçek** açılmış boyut ≤ 100 MB (başlıktaki boyuta güvenilmez; zip bombası), `vbaProject.bin` (makro) varsa veya XML parçalarında `<!DOCTYPE`/`<!ENTITY` varsa (XXE) `Imports.UnsupportedFile`. Dış bağlantı parçaları okunmaz. Çalışma kitabında en çok 20 sayfa. |
 | XLSX sayfaları | Sayfa adları katlanarak (bölüm 5 katlaması) tanınır: `Musteriler`/`Musteri`/`Customers` = müşteri; `Hastalar`/`Hasta`/`Hayvanlar`/`Hayvan`/`Pets` = hasta; `Asilar`/`Asi`/`Vaccinations` = aşı. Tanınmayan sayfalar (örn. `Aciklama`) yok sayılır; hiçbiri tanınmazsa `Imports.UnsupportedFile` (tek sayfalı düz liste ilk sürümde yok, K1). Yalnız başlığı olan, veri satırı olmayan sayfa atlanır ve `Imports.TableEmpty` uyarısı verilir; hiçbir tabloda veri yoksa `Imports.EmptyFile`. |
-| Tavanlar | Başlık sütunu ≤ 60; tek hücre ≤ 10.000 karakter; tablo başına ≤ 50.000, toplam ≤ 100.000 veri satırı (boş satırlar sayılmaz). Aşımda dosya reddedilir: boyut/hücre `Imports.FileTooLarge`, satır `Imports.TooManyRows`, sütun `Imports.UnsupportedFile`. Satır sayısı okunurken sayılır, aşıldığı anda okuma durur. Deneme kiracısında tablo başına tavan 500 ve kod `Trial.ImportLimitExceeded` (422; `TRIAL_LIMITS_API_CONTRACT.md`). Tavanlar `Imports:Limits` yapılandırmasıyla değişir; istek gövdesi üst sınırı (7 dosya için 72 MB) aşılırsa taşıma katmanı `413` döner. |
+| Tavanlar | Başlık sütunu ≤ 60; tek hücre ≤ 10.000 karakter; tablo başına ≤ 50.000, toplam ≤ 100.000 veri satırı (boş satırlar sayılmaz). Aşımda dosya reddedilir: boyut/hücre `Imports.FileTooLarge`, satır `Imports.TooManyRows`, sütun `Imports.UnsupportedFile`. Satır sayısı okunurken sayılır, aşıldığı anda okuma durur. Deneme kiracısında da aynı tavan ve kod geçerlidir (2026-11-30). Tavanlar `Imports:Limits` yapılandırmasıyla değişir; istek gövdesi üst sınırı (7 dosya için 72 MB) aşılırsa taşıma katmanı `413` döner. |
 | Formül / enjeksiyon | Formül hücresinde yalnız dosyadaki önbellek değeri okunur (yoksa boş); formül **hiçbir zaman** değerlendirilmez. `=`, `+`, `-`, `@` ile başlayan metin hücresi (örn. `+90 532…`, `-5`) düz **metin** olarak, olduğu gibi saklanır; yorumlanmaz. Dışarı yazılan dosyalarda (şablon, hata raporu) bu karakterlerle başlayan metin hücrelerinin başına `'` eklenir. |
 | Hücre değerleri | Satır kaynağı `başlık → metin` sözlüğü olarak saklanır (`SourceJson`). XLSX: metin olduğu gibi; sayı değişmez kültürle (bilimsel gösterim yok, `5321234567`); tarih hücresi `yyyy-MM-dd` (saat varsa `yyyy-MM-ddTHH:mm:ss`); mantıksal `true`/`false`; hata hücresi (`#N/A`) boş. Yalnız boşluk içeren hücre boştur (`null`). |
 | Başlık sütunları | İlk dolu satır başlıktır. Başlığı boş sütun: verisi yoksa yok sayılır, varsa `Sütun N` adı verilir. Yinelenen başlık `Ad (2)`, `Ad (3)` olur. Başlık 200 karaktere kırpılır. |
@@ -892,7 +892,7 @@ Süre tek sabittir: geri alma süresi `ImportBatch.RollbackWindow` (bölüm 9.1)
 - `GET /imports/template?format=csv&table=` yeni değerleri kabul eder; XLSX şablonu yedi sayfa + `Aciklama` taşır (sayfa adı tablodaki ilk ad).
 - `GET .../rows?table=` ve hata raporu yeni tabloları kabul eder; hata raporu sayfa adları XLSX sayfa adlarıdır (`KlinikGecmis`, `HesapHareketleri`, `Randevular`, `Urunler`).
 - **Klinik zorunluluğu (`clinicId`):** aşı, klinik geçmiş, hesap hareketi veya randevu tablosu içeren partide `clinicId` zorunludur (`400 Imports.ClinicRequired`, yüklemede). Müşteri tablosunda `AcikBakiye` eşlenmiş ve partide klinik yoksa doğrulama dosya düzeyinde durur (`blockers`: `Imports.ClinicRequired`; eşleme düzeyinde, satır okunmadan). Ürün tablosu kliniğe bağlı değildir (ürün kiracı geneli).
-- Deneme kiracısı tablo başına 500 satır sınırı yeni tablolara da uygulanır. Tablo başına ≤ 50.000 ve parti toplamı ≤ 100.000 (bölüm 4.1).
+- Deneme kiracısında satır sınırı yoktur (2026-11-30; önceki 500 satır sınırı kalktı). Tablo başına ≤ 50.000 ve parti toplamı ≤ 100.000 (bölüm 4.1).
 
 ### 12.2 Parti nesnesi, sayaçlar, izinler
 
@@ -1075,7 +1075,7 @@ Pilot klinik E-vet SMART'tan geliyor. E-vet'in en zengin dışa aktarması **Gen
 
 - Raporlar yalnız `EVet` profilinde ve yedekle birlikte kabul edilir (bölüm 4.1). Tarihler yedekte tarih hücresi ya da Excel seri sayısı, raporlarda `gg.aa.yyyy[ SS:dd]` olarak okunur.
 - İçerik özeti: yalnız yedek varsa yedeğin SHA-256'sı (önceki kural); rapor/ürün dosyası da varsa `file=<h>;products=<h>;evetPatientReport=<h>;evetVaccineReport=<h>` (verilenler) metninin SHA-256'sı.
-- Tavanlar dönüştürülmüş tablolara uygulanır (bölüm 4.1); ham sayfa okunurken de aynı tablo tavanı geçerlidir. Deneme kiracısının 500 satır sınırı yedeği reddeder (`Trial.ImportLimitExceeded`).
+- Tavanlar dönüştürülmüş tablolara uygulanır (bölüm 4.1); ham sayfa okunurken de aynı tablo tavanı geçerlidir. Deneme kiracısı için ayrı sınır yoktur (2026-11-30).
 
 ### 13.2 Dönüştürme
 
@@ -1263,5 +1263,8 @@ Kural yerleri değişmedi: aşı takvimi `ImportVaccineSchedule` (E-vet ve Kolay
 - **Mükerrer kart bakiyesi:** dosyada aynı ad + telefonlu ikinci kartın bakiyesi yeni oluşacak ilk kartın bakiyesine eklenir (`Imports.BalanceMergedFromDuplicate`, iki satıra tutarıyla). İlk kart mevcut müşteriyle eşleştiyse eklenmez (`BalanceNotAppliedToExisting`, değişmedi).
 - **Türü bilinmeyen hasta:** türe göre farklı tanıma giden aşı adı (`Karma`) tür tahmin ettirmez, `Imports.VaccineUnmapped` ile kullanıcıya sorulur; adında tür geçen ad (`Kedi Karma`) o türle çözülür (`ImportValueResolver.ResolveVaccineForUnknownSpecies`).
 - **Çok ileri sonraki tarih:** `Vaccinations.DueTooFarInFuture` artık uyarıdır; sonraki tarih alınmaz, yapılmış aşı gelir.
-- **Deneme kiracısı sınırı** (tablo başına 500 satır) dönüştürücülerde ham sayfaya değil dönüştürülen tablolara uygulanır (`ImportFileLimits.ForSourceSheets`).
+- **Deneme kiracısı sınırı kalktı** (kullanıcı kararı 2026-11-30): deneme ve ücretli kiracıda yalnız aynı teknik tavan (§4.1); `Trial.ImportLimitExceeded` kodu yok.
 - **Aktarma sonu gecikmiş aşılar:** §7.16.
+- **Devir toplamı (önizleme, §7.6, geriye uyumlu ekleme):** `openingBalances { debtCount, debtTotal, creditCount, creditTotal }`: yeni oluşacak (`Create`) müşterilere açılacak devir borcu (artı bakiye) ve devir alacağı (eksi bakiye) sayısı ve toplamı; mükerrer kartın bakiyesi ilk karta eklenmiş hâliyle. Eşleşen müşterinin farkı ayrıca `balanceDifferences`. Devir yoksa hepsi `0`.
+- **Tür `Kemirgen`** (Kolayvet'in sabit tür listesi) yerleşik eş anlamla Küçük Kemirgen'e gider.
+- **Detaylı rapor hasta adı** satır sonuna kadar alınır; adın içindeki `/` adı kesmez.

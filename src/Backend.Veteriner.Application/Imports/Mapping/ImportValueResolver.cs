@@ -70,6 +70,8 @@ public sealed class ImportValueResolver
             ["papagan"] = "kus",
             ["muhabbetkusu"] = "kus",
             ["kanarya"] = "kus",
+            // Kolayvet'in sabit tür listesi (K-16): "Kemirgen" → Küçük Kemirgen.
+            ["kemirgen"] = "kucukkemirgen",
         },
         // Yazım farkları ve İngilizce adlar; hedef, hastanın türündeki katalog ırkıdır.
         [ImportValueKind.Breed] = new()
