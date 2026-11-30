@@ -269,6 +269,12 @@ public sealed partial class OwnerPortalIntegrationTests
         balance.GetProperty("outstanding").GetDecimal().Should().Be(500m);
         balance.GetProperty("unallocatedPaymentsAmount").GetDecimal().Should().Be(200m);
         balance.GetProperty("lastPaymentAtUtc").GetDateTime().Should().BeCloseTo(DateTime.UtcNow.AddDays(-2), TimeSpan.FromMinutes(5));
+        // Borç dökümü (süreç denetimi 57): açık ücretlerin kalanı borca eşittir; satırda kimlik ve not yok.
+        var openCharges = balance.GetProperty("openCharges").EnumerateArray().ToArray();
+        openCharges.Should().NotBeEmpty();
+        openCharges.Sum(c => c.GetProperty("remainingAmount").GetDecimal()).Should().Be(500m);
+        openCharges[0].EnumerateObject().Select(p => p.Name)
+            .Should().BeEquivalentTo(["chargedAtUtc", "description", "petName", "amount", "paidAmount", "remainingAmount"]);
 
         var (payments, _) = await GetOkAsync($"/api/portal/v1/links/{link}/payments", token);
         var paymentItems = payments.GetProperty("items").EnumerateArray().ToArray();

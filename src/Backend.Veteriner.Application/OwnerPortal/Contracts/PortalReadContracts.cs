@@ -83,7 +83,7 @@ public sealed record PortalAppointmentDto(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] AppointmentStatus Status,
     string? GoogleCalendarUrl = null);
 
-/// <summary>Bakiye: yalnız tutar/durum (ADR-031 AK-9), bağın kliniğiyle sınırlı.</summary>
+/// <summary>Bakiye (ADR-031 AK-9), bağın kliniğiyle sınırlı; <see cref="OpenCharges"/> borcun döküm satırlarıdır (en eski önce).</summary>
 public sealed record PortalBalanceDto(
     Guid ClinicId,
     string Currency,
@@ -92,7 +92,17 @@ public sealed record PortalBalanceDto(
     decimal Outstanding,
     decimal UnallocatedPaymentsAmount,
     DateTime? LastPaymentAtUtc,
-    decimal CreditBalance = 0m);
+    decimal CreditBalance = 0m,
+    IReadOnlyList<PortalOpenChargeDto>? OpenCharges = null);
+
+/// <summary>Ödenmemiş ya da kısmi ödenmiş ücret: tarih, açıklama, hayvan ve tutarlar (süreç denetimi 57). Not ve personel dönmez.</summary>
+public sealed record PortalOpenChargeDto(
+    DateTime ChargedAtUtc,
+    string Description,
+    string? PetName,
+    decimal Amount,
+    decimal PaidAmount,
+    decimal RemainingAmount);
 
 /// <summary>Ödeme geçmişi satırı: yalnız tarih, tutar, yöntem.</summary>
 public sealed record PortalPaymentDto(

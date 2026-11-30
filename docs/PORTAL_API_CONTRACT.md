@@ -393,6 +393,7 @@ Yalnız tutar/durum (AK-9); online ödeme yok. **Bağın kliniğiyle sınırlıd
 - `totalCharged`: ücretlerin toplamı; `totalPaid`: ücretlere tahsis edilmiş ödeme; `outstanding` = `totalCharged` − `totalPaid`.
 - `unallocatedPaymentsAmount`: hiçbir ücrete bağlanmamış (eski kayıt) TRY ödemelerin toplamı; personel bakiyesindeki "bağlanmamış ödeme" ile aynı. `outstanding`'den düşülmez.
 - `lastPaymentAtUtc`: bu klinikteki son ödeme; yoksa `null`.
+- `openCharges` (2026-11-30, süreç denetimi 57): borcun dökümü — ödenmemiş ya da kısmi ödenmiş ücretler, en eski önce: `{ chargedAtUtc, description, petName?, amount, paidAmount, remainingAmount }`. `remainingAmount` toplamı `outstanding`a eşittir. Ücret kimliği, not, personel ve ödeme tahsisi dönmez; online ödeme yine yok (AK-9). Ürün notu: ADR-031 tablosunda "fatura/ekstre" kapsam dışıdır; bu döküm ekstre değil, borcun hangi ücretlerden geldiğini gösteren satırlardır.
 
 Ödeme geçmişi `GET /links/{linkId}/payments` — en yeni önce, satırda yalnız tarih/tutar/yöntem:
 
