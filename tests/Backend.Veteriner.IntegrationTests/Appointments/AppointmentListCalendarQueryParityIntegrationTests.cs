@@ -422,7 +422,8 @@ public sealed class AppointmentListCalendarQueryParityIntegrationTests
             sp.GetRequiredService<IReadRepository<Clinic>>(),
             sp.GetRequiredService<IAppointmentReadModelReader>(),
             sp.GetRequiredService<IPetReadModelLookupReader>(),
-            Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = appointmentsEnabled }));
+            Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = appointmentsEnabled }),
+            sp.GetRequiredService<IClinicVeterinarianReader>());
 
         return await handler.Handle(query, CancellationToken.None);
     }

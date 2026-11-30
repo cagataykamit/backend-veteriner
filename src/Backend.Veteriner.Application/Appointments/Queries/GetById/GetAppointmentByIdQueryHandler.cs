@@ -2,6 +2,7 @@ using Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Appointments.Specs;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Specs;
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Pets.Specs;
@@ -29,6 +30,7 @@ public sealed class GetAppointmentByIdQueryHandler
     private readonly IReadRepository<Client> _clients;
     private readonly IReadRepository<Clinic> _clinics;
     private readonly IReadRepository<Species> _species;
+    private readonly IClinicVeterinarianReader _veterinarians;
 
     public GetAppointmentByIdQueryHandler(
         ITenantContext tenantContext,
@@ -40,8 +42,10 @@ public sealed class GetAppointmentByIdQueryHandler
         IReadRepository<Pet> pets,
         IReadRepository<Client> clients,
         IReadRepository<Clinic> clinics,
-        IReadRepository<Species> species)
+        IReadRepository<Species> species,
+        IClinicVeterinarianReader veterinarians)
     {
+        _veterinarians = veterinarians;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _clientContext = clientContext;
@@ -110,6 +114,9 @@ public sealed class GetAppointmentByIdQueryHandler
         }
 
         var clinic = await _clinics.FirstOrDefaultAsync(new ClinicByIdSpec(tenantId, a.ClinicId), ct);
+        var veterinarianName = a.VeterinarianUserId is { } vetId
+            ? (await _veterinarians.GetNamesAsync([vetId], ct)).GetValueOrDefault(vetId)
+            : null;
 
         var dto = new AppointmentDetailDto(
             a.Id,
@@ -132,7 +139,8 @@ public sealed class GetAppointmentByIdQueryHandler
             a.VeterinarianUserId,
             a.OwnerConfirmedAtUtc,
             a.RoomResourceId,
-            a.EquipmentResourceId);
+            a.EquipmentResourceId,
+            veterinarianName);
         return Result<AppointmentDetailDto>.Success(dto);
     }
 }

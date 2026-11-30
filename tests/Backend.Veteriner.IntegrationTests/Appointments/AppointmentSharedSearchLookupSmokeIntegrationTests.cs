@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Appointments.Queries.GetList;
 using Backend.Veteriner.Application.Appointments.ReadModels;
 using Backend.Veteriner.Application.Clinics.Access;
@@ -221,7 +222,8 @@ public sealed class AppointmentSharedSearchLookupSmokeIntegrationTests
             {
                 AppointmentsEnabled = false,
                 SharedSearchLookupEnabled = sharedSearchLookupEnabled
-            }));
+            }),
+            sp.GetRequiredService<IClinicVeterinarianReader>());
 
         return await handler.Handle(
             new GetAppointmentsListQuery(

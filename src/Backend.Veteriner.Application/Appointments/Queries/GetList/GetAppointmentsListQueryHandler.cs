@@ -2,6 +2,7 @@ using Backend.Veteriner.Application.Appointments;
 using Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Appointments.ReadModels;
 using Backend.Veteriner.Application.Appointments.Specs;
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Clients.Specs;
@@ -37,6 +38,7 @@ public sealed class GetAppointmentsListQueryHandler
     private readonly IAppointmentReadModelReader _readModelReader;
     private readonly IPetReadModelLookupReader _petLookupReader;
     private readonly QueryReadModelsOptions _queryReadModelsOptions;
+    private readonly IClinicVeterinarianReader _veterinarians;
     private readonly ILogger<GetAppointmentsListQueryHandler> _logger;
 
     public GetAppointmentsListQueryHandler(
@@ -50,8 +52,10 @@ public sealed class GetAppointmentsListQueryHandler
         IAppointmentReadModelReader readModelReader,
         IPetReadModelLookupReader petLookupReader,
         IOptions<QueryReadModelsOptions> queryReadModelsOptions,
+        IClinicVeterinarianReader veterinarians,
         ILogger<GetAppointmentsListQueryHandler>? logger = null)
     {
+        _veterinarians = veterinarians;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _clinicScopeResolver = clinicScopeResolver;
@@ -283,6 +287,9 @@ public sealed class GetAppointmentsListQueryHandler
             clinicNameById = clinics.ToDictionary(x => x.Id, x => x.Name);
         }
 
+        var vetIds = rows.Where(a => a.VeterinarianUserId.HasValue).Select(a => a.VeterinarianUserId!.Value).Distinct().ToArray();
+        var vetNames = vetIds.Length == 0 ? new Dictionary<Guid, string?>() : await _veterinarians.GetNamesAsync(vetIds, ct);
+
         var items = rows
             .Select(a =>
             {
@@ -314,7 +321,9 @@ public sealed class GetAppointmentsListQueryHandler
                     a.DurationMinutes,
                     a.ScheduledEndUtc,
                     a.Status,
-                    a.Notes);
+                    a.Notes,
+                    a.VeterinarianUserId,
+                    a.VeterinarianUserId is { } vetId ? vetNames.GetValueOrDefault(vetId) : null);
             })
             .ToList();
 

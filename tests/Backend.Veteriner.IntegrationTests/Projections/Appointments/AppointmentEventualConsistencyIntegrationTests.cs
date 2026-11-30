@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Appointments.IntegrationEvents;
 using Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Appointments.Queries.GetList;
@@ -486,6 +487,7 @@ public sealed class AppointmentEventualConsistencyIntegrationTests
             sp.GetRequiredService<IAppointmentReadModelReader>(),
             sp.GetRequiredService<IPetReadModelLookupReader>(),
             Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = appointmentsEnabled }),
+            sp.GetRequiredService<IClinicVeterinarianReader>(),
             NullLogger<GetAppointmentsListQueryHandler>.Instance);
 
         return await handler.Handle(query, CancellationToken.None);

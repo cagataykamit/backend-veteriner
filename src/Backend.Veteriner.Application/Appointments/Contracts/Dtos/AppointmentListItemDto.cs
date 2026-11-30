@@ -4,6 +4,7 @@ namespace Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 
 /// <summary>
 /// Liste projeksiyonu. <see cref="AppointmentType"/> randevu işlem türü; <see cref="SpeciesName"/> hayvan türüdür.
+/// <see cref="VeterinarianUserId"/>/<see cref="VeterinarianName"/>: atanmış hekim (komut DB yolunda dolar; Query DB okuma modelinde hekim yok, null).
 /// </summary>
 public sealed record AppointmentListItemDto(
     Guid Id,
@@ -21,4 +22,6 @@ public sealed record AppointmentListItemDto(
     int DurationMinutes,
     DateTime ScheduledEndUtc,
     AppointmentStatus Status,
-    string? Notes);
+    string? Notes,
+    Guid? VeterinarianUserId = null,
+    string? VeterinarianName = null);
