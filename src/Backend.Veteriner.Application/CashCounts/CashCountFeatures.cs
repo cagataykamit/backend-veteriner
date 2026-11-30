@@ -69,6 +69,13 @@ public sealed record CashCountDayDto(
     public string CashRegisterName { get; init; } = Domain.CashRegisters.CashRegister.MainName;
     public CashRegisterTotalsDto Movements { get; init; } = default!;
     public decimal ExpectedCashAmount => Movements.NetAmount;
+
+    /// <summary>
+    /// Kasanın gün başındaki defter bakiyesi: önceki günlerin nakit tahsilat ve kasa hareketlerinin neti (Kasa hareketleri raporundaki
+    /// "Devreden bakiye" ile aynı kural, <c>CashRegisterRules.LoadTotalsAsync</c>). Önceki sayım yoksa açılış nakdi bununla önerilir
+    /// (süreç denetimi 42).
+    /// </summary>
+    public decimal RegisterOpeningBalance { get; init; }
 }
 
 /// <summary>GET /api/v1/cash-counts/day. Tek klinik: <c>clinicId</c> ya da aktif klinik bağlamı; kasa verilmezse Ana kasa.</summary>
@@ -325,6 +332,8 @@ public sealed class GetCashCountDayQueryHandler : IRequestHandler<GetCashCountDa
             previous = await _counts.FirstOrDefaultAsync(new CashCountPreviousSpec(f.TenantId, clinicId, registerId, request.Date), ct);
         }
 
+        var opening = await CashRegisterRules.LoadTotalsAsync(_cashEvents, _movements, f.TenantId, clinicId, r, null, request.Date.AddDays(-1), ct);
+
         var current = history.FirstOrDefault(c => !c.IsVoided);
         return Result<CashCountDayDto>.Success(new CashCountDayDto(
             clinicId,
@@ -339,6 +348,7 @@ public sealed class GetCashCountDayQueryHandler : IRequestHandler<GetCashCountDa
             CashRegisterId = r.Id,
             CashRegisterName = r.Name,
             Movements = e.Totals,
+            RegisterOpeningBalance = opening.NetAmount,
         });
     }
 }

@@ -187,6 +187,10 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         (await db.Payments.SingleAsync(p => p.Id == legacy)).CashRegisterId.Should().BeNull();
         var day = (await manager.GetFromJsonAsync<CashCountDayDto>($"/api/v1/cash-counts/day?date={Today:yyyy-MM-dd}&clinicId={env.ClinicId}&cashRegisterId={main.Id}"))!;
         day.Cash.CollectedAmount.Should().Be(110m, "Ana kasaya seçilerek 40 ve kasasız 70 nakit");
+        // Açılış nakdi önerisi (süreç denetimi 42): kasa hareketleri raporundaki devreden bakiyeyle aynı kural.
+        var report = await manager.GetFromJsonAsync<JsonElement>(
+            $"{Registers}/report?from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}&clinicId={env.ClinicId}&cashRegisterId={main.Id}");
+        day.RegisterOpeningBalance.Should().Be(report.GetProperty("openingBalance").GetDecimal());
     }
 
     [Fact]

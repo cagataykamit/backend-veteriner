@@ -60,6 +60,7 @@ Pakette yoksa 403 `Subscriptions.FeatureNotInPlan`, `requiredPlanCode: "Pro"` (`
 | `current` | `CashCountDto?` | Günün geçerli sayımı; yoksa `null` |
 | `expectedChangedSinceCount` | bool | `current.expectedCashAmount ≠ expectedCashAmount` (sayımdan sonra kasa hareketi değişti) |
 | `previous` | `{ businessDate, countedAmount }?` | Bu kasada bu günden önceki son geçerli sayım; açılış tutarı önerisi için. Yoksa `null` |
+| `registerOpeningBalance` | decimal | Kasanın gün başındaki defter bakiyesi (önceki günlerin nakit tahsilat ve hareket neti; Kasa hareketleri raporundaki "Devreden bakiye" ile aynı kural). 2026-11-30 (süreç denetimi 42): panel açılış nakdini `previous.countedAmount`, yoksa bu değerle önerir ve ikisinin bağını gösterir |
 | `history` | `CashCountDto[]` | Günün tüm kayıtları (iptal ve düzeltilenler dahil), kayıt zamanı azalan |
 
 `CashCountDto`: `id`, `clinicId`, `cashRegisterId`, `businessDate`, `currency`, `openingAmount`, `expectedCashAmount` (kayıt anındaki), `expectedClosingAmount`, `countedAmount`, `differenceAmount`, `note`, `correctsCashCountId`, `createdByUserId`, `createdByName`, `createdAtUtc`, `isVoided`, `voidedAtUtc`, `voidedByUserId`, `voidedByName`, `voidReason`. Adlar `DisplayName`, yoksa e-postadan türetilir (`UserDisplayName`).
