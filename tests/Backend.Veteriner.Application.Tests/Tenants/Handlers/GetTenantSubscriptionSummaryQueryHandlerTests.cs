@@ -166,6 +166,42 @@ public sealed class GetTenantSubscriptionSummaryQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_Should_Return_Founder_Free_Period_Price_Lock_And_Locked_Prices()
+    {
+        var tid = Guid.NewGuid();
+        var tenant = new Tenant("Acme", DateTime.UtcNow);
+        typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, tid);
+        _tenantContext.SetupGet(x => x.TenantId).Returns(tid);
+        _permissions.Setup(x => x.HasPermission(PermissionCatalog.Subscriptions.Read)).Returns(true);
+        _tenants.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        var signupAt = DateTime.UtcNow.AddDays(-10);
+        var sub = TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, signupAt, 14);
+        sub.GrantComplimentaryMonths(3, signupAt);
+        sub.LockPrices(new Dictionary<SubscriptionPlanCode, long> { [SubscriptionPlanCode.Basic] = 89_000, [SubscriptionPlanCode.Pro] = 179_000 }, 24, signupAt);
+        _subscriptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        var raised = new BillingOptions
+        {
+            PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 99_000, ["Pro"] = 199_000, ["Premium"] = 399_000 },
+        };
+
+        var result = await CreateHandler(raised).Handle(new GetTenantSubscriptionSummaryQuery(tid), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var dto = result.Value!;
+        dto.Status.Should().Be(TenantSubscriptionStatus.Active);
+        dto.IsReadOnly.Should().BeFalse();
+        dto.ComplimentaryUntilUtc.Should().Be(sub.ComplimentaryUntilUtc);
+        dto.CurrentPeriodEndUtc.Should().Be(sub.ComplimentaryUntilUtc!.Value, "ücretsiz dönemin sonu");
+        dto.PriceLockedUntilUtc.Should().Be(signupAt.AddMonths(24));
+        var plans = dto.AvailablePlans.ToDictionary(p => p.Code);
+        plans["Basic"].MonthlyPriceMinor.Should().Be(89_000, "kilitli fiyat");
+        plans["Pro"].MonthlyPriceMinor.Should().Be(179_000);
+        plans["Premium"].MonthlyPriceMinor.Should().Be(399_000, "kilitte olmayan paket katalog fiyatıyla");
+    }
+
+    [Fact]
     public async Task Handle_Should_SetCanManageSubscriptionFalse_When_MissingSubscriptionsManage()
     {
         var tid = Guid.NewGuid();

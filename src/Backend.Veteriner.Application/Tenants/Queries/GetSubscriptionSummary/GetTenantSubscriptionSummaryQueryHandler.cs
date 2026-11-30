@@ -135,8 +135,8 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
                 p.Name,
                 p.Description,
                 p.MaxUsers,
-                SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, p.Code, BillingPeriodKind.Monthly),
-                SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, p.Code, BillingPeriodKind.Yearly)))
+                SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Monthly, utcNow),
+                SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Yearly, utcNow)))
             .ToList();
 
         var pending = await _planChanges.FirstOrDefaultAsync(new OpenScheduledPlanChangeByTenantSpec(request.TenantId), ct);
@@ -192,7 +192,9 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
             pendingDto,
             available,
             sub.BillingPeriod.ToString(),
-            rejectedDto);
+            rejectedDto,
+            sub.IsInComplimentaryPeriod(utcNow) ? sub.ComplimentaryUntilUtc : null,
+            sub.HasActivePriceLock(utcNow) ? sub.PriceLockUntilUtc : null);
 
         _logger.LogInformation(
             "Tenant subscription summary generated. TenantId={TenantId} QuerySteps={QuerySteps} SlowestStep={SlowestStep} SlowestStepMs={SlowestStepMs} TotalElapsedMs={TotalElapsedMs}",

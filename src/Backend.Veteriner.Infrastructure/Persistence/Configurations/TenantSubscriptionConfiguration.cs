@@ -33,6 +33,11 @@ public sealed class TenantSubscriptionConfiguration : IEntityTypeConfiguration<T
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.UpdatedAtUtc);
 
+        // Kurucu klinik (2026-11-30): ödemesiz etkin dönem ve fiyat kilidi.
+        b.Property(x => x.ComplimentaryUntilUtc);
+        b.Property(x => x.PriceLockUntilUtc);
+        b.Property(x => x.LockedMonthlyPrices).HasMaxLength(200);
+
         // Deneme kohortu dönem filtresi (TRIAL-008).
         b.HasIndex(x => x.TrialStartsAtUtc);
 

@@ -213,6 +213,8 @@ public sealed class PublicOwnerSignupCommandHandler
             if (!redeemed.IsSuccess)
                 return Result<PublicOwnerSignupResultDto>.Failure(redeemed.Error);
             redemption = redeemed.Value!;
+            // Kurucu klinik: ücretsiz ay ve fiyat kilidi kayıtla birlikte aboneliğe yazılır.
+            _discountCodes.ApplySubscriptionBenefits(subscription, redemption, utcNow);
         }
 
         await _usersWrite.AddAsync(user, ct);
@@ -255,7 +257,7 @@ public sealed class PublicOwnerSignupCommandHandler
             subscription.TrialEndsAtUtc ?? utcNow,
             true,
             "login",
-            redemption is null ? null : new DiscountCodeSummaryDto(redemption.Code, redemption.DiscountPercent, DiscountRedemption.WindowMonths),
+            redemption is null ? null : DiscountCodeSummaryDto.From(redemption),
             exampleClinic);
 
         _logger.LogInformation(

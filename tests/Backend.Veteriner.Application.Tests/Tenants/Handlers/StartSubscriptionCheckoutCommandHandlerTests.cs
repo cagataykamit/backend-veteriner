@@ -1022,4 +1022,113 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
         result.IsSuccess.Should().BeFalse();
         result.Error.Code.Should().Be(TenantPlanFeatureEvaluator.PlanLimitsExceededCode);
         _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
-    }}
+    }
+
+    /// <summary>Kurucu klinik: kayıtta ücretsiz dönem (14 gün + 3 ay) ve o günkü fiyatlarla 24 ay kilit.</summary>
+    private static TenantSubscription FounderSubscription(Guid tid, DateTime signupAt, SubscriptionPlanCode plan = SubscriptionPlanCode.Basic)
+    {
+        var sub = TenantSubscription.StartTrial(tid, plan, signupAt, 14);
+        sub.GrantComplimentaryMonths(3, signupAt);
+        sub.LockPrices(new Dictionary<SubscriptionPlanCode, long>
+        {
+            [SubscriptionPlanCode.Basic] = 10_000L,
+            [SubscriptionPlanCode.Pro] = 20_000L,
+            [SubscriptionPlanCode.Premium] = 30_000L,
+        }, 24, signupAt);
+        return sub;
+    }
+
+    private static BillingOptions RaisedPrices()
+        => new()
+        {
+            DefaultCheckoutProvider = "Manual",
+            PlanPricesMinor = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Basic"] = 15_000L,
+                ["Pro"] = 25_000L,
+                ["Premium"] = 40_000L,
+            },
+        };
+
+    [Fact]
+    public async Task Founder_Upgrade_During_Complimentary_Period_Should_Be_Free()
+    {
+        var tid = Guid.NewGuid();
+        var sub = FounderSubscription(tid, DateTime.UtcNow.AddDays(-30));
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+
+        var result = await CreateHandler(CreateBillingOptions()).Handle(new StartSubscriptionCheckoutCommand(tid, "Pro"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TrialPlanChangeApplied.Should().BeTrue();
+        result.Value.ProratedChargeMinor.Should().Be(0);
+        sub.PlanCode.Should().Be(SubscriptionPlanCode.Pro);
+        _chargedMinor.Should().BeNull("ücretsiz dönemde ödeme başlatılmaz");
+        _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Founder_Yearly_Switch_During_Complimentary_Period_Should_Wait_For_Period_End()
+    {
+        var tid = Guid.NewGuid();
+        var sub = FounderSubscription(tid, DateTime.UtcNow.AddDays(-30));
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+
+        var result = await CreateHandler(CreateBillingOptions()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic", "Yearly"), CancellationToken.None);
+
+        result.Error.Code.Should().Be("Subscriptions.ComplimentaryPeriodActive");
+        _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Founder_Renewal_After_Complimentary_Period_Should_Charge_Locked_Price_When_Catalog_Rises()
+    {
+        var tid = Guid.NewGuid();
+        var signupAt = DateTime.UtcNow.AddMonths(-3).AddDays(-16);
+        var sub = FounderSubscription(tid, signupAt);
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+
+        var result = await CreateHandler(RaisedPrices()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _chargedMinor.Should().Be(10_000L, "kayıttaki fiyat 2 yıl sabit; katalog 15.000'e çıktı");
+    }
+
+    [Fact]
+    public async Task Founder_Renewal_After_Lapse_Should_Charge_Catalog_Price()
+    {
+        var tid = Guid.NewGuid();
+        var signupAt = DateTime.UtcNow.AddMonths(-4).AddDays(-14);
+        var sub = FounderSubscription(tid, signupAt);
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+
+        var result = await CreateHandler(RaisedPrices()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _chargedMinor.Should().Be(15_000L, "ücretsiz dönemden sonra pay süresi içinde ödenmedi; kilit düştü");
+    }
+
+    [Fact]
+    public async Task Locked_Price_Should_Not_Exceed_Lower_Catalog_Price()
+    {
+        var tid = Guid.NewGuid();
+        var signupAt = DateTime.UtcNow.AddMonths(-3).AddDays(-16);
+        var sub = FounderSubscription(tid, signupAt);
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+        var lower = new BillingOptions
+        {
+            DefaultCheckoutProvider = "Manual",
+            PlanPricesMinor = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Basic"] = 8_000L, ["Pro"] = 20_000L, ["Premium"] = 30_000L },
+        };
+
+        var result = await CreateHandler(lower).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _chargedMinor.Should().Be(8_000L, "katalog düşerse düşük fiyat");
+    }
+}

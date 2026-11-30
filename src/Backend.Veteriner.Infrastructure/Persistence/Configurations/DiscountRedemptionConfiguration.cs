@@ -20,6 +20,8 @@ public sealed class DiscountRedemptionConfiguration : IEntityTypeConfiguration<D
         b.Property(x => x.Code).IsRequired().HasMaxLength(DiscountCodeText.MaxLength);
         b.Property(x => x.DiscountPercent).HasPrecision(5, 2).IsRequired();
         b.Property(x => x.CommissionPercent).HasPrecision(5, 2).IsRequired();
+        b.Property(x => x.FreeMonths).IsRequired().HasDefaultValue(0);
+        b.Property(x => x.PriceLockMonths).IsRequired().HasDefaultValue(0);
         b.Property(x => x.RedeemedAtUtc).IsRequired();
         b.Property(x => x.WindowStartsAtUtc);
         b.Property(x => x.WindowEndsAtUtc);

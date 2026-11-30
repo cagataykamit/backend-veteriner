@@ -24,7 +24,8 @@ public static class TenantSubscriptionPeriodCalculator
         // ileri sarmak bu durumu maskeler ve ücretsiz sonsuz erişime yol açardı.
         var anchor = EnsureUtc(sub.ActivatedAtUtc ?? sub.TrialStartsAtUtc ?? now);
         var periodStart = anchor;
-        var periodEnd = BillingPeriods.EndOf(periodStart, sub.BillingPeriod);
+        // Bitiş domain kuralından (kurucu klinik ücretsiz dönemi dahil); hiç etkinleşmemişse dönem türüne göre.
+        var periodEnd = sub.PaidPeriodEndUtc is { } paidEnd ? EnsureUtc(paidEnd) : BillingPeriods.EndOf(periodStart, sub.BillingPeriod);
 
         return new TenantSubscriptionPeriodWindow(periodStart, periodEnd, anchor);
     }

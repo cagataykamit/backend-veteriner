@@ -143,6 +143,15 @@ public sealed class StartSubscriptionCheckoutCommandHandler
                 "Yıllık dönemden aylığa dönem bitince geçilir.");
         }
 
+        // Kurucu klinik ücretsiz dönemi: ödeme dönem bitince başlar; yıllığa geçiş de o zaman seçilir.
+        var inComplimentaryPeriod = sub.IsInComplimentaryPeriod(now);
+        if (inComplimentaryPeriod && requestedPeriod == BillingPeriodKind.Yearly)
+        {
+            return Result<SubscriptionCheckoutSessionDto>.Failure(
+                "Subscriptions.ComplimentaryPeriodActive",
+                "Ücretsiz döneminiz sürüyor; yıllık ödemeyi dönem bitince seçebilirsiniz.");
+        }
+
         if (!isExpiredReadOnly)
         {
             if (decision == SubscriptionPlanChangeDecision.Same && !switchesToYearly)
@@ -179,7 +188,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         // subscription üzerine yazılır; trial status/tarihleri değişmez. Bkz. StartSubscriptionCheckoutCommandHandlerTests
         // (Trial_*) ve TenantSubscription.ChangePlanDuringTrial.
         // Süresi dolmuş trial (effective ReadOnly) bu yola girmez; yenileme checkout'u ödeme ile devam eder.
-        if (sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly)
+        // Kurucu klinik ücretsiz döneminde de yükseltme ödemesizdir (aynı yol).
+        if ((sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly) || inComplimentaryPeriod)
         {
             return await ApplyTrialPlanChangeAsync(request.TenantId, sub, targetPlanCode, now, ct);
         }
@@ -200,7 +210,7 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         // hedef planın seçilen dönem fiyatı tam çekilir (BILL-003, BILL-001); oranlama yalnız etkin ücretli dönem içinde.
         if (isExpiredReadOnly)
         {
-            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, targetPlanCode, out var targetPriceMinor))
+            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Billing.PlanPriceNotConfigured",
@@ -213,8 +223,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         }
         else if (switchesToYearly)
         {
-            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub.PlanCode, out var currentPriceMinor)
-                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, targetPlanCode, out var targetPriceMinor))
+            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, sub.PlanCode, now, out var currentPriceMinor)
+                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Billing.PlanPriceNotConfigured",
@@ -235,8 +245,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         }
         else if (decision == SubscriptionPlanChangeDecision.Upgrade)
         {
-            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub.PlanCode, out var currentPriceMinor)
-                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, targetPlanCode, out var targetPriceMinor))
+            if (!SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, sub.PlanCode, now, out var currentPriceMinor)
+                || !SubscriptionPlanPrices.TryGetMonthlyPriceMinor(prices, sub, targetPlanCode, now, out var targetPriceMinor))
             {
                 return Result<SubscriptionCheckoutSessionDto>.Failure(
                     "Billing.PlanPriceNotConfigured",
