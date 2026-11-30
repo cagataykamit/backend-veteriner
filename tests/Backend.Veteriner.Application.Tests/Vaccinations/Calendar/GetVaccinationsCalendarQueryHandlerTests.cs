@@ -163,9 +163,9 @@ public sealed class GetVaccinationsCalendarQueryHandlerTests
         result.Value!.Single().State.Should().Be(CalendarItemState.Overdue);
     }
 
-    // 2026-11-21 kararı: bugün İstanbul 2026-11-16 → pencere başı İstanbul 2026-10-16 00:00 (2026-10-15 21:00 UTC).
+    // ADR-028 eki (2026-11-30): takvim veridir; 1 aydan eski vade de kendi gününde gecikmiş görünür (1 ay yalnız uyarılarda).
     [Fact]
-    public async Task Handle_Should_Hide_Due_Rows_Older_Than_One_Calendar_Month()
+    public async Task Handle_Should_Show_Due_Rows_Older_Than_One_Calendar_Month_On_Their_Day()
     {
         var windowStartUtc = new DateTime(2026, 10, 15, 21, 0, 0, DateTimeKind.Utc);
         var viewFrom = windowStartUtc.AddDays(-14);
@@ -180,9 +180,13 @@ public sealed class GetVaccinationsCalendarQueryHandlerTests
         var upcomingOnly = await CreateHandler().Handle(
             new GetVaccinationsCalendarQuery(viewFrom, viewFrom.AddDays(28), States: [CalendarItemState.Upcoming]), CancellationToken.None);
 
-        all.Value!.Select(i => (i.Kind, i.State, i.VaccineName)).Should().Equal(
+        all.Value!.Select(i => (i.Kind, i.State, i.VaccineName)).Should().BeEquivalentTo(
+        [
             (VaccinationCalendarKind.Applied, CalendarItemState.Completed, "İç parazit"),
-            (VaccinationCalendarKind.Planned, CalendarItemState.Overdue, "Kuduz"));
+            (VaccinationCalendarKind.Planned, CalendarItemState.Overdue, "Kuduz"),
+            (VaccinationCalendarKind.Planned, CalendarItemState.Overdue, "Karma"),
+            (VaccinationCalendarKind.NextDue, CalendarItemState.Overdue, "Lyme"),
+        ]);
         upcomingOnly.Value!.Should().BeEmpty();
     }
 

@@ -17,7 +17,7 @@ namespace Backend.Veteriner.Application.Vaccinations.Queries.GetCalendar;
 
 /// <summary>
 /// Takvim aşı katmanı: klinikte aralıktaki planlı aşılar, sonraki uygulama tarihleri ve uygulanan aşılar. Gecikmiş aşı yalnız vadesi
-/// görüntülenen aralıktaysa gelir (bugüne taşınmaz); vadesi son 1 takvim ayından eski olan vadeli satır hiç gelmez. Karşılanmış sonraki
+/// görüntülenen aralıktaysa gelir (bugüne taşınmaz); eski vadeler de kendi gününde görünür (ADR-028 eki: 1 ay yalnız uyarılarda). Karşılanmış sonraki
 /// tarih ve vefat eden hayvanın vadesi gösterilmez. "Durum" filtresi
 /// (<c>States</c>) sunucuda uygulanır.
 /// Kurallar <see cref="VaccinationCalendarRules"/>.
@@ -109,7 +109,7 @@ public sealed class GetVaccinationsCalendarQueryHandler
             return Result<IReadOnlyList<VaccinationCalendarItemDto>>.Success(Array.Empty<VaccinationCalendarItemDto>());
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var overdueWindow = VaccinationDueRule.OverdueWindow(utcNow);
+        var overdueWindow = VaccinationDueRule.OverdueWindow(utcNow, VaccinationOverdueScope.All);
         var states = request.States is { Count: > 0 } s ? s.ToHashSet() : null;
         var entries = Expand(rows, fromUtc, toUtc)
             .Where(e => VaccinationCalendarRules.IsShown(e.Kind, e.AtUtc, overdueWindow))

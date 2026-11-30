@@ -17,8 +17,8 @@ public enum VaccinationCalendarKind
 
 /// <summary>
 /// Takvim aşı katmanının kuralları (tek yer). Durum (renk) <see cref="CalendarItemStateRule"/>: uygulanan aşı tamamlanan, vadeli aşı
-/// vadesine göre bugün, gelecek ya da gecikmiş. Vadesi gecikmiş penceresinden (<see cref="VaccinationDueRule.OverdueWindow(DateTime)"/>,
-/// son 1 takvim ayı) eski vadeli satır gösterilmez (<see cref="IsShown"/>); karşılanmış sonraki tarih
+/// vadesine göre bugün, gelecek ya da gecikmiş. Takvim veridir: pencere <see cref="VaccinationOverdueScope.All"/> (ADR-028 eki), eski vade
+/// kendi gününde görünür (<see cref="IsShown"/>); karşılanmış sonraki tarih
 /// (<see cref="VaccinationDueRule.IsNextDueFulfilled"/>) de gösterilmez. Aşı randevu değildir: saat dilimini doldurmaz, çakışma ve boş
 /// saat hesabına girmez, randevu hatırlatması üretmez.
 /// </summary>

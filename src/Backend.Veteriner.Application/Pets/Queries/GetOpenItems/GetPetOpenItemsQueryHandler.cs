@@ -105,9 +105,9 @@ public sealed class GetPetOpenItemsQueryHandler : IRequestHandler<GetPetOpenItem
                 if (!pet.IsReceivingCare)
                     return null;
 
-                // Gün bazlı (ADR-028): gecikmiş = vade son 1 takvim ayında ve bugünün başından önce (daha eskisi gösterilmez);
+                // Gün bazlı (ADR-028): gecikmiş = vade bugünün başından önce; hasta kartı veridir, eski vadeler de görünür (ADR-028 eki);
                 // yaklaşan = bugün dahil 30 takvim günü.
-                var overdueWindow = VaccinationDueRule.OverdueWindow(nowUtc);
+                var overdueWindow = VaccinationDueRule.OverdueWindow(nowUtc, VaccinationOverdueScope.All);
                 var (_, upcomingToUtcExclusive) = VaccinationDueRule.UpcomingWindow(nowUtc, UpcomingVaccinationDays);
                 // Planlı aşı ve uygulanmış aşının karşılanmamış sonraki tarihi (VaccinationDueRule).
                 var fulfilled = await _vaccinations.FulfilledNextDueIdsAsync(

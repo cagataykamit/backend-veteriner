@@ -106,8 +106,8 @@ public sealed class GetPetSummaryQueryHandler : IRequestHandler<GetPetSummaryQue
         {
             var applied = await _vaccinations.FirstOrDefaultAsync(
                 new LastAppliedVaccinationForPetSpec(tenantId, clinicId, request.PetId, accessibleClinicIds), ct);
-            // Gecikmiş penceresinden (son 1 takvim ayı) eski vade hasta kartında gösterilmez (ADR-028).
-            var overdueWindow = VaccinationDueRule.OverdueWindow(nowUtc);
+            // Hasta kartı veridir: bütün gecikmiş vadeler görünür; 1 ay sınırı yalnız uyarılarda (ADR-028 eki).
+            var overdueWindow = VaccinationDueRule.OverdueWindow(nowUtc, VaccinationOverdueScope.All);
             // Sıradaki aşı uygulanmış aşının karşılanmamış sonraki tarihi de olabilir (VaccinationDueRule).
             var fulfilled = await _vaccinations.FulfilledNextDueIdsAsync(
                 tenantId, clinicId, accessibleClinicIds, overdueWindow.FromUtc, null, ct, petIds: [request.PetId]);

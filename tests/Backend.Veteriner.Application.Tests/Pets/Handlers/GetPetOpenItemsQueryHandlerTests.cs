@@ -168,7 +168,7 @@ public sealed class GetPetOpenItemsQueryHandlerTests
     [Fact]
     public async Task Vaccinations_Split_Overdue_And_Upcoming_Within_30_Days()
     {
-        AddVaccination(VaccinationStatus.Scheduled, Now.AddDays(-40)); // 1 aydan eski: hiç görünmez
+        var overdueOlder = AddVaccination(VaccinationStatus.Scheduled, Now.AddDays(-40)); // 1 aydan eski: hasta kartında yine görünür (ADR-028 eki)
         var overdueOld = AddVaccination(VaccinationStatus.Scheduled, Now.AddDays(-25));
         var overdue = AddVaccination(VaccinationStatus.Scheduled, Now.AddDays(-1));
         var upcoming = AddVaccination(VaccinationStatus.Scheduled, Now.AddDays(29));
@@ -181,7 +181,7 @@ public sealed class GetPetOpenItemsQueryHandlerTests
 
         var data = result.Value!.Vaccinations.Data!;
         result.Value.Vaccinations.State.Should().Be(PetSummarySectionState.Ok);
-        data.Overdue.Select(v => v.Id).Should().Equal(overdueOld.Id, overdue.Id);
+        data.Overdue.Select(v => v.Id).Should().Equal(overdueOlder.Id, overdueOld.Id, overdue.Id);
         data.Upcoming.Select(v => v.Id).Should().Equal(upcoming.Id);
     }
 
@@ -202,18 +202,18 @@ public sealed class GetPetOpenItemsQueryHandlerTests
         data.Upcoming.Select(v => v.Id).Should().Equal(todayPastHour.Id, lastWindowDay.Id);
     }
 
-    // 2026-11-21 kararı: gecikmiş yalnız son 1 takvim ayı. Bugün İstanbul 2026-10-11 → pencere başı İstanbul 2026-09-11 00:00 (2026-09-10 21:00 UTC).
+    // ADR-028 eki (2026-11-30): 1 ay sınırı yalnız uyarılarda; hasta kartı Yapılacaklar 1 aydan eski gecikmişi de gösterir.
     [Fact]
-    public async Task Overdue_Vaccinations_Older_Than_One_Calendar_Month_Are_Not_Shown()
+    public async Task Overdue_Vaccinations_Older_Than_One_Calendar_Month_Should_Also_Be_Shown()
     {
         var windowStartUtc = new DateTime(2026, 9, 10, 21, 0, 0, DateTimeKind.Utc);
         var firstWindowDay = AddVaccination(VaccinationStatus.Scheduled, windowStartUtc);
-        AddVaccination(VaccinationStatus.Scheduled, windowStartUtc.AddMinutes(-1));
+        var older = AddVaccination(VaccinationStatus.Scheduled, windowStartUtc.AddMinutes(-1));
 
         var result = await Run(CreateHandler());
 
         var data = result.Value!.Vaccinations.Data!;
-        data.Overdue.Select(v => v.Id).Should().Equal(firstWindowDay.Id);
+        data.Overdue.Select(v => v.Id).Should().Equal(older.Id, firstWindowDay.Id);
         data.Upcoming.Should().BeEmpty();
     }
 

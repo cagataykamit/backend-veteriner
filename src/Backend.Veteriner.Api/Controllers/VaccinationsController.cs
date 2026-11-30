@@ -8,6 +8,7 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Common.Time;
+using Backend.Veteriner.Application.Vaccinations;
 using Backend.Veteriner.Application.Vaccinations.Commands.Cancel;
 using Backend.Veteriner.Application.Vaccinations.Commands.Create;
 using Backend.Veteriner.Application.Vaccinations.Commands.Update;
@@ -263,7 +264,7 @@ public sealed class VaccinationsController : ControllerBase
         return result.ToActionResult(this);
     }
 
-    /// <summary>Sayfalı aşı listesi. <c>search</c> (veya <c>page.search</c>): aşı adı, notlar; müşteri metin alanlarında; hayvan ad/tür/ırk (hayvan listesi ile aynı küme). <c>onlyOverdue</c>: planlı ve vadesi geçmiş aşılar (Scheduled, DueAtUtc son 1 takvim ayı içinde ve bugünün İstanbul gün başından önce; bugün vadeli aşı saati geçse de gecikmiş değildir, daha eski vade gecikmiş listesine girmez, ADR-028, <c>VaccinationDueRule.OverdueWindow</c>); açıkken istek <c>status</c> değerini yok sayar; vefat eden hayvanın aşısı çıkmaz. <c>onlyReceivingCare</c>: yalnız bakımdaki (vefat etmemiş) hayvanların aşıları; verilmezse tümü. <c>examinationId</c>: yalnız bu muayeneye bağlı aşılar (kiracı/klinik kapsamı yine uygulanır).
+    /// <summary>Sayfalı aşı listesi. <c>search</c> (veya <c>page.search</c>): aşı adı, notlar; müşteri metin alanlarında; hayvan ad/tür/ırk (hayvan listesi ile aynı küme). <c>onlyOverdue</c>: planlı ve vadesi geçmiş aşılar (Scheduled, DueAtUtc bugünün İstanbul gün başından önce; bugün vadeli aşı saati geçse de gecikmiş değildir; ADR-028, <c>VaccinationDueRule.OverdueWindow</c>). <c>overdueScope</c>: <c>Recent</c> (varsayılan) yalnız son 1 takvim ayındaki vadeler, <c>All</c> bütün gecikmişler (ADR-028 eki); açıkken istek <c>status</c> değerini yok sayar; vefat eden hayvanın aşısı çıkmaz. <c>onlyReceivingCare</c>: yalnız bakımdaki (vefat etmemiş) hayvanların aşıları; verilmezse tümü. <c>examinationId</c>: yalnız bu muayeneye bağlı aşılar (kiracı/klinik kapsamı yine uygulanır).
     /// <c>clientId</c>: yalnız bu müşterinin hayvanlarının aşıları. <c>dateFromUtc</c>/<c>dateToUtc</c> (iki uç dahil): birleşik tarih — Uygulandı ise <c>AppliedAtUtc</c>, değilse <c>DueAtUtc</c>
     /// (<c>dueFromUtc</c>/<c>dueToUtc</c>, <c>appliedFromUtc</c>/<c>appliedToUtc</c> geriye uyumluluk için korunur). Tüm süzgeçler AND.
     /// Sıralama: <c>sort=dueAtUtc|appliedAtUtc</c> (<c>nextDueAtUtc</c> = <c>dueAtUtc</c>), <c>order=asc|desc</c>; tarihi boş kayıtlar sonda. Sort yoksa birleşik tarih azalan.
@@ -289,6 +290,7 @@ public sealed class VaccinationsController : ControllerBase
         [FromQuery] DateTime? dateToUtc = null,
         [FromQuery] bool onlyReceivingCare = false,
         [FromQuery] HbsEntryStatus? hbsStatus = null,
+        [FromQuery] VaccinationOverdueScope overdueScope = VaccinationOverdueScope.Recent,
         CancellationToken ct = default)
     {
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
@@ -311,7 +313,8 @@ public sealed class VaccinationsController : ControllerBase
                 dateFromUtc,
                 dateToUtc,
                 onlyReceivingCare,
-                hbsStatus),
+                hbsStatus,
+                overdueScope),
             ct);
         return result.ToActionResult(this);
     }
