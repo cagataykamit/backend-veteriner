@@ -334,8 +334,13 @@ public sealed class GetUndocumentedChargesQueryHandler
             return string.IsNullOrWhiteSpace(failedMessage) ? "Belge kesilemedi." : $"Belge kesilemedi: {failedMessage}";
         if (client is not null && EDocumentDraftBuilder.BuildBuyer(client) is { Buyer: null, Missing: var missing })
             return EDocumentDraftBuilder.MissingBuyerMessage(missing);
+        // Belge yalnız tam ödemede kesilir (kullanıcı kararı 2026-11-30, süreç denetimi 43); kısmi ödemede kalan açıkça yazılır.
+        if (charge.OutstandingAmount > 0m && charge.AllocatedAmount > 0m)
+            return $"Kısmi ödendi, kalan ₺{charge.OutstandingAmount.ToString("N2", TurkishCulture)}. Belge tam ödemede kesilir.";
         if (charge.OutstandingAmount > 0m)
             return "Ödeme bekliyor.";
         return null;
     }
+
+    private static readonly System.Globalization.CultureInfo TurkishCulture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
 }

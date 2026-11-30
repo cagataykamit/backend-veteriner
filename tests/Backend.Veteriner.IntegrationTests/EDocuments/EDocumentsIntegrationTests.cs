@@ -347,7 +347,7 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
         var undocumented = await ctx.GetAsync($"/api/v1/e-documents/undocumented-charges?clinicId={ctx.ClinicId}&clientId={clientId}");
         var row = undocumented.GetProperty("items").EnumerateArray().Single();
         row.GetProperty("chargeId").GetGuid().Should().Be(partial);
-        row.GetProperty("reason").GetString().Should().Be("Ödeme bekliyor.");
+        row.GetProperty("reason").GetString().Should().Be("Kısmi ödendi, kalan ₺400,00. Belge tam ödemede kesilir.", "süreç denetimi 43");
     }
 
     [Fact]
