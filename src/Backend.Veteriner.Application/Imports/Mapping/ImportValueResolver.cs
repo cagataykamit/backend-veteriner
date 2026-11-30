@@ -303,9 +303,13 @@ public sealed class ImportValueResolver
     private readonly Dictionary<(ImportValueKind Kind, string Key), Guid?> _userMappings = new();
     private readonly IReadOnlySet<Guid> _patternIds;
 
+    /// <summary>Türe özgü aşı tanımlarının türleri (türü bilinmeyen hastada aşının türe göre değişip değişmediği).</summary>
+    private readonly IReadOnlyList<Guid> _vaccineSpeciesIds;
+
     public ImportValueResolver(ImportCatalogs catalogs, IEnumerable<ImportValueMapping> userMappings)
     {
         _patternIds = catalogs.PatternIds ?? new HashSet<Guid>();
+        _vaccineSpeciesIds = catalogs.Of(ImportValueKind.Vaccine).Select(e => e.ParentId).OfType<Guid>().Distinct().ToList();
         foreach (var kind in Enum.GetValues<ImportValueKind>())
         {
             _byKey[kind] = catalogs.Of(kind)
@@ -360,12 +364,54 @@ public sealed class ImportValueResolver
     }
 
     /// <summary>
+    /// Türü bilinmeyen hastanın aşısı: adında tür geçiyorsa (<c>Kedi Karma</c>) o türle; geçmiyorsa katalogdaki her türle denenir ve türe
+    /// göre farklı tanıma gidiyorsa (<c>Karma</c> → Kedi Karma / Köpek Karma) tür tahmin edilmez: kullanıcı eşlemesi yoksa eşlenmemiş
+    /// sayılır (kullanıcıya sorulur). Türe özgü olmayan ya da tek türde karşılığı olan ad (<c>Kuduz</c>, <c>Lösemi</c>) olduğu gibi çözülür.
+    /// </summary>
+    /// <param name="namedSpeciesId">Aşı adında geçen türün katalog kimliği (<see cref="VaccineSpecies"/>); yoksa null.</param>
+    public ImportValueResolution ResolveVaccineForUnknownSpecies(string? source, Guid? namedSpeciesId)
+    {
+        if (namedSpeciesId is { } named)
+            return Resolve(ImportValueKind.Vaccine, source, named);
+
+        var any = Resolve(ImportValueKind.Vaccine, source);
+        if (any.Kind != ImportValueResolutionKind.Resolved)
+            return any;
+
+        var targets = _vaccineSpeciesIds
+            .Select(species => Resolve(ImportValueKind.Vaccine, source, species))
+            .Where(r => r.Kind == ImportValueResolutionKind.Resolved)
+            .Select(r => r.TargetId)
+            .Distinct()
+            .Count();
+        if (targets <= 1)
+            return any;
+
+        return _userMappings.TryGetValue((ImportValueKind.Vaccine, ImportTextFolding.Fold(source)), out var target)
+            ? target is { } id ? ImportValueResolution.Resolved(id) : ImportValueResolution.Skipped
+            : ImportValueResolution.Unmapped;
+    }
+
+    /// <summary>
     /// Aşı serisi anahtarı: katlanmış addan baştaki/sondaki <c>yıllık</c>, sondaki doz numarası ve <c>N aylık</c>, sondaki
     /// <c>aşı</c>/<c>aşısı</c> (doz numarası ekten önce de olabilir: <c>Karma 2 Aşısı</c>), baştaki <c>kedi</c>/<c>köpek</c> atılır (<c>YILLIK KEDİ KARMA</c> = <c>KEDİ KARMA 2</c> = <c>Karma Aşısı</c> =
     /// <c>karma</c>). Sonraki aşı tarihini serinin
     /// son uygulamasına bağlamak (E-vet dönüştürücüsü) ve katalog eşlemesi aynı kuralı kullanır.
     /// </summary>
     public static string VaccineSeriesKey(string? vaccineName) => ReduceVaccineKey(ImportTextFolding.Fold(vaccineName));
+
+    /// <summary>
+    /// Aşı adının doz numarası (<c>Lösemi 1 Aşısı</c> → 1, <c>Lyme2</c> → 2, <c>KEDİ KARMA 3</c> → 3); <c>N aylık</c> doz sayılmaz, numarasız
+    /// adda null. Aynı gün aynı tanıma inen iki ad (<c>Lösemi 1</c>, <c>Lösemi 2</c>) farklı dozdur; mükerrer aşı anahtarı bunu kullanır.
+    /// </summary>
+    public static int? VaccineDoseNumber(string? vaccineName)
+    {
+        var key = VaccineYearly.Replace(ImportTextFolding.Fold(vaccineName), string.Empty);
+        key = VaccineMonthlySuffix.Replace(key, string.Empty);
+        key = VaccineWordSuffix.Replace(key, string.Empty);
+        var dose = VaccineDoseNumberSuffix.Match(key);
+        return dose.Success && dose.Length < key.Length && int.TryParse(dose.Value, out var number) ? number : null;
+    }
 
     /// <summary>
     /// Aşı adının belirttiği tür (katlanmış: <c>kedi</c> ya da <c>kopek</c>; <c>KEDİ KARMA</c>, <c>Yıllık Köpek Kuduz</c>); adda tür
@@ -409,7 +455,9 @@ public sealed class ImportValueResolver
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
     private static readonly Regex VaccineYearly = new("^yillik|yillik$", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex VaccineDoseSuffix = new(@"\d*aylik$|\d+$", RegexOptions.Compiled, RegexTimeout);
-    private static readonly Regex VaccineWordSuffix = new("(?<=.{3})(asisi|asi)$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex VaccineMonthlySuffix = new(@"\d*aylik$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex VaccineDoseNumberSuffix = new(@"(?<!\d)\d{1,2}$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex VaccineWordSuffix =new("(?<=.{3})(asisi|asi)$", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex VaccineSpeciesPrefix = new("^(kedi|kopek)(?=.)", RegexOptions.Compiled, RegexTimeout);
 
     /// <summary>

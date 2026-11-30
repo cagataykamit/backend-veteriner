@@ -51,7 +51,10 @@ internal static class EVetBackupConverter
     ];
 
     private static readonly string[] VaccinationHeaders =
-        ["HayvanNo", "SahipAdSoyad", "HayvanAdi", "AsiAdi", "UygulamaTarihi", "SonrakiAsiTarihi", "Seri", "Uygulayan", "Not"];
+    [
+        "HayvanNo", "SahipAdSoyad", "HayvanAdi", "AsiAdi", "UygulamaTarihi", "SonrakiAsiTarihi", "Seri", "Uygulayan", "Not",
+        ImportCanonicalSchema.VaccinationStatusField, ImportCanonicalSchema.VaccinationNotTransferredField,
+    ];
 
     private static readonly string[] AppointmentHeaders =
         ["HayvanNo", "SahipAdSoyad", "HayvanAdi", "Tarih", "Saat", "Hekim", "Neden", "RandevuTuru", "Not"];
@@ -77,7 +80,7 @@ internal static class EVetBackupConverter
             if (table is null || sheets.ContainsKey(key))
                 continue;
 
-            var assembled = ImportTableAssembler.Assemble(table.Value, XlsxTableReader.ReadRows(worksheet), limits);
+            var assembled = ImportTableAssembler.Assemble(table.Value, XlsxTableReader.ReadRows(worksheet), limits.ForSourceSheets());
             if (!assembled.IsSuccess)
                 return Result<ImportReadResult>.Failure(assembled.Error);
             if (assembled.Value is { } source)
@@ -602,13 +605,21 @@ internal static class EVetBackupConverter
         }
 
         var dueDates = schedule.DueDates;
-        skipped.Add("sonraki aşı tarihine dönüşen ya da yinelenen yapılacak aşı", schedule.Skipped.GetValueOrDefault(ImportPlannedVaccineSkip.DueDateOrRepeat));
-        skipped.Add("hiç uygulanmamış ve tarihi geçmiş aşı", schedule.Skipped.GetValueOrDefault(ImportPlannedVaccineSkip.NeverAppliedPast));
-        skipped.Add("aynı aşı için birden çok yapılacak görev", schedule.Skipped.GetValueOrDefault(ImportPlannedVaccineSkip.ExtraPlanned));
+
+        // Seride uygulaması olmayan, tarihi geçmiş yapılacak aşı (E-vet'te "Gelmedi") → gecikmiş planlı aşı; aktarılmayan yapılacak aşılar
+        // nedeniyle satır olarak gelir ve doğrulamada atlanacak olarak listelenir (sessizce düşmez).
+        var plannedRows = schedule.Overdue
+            .Select(p => PlannedVaccineRow(sheet, p.Source.Row, p.Source.Protocol, p.Start, reason: null))
+            .Concat(schedule.NotTransferred.Select(n =>
+                PlannedVaccineRow(sheet, n.Planned.Source.Row, n.Planned.Source.Protocol, n.Planned.Start, ImportVaccineSchedule.Reason(n.Reason))))
+            .ToList();
+        foreach (var (_, reason) in schedule.NotTransferred)
+            skipped.Add(ImportVaccineSchedule.Reason(reason).TrimEnd('.'));
 
         var (serialMatched, serialUnmatched) = MatchVaccineReport(applied, state.Reports);
         var vaccinationRows = applied.Select(a => a.ToRow()).ToList();
-        warnings.Add(EVetNotes.TaskConversion(vaccinationRows.Count, appointments.Count, dueDates));
+        warnings.Add(EVetNotes.TaskConversion(vaccinationRows.Count, appointments.Count, dueDates, schedule.Overdue.Count));
+        vaccinationRows.AddRange(plannedRows);
         if (records.Count > 0)
             warnings.Add(EVetNotes.TasksToRecords(records.Count, missed, treatments));
         if (early > 0)
@@ -731,6 +742,26 @@ internal static class EVetBackupConverter
         ]);
     }
 
+    /// <summary>
+    /// Yapılmamış aşı görevi → aşı satırı (<c>Durum = Planlı</c>, tarih <c>SonrakiAsiTarihi</c>, görev saatiyle): <paramref name="reason"/> yoksa
+    /// gecikmiş planlı aşı olur, varsa nedeniyle atlanacak satır.
+    /// </summary>
+    private static ImportSourceRow PlannedVaccineRow(EVetSheet sheet, ImportSourceRow row, string? petProtocol, DateTime start, string? reason)
+        => new(row.RowNumber,
+        [
+            petProtocol,
+            sheet[row, "Müşteriler"],
+            sheet[row, "Hastalar"],
+            sheet[row, "Aşı Paketi"],
+            null,
+            start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+            null,
+            sheet[row, "Veteriner"],
+            EVetCells.Join("; ", reason is null ? "E-vet'te yapılmamış aşı görevi; tarihi geçmiş (gecikmiş aşı)" : null, sheet[row, "Bilgi"], sheet[row, "Açıklama"]),
+            ImportCanonicalSchema.ScheduledVaccinationStatus,
+            reason,
+        ]);
+
     // ---------------------------------------------------------------- Ortak
 
     private static string? Labeled(string label, string? value) => EVetCells.Clean(value) is { } text ? $"{label}: {text}" : null;
@@ -775,6 +806,8 @@ internal static class EVetBackupConverter
                     earlyNote,
                     sheet[row, "Bilgi"],
                     sheet[row, "Açıklama"]),
+                null,
+                null,
             ]);
 
         public (string Pair, DateOnly Day) DayKey => (EVetCells.PairKey(ownerName, petName), DateOnly.FromDateTime(Start));

@@ -1179,7 +1179,6 @@ public sealed class ImportValidationEngineTests
     [Theory]
     [InlineData("10.04.2024", "Vaccinations.DueAtMustBeAfterAppliedAt")] // aynı gün
     [InlineData("09.04.2024", "Vaccinations.DueAtMustBeAfterAppliedAt")] // öncesi
-    [InlineData("15.10.2031", "Vaccinations.DueTooFarInFuture")] // 5 yıldan uzak
     [InlineData("bugün", "Imports.DateInvalid")]
     public void Vaccination_Due_Date_Rules(string due, string code)
     {
@@ -1187,6 +1186,20 @@ public sealed class ImportValidationEngineTests
 
         r.Status.Should().Be(ImportRowValidationStatus.Error);
         Codes(r).Should().Equal(code);
+    }
+
+    [Fact]
+    public void Vaccination_Due_Too_Far_In_Future_Should_Drop_Only_The_Due_Date_And_Keep_The_Applied_Vaccine()
+    {
+        // K-21: 5 yıldan ileri sonraki tarih yüzünden yapılmış aşının kendisi kaybolmamalı.
+        var r = Single(WithPet(Vaccination(petNo: "H-1", applied: "10.04.2024", due: "15.10.2031")), ImportTable.Vaccinations);
+
+        r.Status.Should().Be(ImportRowValidationStatus.Warning);
+        Codes(r).Should().Equal("Vaccinations.DueTooFarInFuture");
+        r.Normalized.Action.Should().Be(ImportRowAction.Create);
+        var vaccination = (ImportNormalizedVaccination)r.Normalized;
+        vaccination.AppliedAt.Should().Be(new DateOnly(2024, 4, 10));
+        vaccination.DueAtUtc.Should().BeNull();
     }
 
     [Fact]
@@ -1239,6 +1252,152 @@ public sealed class ImportValidationEngineTests
         var r = Single(output, ImportTable.Vaccinations);
         Codes(r).Should().Equal("Imports.DuplicateVaccination");
         r.Normalized.Action.Should().Be(ImportRowAction.Skip);
+    }
+
+    [Fact]
+    public void Same_Day_Different_Doses_Should_Not_Be_Duplicates_But_Real_Repeats_Should()
+    {
+        // K-06 (gerçek dosya): "Lösemi 1" ve "Lösemi 2" aynı gün aynı tanıma iner; farklı dozdur, ikisi de gelir.
+        var output = Run(
+            customers: Customers(Customer(no: "M-1")),
+            pets: Pets(Pet(customerNo: "M-1", petNo: "H-1")),
+            vaccinations: Vaccinations(
+                Vaccination(petNo: "H-1", vaccine: "Lösemi 1 Aşısı", applied: "10.04.2024"),
+                Vaccination(petNo: "H-1", vaccine: "Lösemi 2 Aşısı", applied: "10.04.2024"),
+                Vaccination(petNo: "H-1", vaccine: "Lösemi 2 Aşısı", applied: "10.04.2024")));
+
+        Single(output, ImportTable.Vaccinations, 2).Normalized.Action.Should().Be(ImportRowAction.Create);
+        Single(output, ImportTable.Vaccinations, 3).Normalized.Action.Should().Be(ImportRowAction.Create, "farklı doz");
+        var repeat = Single(output, ImportTable.Vaccinations, 4);
+        repeat.Normalized.Action.Should().Be(ImportRowAction.Skip, "aynı dozun tekrarı");
+        Codes(repeat).Should().Equal("Imports.DuplicateVaccination");
+    }
+
+    [Fact]
+    public void Existing_Same_Day_Record_Should_Cover_Only_One_Of_Two_Doses()
+    {
+        // Eski aktarmada ikinci doz kaybolmuştu: güncelleme yüklemesinde kiracıdaki tek kayıt bir satırı karşılar, öbür doz gelir.
+        var clientId = Guid.NewGuid();
+        var petId = Guid.NewGuid();
+        var existing = new ImportExistingData(
+            [new(clientId, "Ayşe Yılmaz", "905321234567", null)],
+            [new(petId, clientId, "Pamuk", Cat, null, null)],
+            [new(petId, FeLv, new DateTime(2024, 4, 10, 9, 0, 0, DateTimeKind.Utc))]);
+
+        var output = Run(
+            customers: Customers(Customer(no: "M-1")),
+            pets: Pets(Pet(customerNo: "M-1", petNo: "H-1", name: "Pamuk")),
+            vaccinations: Vaccinations(
+                Vaccination(petNo: "H-1", vaccine: "Lösemi 1 Aşısı", applied: "10.04.2024"),
+                Vaccination(petNo: "H-1", vaccine: "Lösemi 2 Aşısı", applied: "10.04.2024")),
+            existing: existing);
+
+        Single(output, ImportTable.Vaccinations, 2).Normalized.Action.Should().Be(ImportRowAction.Skip);
+        var second = (ImportNormalizedVaccination)Single(output, ImportTable.Vaccinations, 3).Normalized;
+        second.Action.Should().Be(ImportRowAction.Create);
+        second.SameDayInVetinity.Should().Be(1, "uygulamada kayıt sayısı artmışsa satır mükerrer sayılır");
+    }
+
+    [Fact]
+    public void Source_Vaccine_Name_Should_Be_Kept_In_Note_When_It_Differs_From_Catalog()
+    {
+        // K-22: doz numarası ve ürün adı katalog adına inince kaybolmasın.
+        var output = WithPet(Vaccination(petNo: "H-1", vaccine: "Lösemi 2 Aşısı", serial: "L-1"));
+
+        var n = (ImportNormalizedVaccination)Single(output, ImportTable.Vaccinations).Normalized;
+        n.VaccineName.Should().Be("Lösemi");
+        n.Notes.Should().Be("Eski programdaki ad: Lösemi 2 Aşısı; Seri: L-1");
+        ((ImportNormalizedVaccination)Single(WithPet(Vaccination(petNo: "H-1", vaccine: "kuduz")), ImportTable.Vaccinations).Normalized)
+            .Notes.Should().BeNull("katalog adıyla aynı yazım not üretmez");
+    }
+
+    // ---------------------------------------------------------------- Planlı aşı (dönüştürücü satırları, K-07)
+
+    private static readonly string[] ConverterVaccinationFields = [.. VaccinationFields, "Durum", "AktarilmamaNedeni"];
+
+    private static ImportValidationOutput WithPlanned(ImportExistingData? existing, params string?[][] rows)
+        => Run(
+            customers: Customers(Customer(no: "M-1")),
+            pets: Pets(Pet(customerNo: "M-1", petNo: "H-1", name: "Pamuk")),
+            vaccinations: Table(ConverterVaccinationFields, rows),
+            mapping: Mapping(CustomerFields, PetFields, ConverterVaccinationFields),
+            existing: existing);
+
+    private static string?[] Planned(string due, string vaccine = "Kuduz", string? reason = null)
+        => [.. Vaccination(petNo: "H-1", vaccine: vaccine, applied: null, due: due), "Planlı", reason];
+
+    [Fact]
+    public void Past_Planned_Vaccine_Should_Become_Overdue_Scheduled_Vaccination()
+    {
+        var r = Single(WithPlanned(null, Planned("02.03.2025")), ImportTable.Vaccinations);
+
+        r.Status.Should().Be(ImportRowValidationStatus.Valid);
+        Codes(r).Should().Equal("Imports.ScheduledVaccinationOverdue");
+        var n = (ImportNormalizedVaccination)r.Normalized;
+        (n.Action, n.Scheduled, n.AppliedAt, n.AppliedAtUtc).Should().Be((ImportRowAction.Create, true, (DateOnly?)null, (DateTime?)null));
+        n.DueAt.Should().Be(new DateOnly(2025, 3, 2));
+        n.DueAtUtc.Should().Be(new DateTime(2025, 3, 2, 9, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public void Converter_Not_Transferred_Row_Should_Be_Skipped_With_Its_Reason()
+    {
+        var r = Single(WithPlanned(null, Planned("02.03.2025", reason: "Aynı aşı için daha erken bir yapılacak kayıt aktarıldı.")), ImportTable.Vaccinations);
+
+        r.Status.Should().Be(ImportRowValidationStatus.Valid);
+        r.Normalized.Action.Should().Be(ImportRowAction.Skip);
+        r.Issues.Should().ContainSingle().Which.Should().Be(new ImportIssue(
+            ImportIssueSeverity.Info, "Imports.SourceRowNotTransferred", "AktarilmamaNedeni", "Aynı aşı için daha erken bir yapılacak kayıt aktarıldı."));
+        ImportRules.SkipReasons.Should().Contain(ImportRules.SourceRowNotTransferred, "atlanacak satırlar listesinde ve indirilen dosyada görünür");
+    }
+
+    [Fact]
+    public void Planned_Vaccine_Covered_In_Database_Should_Be_Skipped()
+    {
+        var clientId = Guid.NewGuid();
+        var petId = Guid.NewGuid();
+        var existing = new ImportExistingData(
+            [new(clientId, "Ayşe Yılmaz", "905321234567", null)],
+            [new(petId, clientId, "Pamuk", Cat, null, null)],
+            [new(petId, Rabies, new DateTime(2025, 6, 1, 9, 0, 0, DateTimeKind.Utc))]);
+
+        var output = WithPlanned(existing, Planned("02.03.2025"), Planned("01.07.2025"), Planned("01.07.2025"));
+
+        Codes(Single(output, ImportTable.Vaccinations, 2)).Should().Contain("Imports.PlannedVaccineCovered", "plandan sonra yapılmış");
+        Single(output, ImportTable.Vaccinations, 3).Normalized.Action.Should().Be(ImportRowAction.Create);
+        Codes(Single(output, ImportTable.Vaccinations, 4)).Should().Contain("Imports.DuplicateVaccination");
+    }
+
+    // ---------------------------------------------------------------- Türü bilinmeyen hasta (K-04)
+
+    [Fact]
+    public void Unknown_Species_Pet_Should_Not_Guess_Species_From_Species_Dependent_Vaccine_Name()
+    {
+        Guid catKarma = Guid.NewGuid(), dogKarma = Guid.NewGuid();
+        var catalogs = Catalogs with
+        {
+            Vaccines = [.. Catalogs.Vaccines, new(catKarma, "Kedi Karma", "FVRCP", Cat), new(dogKarma, "Köpek Karma", "DHPPI", Dog)],
+        };
+        ImportValidationOutput RunWith(string vaccine) => ImportValidationEngine.Run(new ImportValidationInput(
+            new Dictionary<ImportTable, IReadOnlyList<ImportSourceRow>>
+            {
+                [ImportTable.Customers] = Customers(Customer(no: "M-1")),
+                [ImportTable.Pets] = Pets(Pet(customerNo: "M-1", petNo: "H-1", species: "Diğer")),
+                [ImportTable.Vaccinations] = Vaccinations(Vaccination(petNo: "H-1", vaccine: vaccine)),
+            },
+            Mapping(CustomerFields, PetFields, VaccinationFields),
+            new ImportOptionsDocument(ImportOptionsDocument.Match),
+            catalogs,
+            ImportExistingData.Empty,
+            Now));
+
+        var ambiguous = RunWith("Karma");
+        ((ImportNormalizedPet)Single(ambiguous, ImportTable.Pets).Normalized).SpeciesId.Should().Be(Other, "Karma türe göre değişir; tür tahmin edilmez");
+        Codes(Single(ambiguous, ImportTable.Vaccinations)).Should().Contain("Imports.VaccineUnmapped", "kullanıcıya sorulur");
+
+        var named = RunWith("Kedi Karma");
+        ((ImportNormalizedPet)Single(named, ImportTable.Pets).Normalized).SpeciesId.Should().Be(Cat, "adında tür geçiyor");
+        ((ImportNormalizedVaccination)Single(named, ImportTable.Vaccinations).Normalized).VaccineDefinitionId.Should().Be(catKarma);
     }
 
     // ================================================================ Genel değişmezler

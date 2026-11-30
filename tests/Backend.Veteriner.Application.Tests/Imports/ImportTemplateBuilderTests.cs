@@ -20,7 +20,7 @@ public sealed class ImportTemplateBuilderTests
         foreach (var table in ImportCanonicalNames.Tables)
         {
             var sheet = workbook.Worksheet(ImportCanonicalSchema.SheetName(table));
-            var expected = ImportCanonicalSchema.Fields(table).Select(f => f.Header).ToList();
+            var expected = ImportCanonicalSchema.TemplateFields(table).Select(f => f.Header).ToList();
 
             sheet.Row(1).Cells(1, expected.Count).Select(c => c.GetString()).Should().Equal(expected);
             // Veri sayfalarında örnek satır yok: doldurulmadan yüklenen şablon sahte kayıt oluşturmaz.
@@ -34,7 +34,7 @@ public sealed class ImportTemplateBuilderTests
         using var workbook = new XLWorkbook(new MemoryStream(ImportTemplateBuilder.BuildXlsx()));
         var sheet = workbook.Worksheet(ImportTemplateBuilder.ExplanationSheetName);
 
-        var fieldCount = ImportCanonicalNames.Tables.Sum(t => ImportCanonicalSchema.Fields(t).Count);
+        var fieldCount = ImportCanonicalNames.Tables.Sum(t => ImportCanonicalSchema.TemplateFields(t).Count);
         sheet.LastRowUsed()!.RowNumber().Should().Be(fieldCount + 1);
         sheet.Row(1).Cells(1, 5).Select(c => c.GetString())
             .Should().Equal("Tablo (sayfa)", "Başlık", "Zorunlu", "Açıklama", "Örnek");
@@ -126,7 +126,7 @@ public sealed class ImportTemplateBuilderTests
             var headers = read.Tables.Single(t => t.Table == table).Headers;
             var suggestions = ImportCanonicalSchema.Suggest(table, headers);
             suggestions.Should().OnlyContain(s => s.Confidence == ImportSuggestionConfidence.Exact);
-            suggestions.Select(s => s.Suggested).Should().Equal(ImportCanonicalSchema.Fields(table).Select(f => f.Name));
+            suggestions.Select(s => s.Suggested).Should().Equal(ImportCanonicalSchema.TemplateFields(table).Select(f => f.Name));
         }
     }
 
@@ -140,11 +140,11 @@ public sealed class ImportTemplateBuilderTests
 
         bytes.Take(3).Should().Equal(0xEF, 0xBB, 0xBF);
         var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        text.Should().Be(string.Join(';', ImportCanonicalSchema.Fields(table).Select(f => f.Header)) + "\r\n");
+        text.Should().Be(string.Join(';', ImportCanonicalSchema.TemplateFields(table).Select(f => f.Header)) + "\r\n");
         ImportTemplateBuilder.CsvFileName(table).Should().Be(fileName);
 
         var parsed = CsvTableReader.Read(table, bytes, null, null, ImportTestFiles.Limits(), []).Value;
-        parsed!.Headers.Should().Equal(ImportCanonicalSchema.Fields(table).Select(f => f.Header));
+        parsed!.Headers.Should().Equal(ImportCanonicalSchema.TemplateFields(table).Select(f => f.Header));
         parsed.Rows.Should().BeEmpty();
     }
 }

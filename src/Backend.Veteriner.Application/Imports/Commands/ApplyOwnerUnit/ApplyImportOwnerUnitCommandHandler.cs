@@ -508,17 +508,30 @@ public sealed class ApplyImportOwnerUnitCommandHandler
             if (unit.Batch.ClinicId is not { } clinicId)
                 return Fail(row, ImportRules.ClinicRequired.Code, ImportRules.ClinicRequired.Message);
 
-            var day = OperationDayBounds.ToLocalDate(data.AppliedAtUtc!.Value);
-            if (unit.ExistingPetIds.Contains(petId)
-                && (await ExistingVaccinationDaysAsync(unit, petId, ct)).Contains((data.VaccineDefinitionId!.Value, day)))
+            // Önizlemeden sonra elle girilen kayıt: aynı gün aynı aşı (kayıt sayısı doğrulamadakinden fazla) ya da planı karşılayan uygulama.
+            var definitionId = data.VaccineDefinitionId!.Value;
+            if (unit.ExistingPetIds.Contains(petId))
             {
-                unit.Add(row, ImportRowApplyStatus.Skipped, VaccinationEntity, null, matched: false, ImportRules.DuplicateVaccination.At());
-                continue;
+                var existing = await ExistingVaccinationDaysAsync(unit, petId, ct);
+                var issue = data.Scheduled
+                    ? ImportValidationEngine.IsPlanCovered(
+                        existing.Keys.Where(k => k.DefinitionId == definitionId).Select(k => (k.Day, false)),
+                        OperationDayBounds.ToLocalDate(data.DueAtUtc!.Value))
+                        ? ImportRules.PlannedVaccineCovered.At()
+                        : null
+                    : existing.GetValueOrDefault((definitionId, OperationDayBounds.ToLocalDate(data.AppliedAtUtc!.Value))) > data.SameDayInVetinity
+                        ? ImportRules.DuplicateVaccination.At()
+                        : null;
+                if (issue is not null)
+                {
+                    unit.Add(row, ImportRowApplyStatus.Skipped, VaccinationEntity, null, matched: false, issue);
+                    continue;
+                }
             }
 
             var created = await SendAsync(
                 new CreateImportedVaccinationCommand(
-                    unit.Batch.Id, clinicId, petId, data.VaccineDefinitionId!.Value, data.AppliedAtUtc.Value, data.DueAtUtc, data.Notes,
+                    unit.Batch.Id, clinicId, petId, definitionId, data.AppliedAtUtc, data.DueAtUtc, data.Notes,
                     data.SpeciesUnverified, data.DueTimeSpecified),
                 ct);
             if (!created.IsSuccess)
@@ -530,8 +543,8 @@ public sealed class ApplyImportOwnerUnitCommandHandler
         return Result.Success();
     }
 
-    /// <summary>Mevcut hastanın uygulanmış aşıları (tanım + İstanbul günü); hasta başına bir sorgu.</summary>
-    private async Task<HashSet<(Guid DefinitionId, DateOnly Day)>> ExistingVaccinationDaysAsync(UnitState unit, Guid petId, CancellationToken ct)
+    /// <summary>Mevcut hastanın uygulanmış aşı sayısı (tanım + İstanbul günü); hasta başına bir sorgu, birimdeki yazımlardan önce.</summary>
+    private async Task<Dictionary<(Guid DefinitionId, DateOnly Day), int>> ExistingVaccinationDaysAsync(UnitState unit, Guid petId, CancellationToken ct)
     {
         if (unit.VaccinationDays.TryGetValue(petId, out var days))
             return days;
@@ -539,8 +552,8 @@ public sealed class ApplyImportOwnerUnitCommandHandler
         var existing = await _vaccinations.ListAsync(new ImportExistingVaccinationsSpec(unit.TenantId, [petId]), ct);
         days = existing
             .Where(v => v.AppliedAtUtc is not null)
-            .Select(v => (v.VaccineDefinitionId, OperationDayBounds.ToLocalDate(v.AppliedAtUtc!.Value)))
-            .ToHashSet();
+            .GroupBy(v => (v.VaccineDefinitionId, OperationDayBounds.ToLocalDate(v.AppliedAtUtc!.Value)))
+            .ToDictionary(g => g.Key, g => g.Count());
         unit.VaccinationDays[petId] = days;
         return days;
     }
@@ -852,7 +865,7 @@ public sealed class ApplyImportOwnerUnitCommandHandler
         public Guid? ClientId { get; set; }
         public Dictionary<string, Guid> PetIds { get; } = new(StringComparer.Ordinal);
         public HashSet<Guid> ExistingPetIds { get; } = new();
-        public Dictionary<Guid, HashSet<(Guid DefinitionId, DateOnly Day)>> VaccinationDays { get; } = new();
+        public Dictionary<Guid, Dictionary<(Guid DefinitionId, DateOnly Day), int>> VaccinationDays { get; } = new();
         public Dictionary<Guid, HashSet<DateTime>> AppointmentStarts { get; } = new();
         public Dictionary<Guid, HashSet<(DateOnly Day, string Key)>> ClinicalRecordKeys { get; } = new();
 

@@ -62,12 +62,20 @@ public sealed class CreateImportedVaccinationCommandHandler : IRequestHandler<Cr
             return Result<Guid>.Failure("Tenants.TenantInactive", "Pasif kiracı için aşı kaydı oluşturulamaz.");
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var appliedUtc = VaccinationDueAtWindow.ToUtc(request.AppliedAtUtc);
+        DateTime? appliedUtc = request.AppliedAtUtc is { } applied ? VaccinationDueAtWindow.ToUtc(applied) : null;
         DateTime? dueUtc = request.DueAtUtc is { } due ? VaccinationDueAtWindow.ToUtc(due) : null;
 
-        var statusDates = VaccinationStatusDateRules.Validate(VaccinationStatus.Applied, appliedUtc, dueUtc, now.AddDays(1));
-        if (!statusDates.IsSuccess)
-            return Result<Guid>.Failure(statusDates.Error);
+        if (appliedUtc is not null)
+        {
+            var statusDates = VaccinationStatusDateRules.Validate(VaccinationStatus.Applied, appliedUtc, dueUtc, now.AddDays(1));
+            if (!statusDates.IsSuccess)
+                return Result<Guid>.Failure(statusDates.Error);
+        }
+        else if (dueUtc is null)
+        {
+            // Planlı aşı: planlanan tarih zorunlu; geçmişte olabilir (eski programda yapılmamış, gecikmiş aşı).
+            return Result<Guid>.Failure("Vaccinations.ScheduledRequiresDueAt", "Planlanmış aşı için planlanan uygulama tarihi (DueAtUtc) zorunludur.");
+        }
 
         if (dueUtc is { } dueValue)
         {

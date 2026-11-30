@@ -36,7 +36,7 @@ public static class ImportTemplateBuilder
     /// <summary>UTF-8 BOM'lu, <c>;</c> ayırıcılı, yalnız başlık satırı (Türkçe Excel doğrudan açar).</summary>
     public static byte[] BuildCsv(ImportTable table)
     {
-        var header = string.Join(';', ImportCanonicalSchema.Fields(table).Select(f => f.Header));
+        var header = string.Join(';', ImportCanonicalSchema.TemplateFields(table).Select(f => f.Header));
         var preamble = Encoding.UTF8.GetPreamble();
         var body = Encoding.UTF8.GetBytes(header + CsvLineExtensions.LineEnding);
         return [.. preamble, .. body];
@@ -54,7 +54,7 @@ public static class ImportTemplateBuilder
     private static void AddDataSheet(XLWorkbook workbook, ImportTable table)
     {
         var sheet = workbook.Worksheets.Add(ImportCanonicalSchema.SheetName(table));
-        var fields = ImportCanonicalSchema.Fields(table);
+        var fields = ImportCanonicalSchema.TemplateFields(table);
 
         for (var i = 0; i < fields.Count; i++)
         {
@@ -89,7 +89,7 @@ public static class ImportTemplateBuilder
         var row = 2;
         foreach (var table in ImportCanonicalNames.Tables)
         {
-            foreach (var field in ImportCanonicalSchema.Fields(table))
+            foreach (var field in ImportCanonicalSchema.TemplateFields(table))
             {
                 sheet.Cell(row, 1).Value = ImportCellSafety.ForExport(ImportCanonicalSchema.SheetName(table));
                 sheet.Cell(row, 2).Value = ImportCellSafety.ForExport(field.Header);

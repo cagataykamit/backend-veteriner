@@ -64,7 +64,7 @@ public sealed partial class ImportValidationEngine
             }
         }
 
-        var dbDays = _dbClinicalRecords.Select(r => (r.PetId, r.Date)).Concat(_dbVaccinations.Select(v => (v.PetId, v.Date))).ToHashSet();
+        var dbDays = _dbClinicalRecords.Select(r => (r.PetId, r.Date)).Concat(_dbVaccinations.Keys.Select(v => (v.PetId, v.Date))).ToHashSet();
         foreach (var (index, petKey, ownerKey, petId, day) in _pendingArrivals)
         {
             if (days.Contains(("pet:" + petKey, day)) || days.Contains(("owner:" + ownerKey, day))

@@ -225,7 +225,7 @@ public sealed class KolayvetExportConverterTests
     [Fact]
     public void Applied_Vaccine_Should_Use_Applied_Date_And_Take_Next_Date_From_Same_Series()
     {
-        var vaccines = Rows(Read(Files(PetsBytes, VaccinesBytes)), ImportTable.Vaccinations);
+        var vaccines = Rows(Read(Files(PetsBytes, VaccinesBytes)), ImportTable.Vaccinations).Where(v => v["Durum"] is null).ToList();
 
         vaccines.Should().HaveCount(2);
         vaccines[0].Should().Contain(new Dictionary<string, string?>
@@ -258,9 +258,131 @@ public sealed class KolayvetExportConverterTests
             ["Not"] = "Aşı: Kuduz; Kolayvet aşı takviminden, saat belirtilmemiş",
         });
 
+        result.Warnings.Should().NotContain(w => w.Code == KolayvetNotes.VaccinesSkippedCode, "her yapılacak aşı bir yere dönüştü");
+        result.Warnings.Single(w => w.Code == KolayvetNotes.VaccineConversionCode).Parts!.Select(p => p.Count).Should().Equal(2, 1, 1);
+    }
+
+    [Fact]
+    public void Never_Applied_Past_Planned_Vaccine_Should_Become_Overdue_Scheduled_Vaccination()
+    {
+        // K-07: hiç yapılmamış ve tarihi geçmiş plan artık düşmez; gecikmiş planlı aşı satırı olur.
+        var vaccines = Rows(Read(Files(PetsBytes, VaccinesBytes)), ImportTable.Vaccinations);
+
+        vaccines.Should().ContainSingle(v => v["Durum"] == "Planlı").Which.Should().Contain(new Dictionary<string, string?>
+        {
+            ["HayvanNo"] = "2002",
+            ["AsiAdi"] = "Bronchine 1",
+            ["UygulamaTarihi"] = null,
+            ["SonrakiAsiTarihi"] = "2025-03-02",
+            ["AktarilmamaNedeni"] = null,
+        });
+    }
+
+    // Gerçek dosyada görülen desenler (2026-11-30 denetimi, K-06/K-07): aynı gün iki doz, seride birden çok plan, aynı güne iki plan.
+    private static readonly byte[] AuditVaccinesBytes = Sheet("Aşı Takvimi | Kolayvet", VaccineHeader,
+    [
+        // Aynı gün Lösemi 1 ve Lösemi 2 yapılmış; serinin planı Lösemi 2'nin sonraki tarihi olur.
+        [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 1 Aşısı", "01 Ekim 2026", "Yapıldı", "2026-10-01", null, "İstanbul - Kadıköy"],
+        [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 2 Aşısı", "01 Ekim 2026", "Yapıldı", "2026-10-01", null, "İstanbul - Kadıköy"],
+        [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 2 Aşısı", "01 Kasım 2026", "Yapılmadı", "null", null, "İstanbul - Kadıköy"],
+        // Aynı seride ikinci plan: sonraki tarih ilkinden alınır, bu satır nedeniyle listelenir.
+        [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 2 Aşısı", "01 Ocak 2027", "Yapılmadı", "null", null, null],
+        // Uygulamadan önceki plan: karşılanmış.
+        [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 1 Aşısı", "20 Eylül 2026", "Yapılmadı", "null", null, null],
+        // Hiç yapılmamış seri: iki geçmiş plan (ilki gecikmiş aşı, ikincisi listelenir).
+        [1002, "Can Demir", "05334445566", null, 2002, "Karabaş", "null / null", "Corona 1", "01 Mart 2026", "Yapılmadı", "null", null, "Ankara - Çankaya"],
+        [1002, "Can Demir", "05334445566", null, 2002, "Karabaş", "null / null", "Corona 2", "01 Nisan 2026", "Yapılmadı", "null", null, "Ankara - Çankaya"],
+        // Aynı güne iki gelecek plan: tek randevu.
+        [1002, "Can Demir", "05334445566", null, 2002, "Karabaş", "null / null", "Kuduz Aşısı", "10 Aralık 2026", "Yapılmadı", "null", null, null],
+        [1002, "Can Demir", "05334445566", null, 2002, "Karabaş", "null / null", "Karma 1 Aşısı", "10 Aralık 2026", "Yapılmadı", "null", null, null],
+        // Aşı adı boş: satır nedeniyle listelenir.
+        [1002, "Can Demir", "05334445566", null, 2002, "Karabaş", "null / null", null, "10 Aralık 2026", "Yapılmadı", "null", null, null],
+    ]);
+
+    [Fact]
+    public void Same_Day_Different_Doses_Should_Both_Come_And_Next_Date_Should_Go_To_Higher_Dose()
+    {
+        // K-06: "Lösemi 1" ve "Lösemi 2" aynı gün; ikisi de gelir, serinin sonraki tarihi Lösemi 2'ye yazılır.
+        var vaccines = Rows(Read(Files(PetsBytes, AuditVaccinesBytes)), ImportTable.Vaccinations);
+
+        vaccines.Where(v => v["UygulamaTarihi"] is not null).Select(v => (v["AsiAdi"], v["SonrakiAsiTarihi"])).Should().Equal(
+            ("Lösemi 1 Aşısı", (string?)null),
+            ("Lösemi 2 Aşısı", "2026-11-01"));
+    }
+
+    [Fact]
+    public void Planned_Vaccines_Not_Transferred_Should_Come_As_Rows_With_Reason()
+    {
+        var result = Read(Files(PetsBytes, AuditVaccinesBytes));
+        var vaccines = Rows(result, ImportTable.Vaccinations);
+
+        vaccines.Where(v => v["AktarilmamaNedeni"] is not null)
+            .Select(v => (v["AsiAdi"], v["SonrakiAsiTarihi"], v["AktarilmamaNedeni"]))
+            .Should().BeEquivalentTo(new[]
+            {
+                ((string?)"Lösemi 2 Aşısı", (string?)"2027-01-01", (string?)ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.AfterNextDue)),
+                ("Lösemi 1 Aşısı", "2026-09-20", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.CoveredByApplied)),
+                ("Corona 2", "2026-04-01", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.ExtraPlanned)),
+                (null, "2026-12-10", "Aşı adı boş."),
+            });
+        vaccines.Should().ContainSingle(v => v["Durum"] == "Planlı" && v["AktarilmamaNedeni"] == null)
+            .Which["AsiAdi"].Should().Be("Corona 1");
+
         var skipped = result.Warnings.Single(w => w.Code == KolayvetNotes.VaccinesSkippedCode);
-        skipped.Parts!.Should().ContainSingle(p => p.Label == "Hiç uygulanmamış ve tarihi geçmiş aşı" && p.Count == 1);
-        result.Warnings.Single(w => w.Code == KolayvetNotes.VaccineConversionCode).Parts!.Select(p => p.Count).Should().Equal(2, 1);
+        skipped.Count.Should().Be(4);
+        skipped.Target!.Reason.Should().Be("Imports.SourceRowNotTransferred");
+    }
+
+    [Fact]
+    public void Same_Day_Future_Plans_Should_Share_One_Appointment()
+    {
+        var appointments = Rows(Read(Files(PetsBytes, AuditVaccinesBytes)), ImportTable.Appointments);
+
+        appointments.Should().ContainSingle().Which["Not"].Should().Be("Aşı: Kuduz Aşısı, Karma 1 Aşısı; Kolayvet aşı takviminden, saat belirtilmemiş");
+    }
+
+    [Fact]
+    public void Location_Should_Become_Customer_Address()
+    {
+        // K-13: Aşı Takvimi "Lokasyon" müşterinin il - ilçesidir.
+        var customers = Rows(Read(Files(CustomersBytes, PetsBytes, AuditVaccinesBytes)), ImportTable.Customers);
+
+        customers.Select(c => c["Adres"]).Should().Equal("İstanbul - Kadıköy", "Ankara - Çankaya", null);
+        KolayvetCells.Location("null - null").Should().BeNull();
+        KolayvetCells.Location("İzmir - null").Should().Be("İzmir");
+    }
+
+    [Fact]
+    public void Pets_Missing_From_Patient_Report_Should_Get_Note_And_Attention_Warning()
+    {
+        // K-05: durum dışa aktarılmıyor; detaylı raporda olmayan hasta vefat ya da pasif olabilir.
+        var result = Read(Files(CustomersBytes, PetsBytes, ReportBytes));
+        var pets = Rows(result, ImportTable.Pets);
+
+        pets[1]["Not"].Should().Be("Kolayvet'in detaylı hasta raporunda yoktu (vefat etmiş ya da pasif olabilir)");
+        pets[0]["Not"].Should().NotContain("detaylı hasta raporunda yoktu");
+        var warning = result.Warnings.Single(w => w.Code == KolayvetNotes.PetsNotInReportCode);
+        warning.Severity.Should().Be(ImportNoteSeverity.Attention);
+        warning.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public void Trial_Limit_Should_Apply_To_Converted_Rows_Not_Raw_Vaccine_Sheet()
+    {
+        // K-09: 520 ham satır (260 yapılmış + her birinin sonraki tarihine dönüşen 260 plan) → 260 aşı satırı; deneme sınırı (500) ham
+        // sayfaya değil aktarılacak tabloya uygulanır.
+        var rows = Enumerable.Range(0, 260).SelectMany(i => new[]
+        {
+            new object?[] { 1001, "Ayşe Yılmaz", null, null, 2001, "Pamuk", null, $"Aşı {i} X", null, "Yapıldı", "2026-01-05", null, null },
+            new object?[] { 1001, "Ayşe Yılmaz", null, null, 2001, "Pamuk", null, $"Aşı {i} X", "2027-01-05", "Yapılmadı", null, null, null },
+        }).ToArray();
+        var reader = Reader();
+        var prepared = reader.Prepare(Files(PetsBytes, Sheet("Aşı Takvimi | Kolayvet", VaccineHeader, rows)), null, null, ImportSourceProfile.Kolayvet).Value!;
+
+        var read = reader.Read(prepared, trialTenant: true);
+
+        read.IsSuccess.Should().BeTrue(read.IsSuccess ? null : read.Error.Message);
+        read.Value!.Tables.Single(t => t.Table == ImportTable.Vaccinations).Rows.Should().HaveCount(260);
     }
 
     // ================================================================ Eksik dosya uyarısı
@@ -299,6 +421,8 @@ public sealed class KolayvetExportConverterTests
     [InlineData("0532 111 22 330532 111 22 33 Hemen Ara", "0532 111 22 33")]
     [InlineData("+90 532 111 22 33", "+90 532 111 22 33")]
     [InlineData("0212 000 00 00 Ara", "0212 000 00 00")]
+    [InlineData("0212 000 00 000212 000 00 00 Hemen Ara", "0212 000 00 00")] // K-01: sabit hat da iki kez bitişik yazılır
+    [InlineData("+49 30 0000000+49 30 0000000 Ara", "+49 30 0000000")]
     [InlineData("  ", null)]
     public void Phone_Should_Take_First_Mobile_Number(string value, string? expected)
         => KolayvetCells.Phone(value).Should().Be(expected);

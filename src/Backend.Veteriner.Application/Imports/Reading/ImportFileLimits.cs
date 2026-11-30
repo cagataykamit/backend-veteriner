@@ -20,10 +20,29 @@ public sealed class ImportFileLimits
         MaxZipEntries = MaxZipEntries,
         MaxUncompressedBytes = MaxUncompressedBytes,
         IsTrial = true,
+        UntrialRowsPerTable = MaxRowsPerTable,
+    };
+
+    /// <summary>
+    /// Dosya dönüştürücülerinin (E-vet, Kolayvet) ham sayfa tavanı: deneme sınırı ham satıra değil, dönüştürmeden çıkan aktarılacak
+    /// tablolara uygulanır (Kolayvet Aşı Takvimi'nin yapılmamış satırları da aynı sayfadadır; ham satır kayıt sayısından fazladır).
+    /// </summary>
+    public ImportFileLimits ForSourceSheets() => !IsTrial ? this : new()
+    {
+        MaxFileBytes = MaxFileBytes,
+        MaxRowsPerTable = UntrialRowsPerTable,
+        MaxTotalRows = MaxTotalRows,
+        MaxColumns = MaxColumns,
+        MaxCellChars = MaxCellChars,
+        MaxSheets = MaxSheets,
+        MaxZipEntries = MaxZipEntries,
+        MaxUncompressedBytes = MaxUncompressedBytes,
     };
 
     /// <summary>Tablo satır tavanı deneme sınırından geliyor mu (yapılandırmadan bağlanmaz).</summary>
     public bool IsTrial { get; private init; }
+
+    private int UntrialRowsPerTable { get; init; }
 
     public const string SectionName = "Imports:Limits";
 

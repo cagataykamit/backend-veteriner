@@ -367,6 +367,21 @@ public sealed class ImportValueResolverTests
         => ImportValueResolver.VaccineSeriesKey(name).Should().Be(expected);
 
     [Theory]
+    [InlineData("Lösemi 1 Aşısı", 1)]
+    [InlineData("Lösemi 2 Aşısı", 2)]
+    [InlineData("Lyme2", 2)]
+    [InlineData("KEDİ KARMA 3", 3)]
+    [InlineData("Corona 1", 1)]
+    [InlineData("YILLIK KÖPEK KARMA", null)]
+    [InlineData("İÇ PARAZİT 2 AYLIK", null)]
+    [InlineData("İç Parazit 1,5 Aylık", null)]
+    [InlineData("Kuduz Aşısı", null)]
+    [InlineData("ic-dis multi", null)]
+    [InlineData(null, null)]
+    public void Vaccine_Dose_Number_Should_Come_From_The_Trailing_Number(string? name, int? expected)
+        => ImportValueResolver.VaccineDoseNumber(name).Should().Be(expected);
+
+    [Theory]
     [InlineData("YILLIK KEDİ KARMA", "kedi")]
     [InlineData("Köpek Kuduz", "kopek")]
     [InlineData("KUDUZ", null)]
