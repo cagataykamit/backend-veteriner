@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Ardalis.Specification;
 using Backend.Veteriner.Application.Appointments.Queries.GetById;
 using Backend.Veteriner.Application.Appointments.Specs;
@@ -50,7 +51,8 @@ public sealed class GetAppointmentByIdQueryHandlerTests
             _pets.Object,
             _clients.Object,
             _clinics.Object,
-            _species.Object);
+            _species.Object,
+            Mock.Of<IClinicVeterinarianReader>(r => r.GetNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()) == Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>())));
 
     private void SetupTenant(Guid tenantId) => _tenantContext.SetupGet(x => x.TenantId).Returns(tenantId);
 

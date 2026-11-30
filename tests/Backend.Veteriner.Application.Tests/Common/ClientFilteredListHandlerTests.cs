@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Ardalis.Specification;
 using Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Appointments.Queries.GetList;
@@ -149,5 +150,6 @@ public sealed class ClientFilteredListHandlerTests
             new Mock<IReadRepository<Clinic>>().Object,
             reader.Object,
             _petLookupReader.Object,
-            Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = appointmentsEnabled }));
+            Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = appointmentsEnabled }),
+            Mock.Of<IClinicVeterinarianReader>(r => r.GetNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()) == Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>())));
 }

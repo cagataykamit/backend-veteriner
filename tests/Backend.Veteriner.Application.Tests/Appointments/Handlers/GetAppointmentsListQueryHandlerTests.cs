@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Appointments.Queries.GetList;
 using Backend.Veteriner.Application.Appointments.ReadModels;
@@ -52,7 +53,8 @@ public sealed class GetAppointmentsListQueryHandlerTests
             {
                 AppointmentsEnabled = appointmentsQueryEnabled,
                 SharedSearchLookupEnabled = sharedSearchLookupEnabled
-            }));
+            }),
+            Mock.Of<IClinicVeterinarianReader>(r => r.GetNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()) == Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>())));
 
     [Fact]
     public async Task Handle_Should_Fail_When_TenantContextMissing()

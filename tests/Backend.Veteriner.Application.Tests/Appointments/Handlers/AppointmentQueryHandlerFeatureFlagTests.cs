@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Appointments.Queries.GetById;
 using Backend.Veteriner.Application.Appointments.Queries.GetCalendar;
@@ -160,7 +161,8 @@ public sealed class AppointmentQueryHandlerFeatureFlagTests
             _clinics.Object,
             _readModelReader.Object,
             _petLookupReader.Object,
-            Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = enabled }));
+            Options.Create(new QueryReadModelsOptions { AppointmentsEnabled = enabled }),
+            Mock.Of<IClinicVeterinarianReader>(r => r.GetNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()) == Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>())));
 
     private GetAppointmentsCalendarQueryHandler CreateCalendarHandler(bool enabled)
         => new(
