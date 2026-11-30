@@ -99,6 +99,31 @@ public sealed partial class AdministrationsEndpointTests
         (await GetStockAsync(ctx)).Should().Be(10m);
     }
 
+    [Fact]
+    public async Task Hospitalization_Dose_With_Insufficient_Stock_Should_Not_Ask_Confirmation_And_Leave_No_Record()
+    {
+        var ctx = await SeedAsync(stock: 1m);
+        var client = await SeedUserClientAsync(ctx, DosePermissions);
+        var hospitalizationId = await SeedActiveHospitalizationAsync(ctx);
+        var firstDose = DateTime.UtcNow.AddMinutes(-30);
+
+        var order = await client.PostAsJsonAsync($"/api/v1/hospitalizations/{hospitalizationId}/medication-orders",
+            new { productId = ctx.ProductId, doseQuantity = 2m, intervalHours = 8, firstDoseAtUtc = firstDose });
+        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var response = await client.PostAsJsonAsync($"/api/v1/hospitalizations/{hospitalizationId}/medication-orders/{orderId}/doses",
+            new { scheduledAtUtc = firstDose, action = "Administered" });
+
+        // Çizelge eksik stok onayı sormaz (ADR-056 K6 onayı yalnız uygulama ucunda): aşı kaydı ve şablon uygulamasıyla aynı engel.
+        (await IntegrationTestProblemDetails.ReadCodeAsync(response)).Should().Be("Administrations.InsufficientStock");
+        (await GetStockAsync(ctx)).Should().Be(1m);
+        (await AdministrationCountAsync(ctx)).Should().Be(0);
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Set<HospitalizationMedicationDose>().IgnoreQueryFilters().CountAsync(d => d.HospitalizationId == hospitalizationId))
+            .Should().Be(0);
+    }
+
     private async Task<Guid> SeedActiveHospitalizationAsync(SeedCtx ctx)
     {
         await using var scope = _factory.Services.CreateSystemScope();
