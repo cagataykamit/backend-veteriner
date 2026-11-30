@@ -14,6 +14,7 @@ using Backend.Veteriner.Application.Imports.Commands.Validate;
 using Backend.Veteriner.Application.Imports.Contracts.Dtos;
 using Backend.Veteriner.Application.Imports.Queries.GetById;
 using Backend.Veteriner.Application.Imports.Queries.GetErrors;
+using Backend.Veteriner.Application.Imports.Queries.GetOverdueVaccinations;
 using Backend.Veteriner.Application.Imports.Queries.GetList;
 using Backend.Veteriner.Application.Imports.Queries.GetPreview;
 using Backend.Veteriner.Application.Imports.Queries.GetProgress;
@@ -325,6 +326,29 @@ public sealed class ImportsController : ControllerBase
             return problem!;
 
         var result = await _mediator.Send(new GetImportBatchErrorsQuery(id, format, rows, code), ct);
+        if (!result.IsSuccess)
+            return result.ToActionResult(this);
+
+        Response.Headers.CacheControl = "no-store";
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// "Eski programdan gelen gecikmiş aşılar" (<c>format=xlsx|csv</c>, varsayılan xlsx): partinin oluşturduğu, bugün gecikmiş aşılar
+    /// yaşına bakılmadan (müşteri, telefon, hasta, aşı, vade, gecikme günü). Klinik sahipleri bu listeyle arar; indirme audit'e yazılır.
+    /// </summary>
+    [HttpGet("batches/{id:guid}/overdue-vaccinations")]
+    [Authorize(Policy = PermissionCatalog.Imports.Read)]
+    [Produces("application/octet-stream")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetOverdueVaccinations([FromRoute] Guid id, [FromQuery] string? format, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new GetImportBatchOverdueVaccinationsQuery(id, format), ct);
         if (!result.IsSuccess)
             return result.ToActionResult(this);
 
