@@ -30,7 +30,9 @@ Resepsiyon, randevusuz gelen yeni bir müşterinin sahibini ve hayvanını **tek
   "gender": "Male | Female ?",
   "birthDate": "2024-05-01?",
   "microchipNumber": "string?",
-  "isNeutered": false
+  "isNeutered": "true | false | null",
+  "email": "string?",
+  "approximateAgeMonths": 30
 }
 ```
 
@@ -40,9 +42,19 @@ Resepsiyon, randevusuz gelen yeni bir müşterinin sahibini ve hayvanını **tek
 | `phone` | **Evet** | Türkiye cep telefonu (mevcut `TurkishMobilePhone` normalizasyonu: `05XXXXXXXXX`, `5XXXXXXXXX`, `+90 5XX…` → `905XXXXXXXXX`). Boş veya geçersiz → `400`. 2026-11-15'ten beri tam formda da zorunlu; kural `CreateClientCommand` doğrulayıcısında (`PET_STATUS_CLIENT_CONTACT_API_CONTRACT.md` §2.2) |
 | `petName` | Evet | Mevcut hayvan adı kuralı (1-200) |
 | `speciesId` | Evet | Aktif tür olmalı (`Pets.SpeciesNotFound`) |
-| `breedId`, `breed`, `gender`, `birthDate`, `microchipNumber`, `isNeutered` | Hayır | `CreatePetCommand` ile aynı kurallar (ırk türle uyumlu, doğum tarihi gelecekte olamaz, vb.) |
+| `breedId`, `breed`, `gender`, `birthDate`, `microchipNumber` | Hayır | `CreatePetCommand` ile aynı kurallar (ırk türle uyumlu, doğum tarihi gelecekte olamaz, vb.) |
+| `isNeutered` | Hayır | `true` evet, `false` hayır; `null` ya da gönderilmezse **bilinmiyor** (varsayılan; süreç denetimi bulgu 2) |
+| `approximateAgeMonths` | Hayır | Doğum tarihi bilinmiyorsa yaklaşık yaş (ay, 0-600). `birthDate` ile birlikte gelirse `400`. Sunucu İstanbul gününden geri sayar, ayın ilk gününü doğum tarihi yazar ve hastada `birthDateIsApproximate: true` olur (kural `Pet.BirthDateFromApproximateAge`; `POST`/`PUT /pets` de aynı alanı alır) |
+| `email` | Hayır | Mevcut müşteri e-posta kuralı (`CreateClientCommand`). Boşsa e-posta hatırlatması ve portal daveti gönderilemez; panel bunu formda açıkça söyler (bulgu 47). Yinelenen müşteri kuralına ad + e-posta da girer (§4) |
 
-Müşterinin e-posta ve adres alanları bu hızlı yolda **yoktur**; sonradan `PUT /clients/{id}` ile eklenir.
+Adres bu hızlı yolda **yoktur**; sonradan `PUT /clients/{id}` ile eklenir.
+
+### Hasta alanlarındaki değişiklik (2026-11-29, bulgu 2)
+
+- `isNeutered` bütün hasta yanıtlarında (`GET /pets/{id}`, veri kopyası, dış API, portal, toplu dışa aktarma `Kisir` sütunu) artık `bool?`'dur: `null` = bilinmiyor. Migration `PetNeuteredUnknownAndApproximateBirthDate` eski `false` değerlerini `null` yapar: onay kutusu "Hayır" ile "işaretlenmedi"yi ayırmıyordu.
+- `PUT /pets/{id}` gövdesinde `isNeutered` gönderilmezse `null` (bilinmiyor) yazılır; panel her zaman açık değer gönderir.
+- `birthDateIsApproximate` (bool) `GET /pets/{id}` ve veri kopyasında döner; toplu dışa aktarmada `DogumTarihiYaklasik` sütunu. `PUT /pets/{id}` gövdesinde gönderilmezse doğum tarihi değişmedikçe korunur, tarih değişirse `false` olur.
+- İçe aktarmada boş kısırlık hücresi artık `null` (bilinmiyor); açık "Hayır" `false`.
 
 Yanıt `201 Created` (`Location` → `GET /clients/{clientId}`):
 

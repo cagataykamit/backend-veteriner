@@ -25,6 +25,8 @@ public sealed class AppointmentLifecycleCommandHandlerTests
     private readonly Mock<IClinicReadScopeResolver> _scopeResolver = ClinicReadScopeResolverMock.Default();
     private readonly Mock<IReadRepository<Appointment>> _read = new();
 
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
+
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
         _read.Object,
@@ -67,6 +69,7 @@ public sealed class AppointmentLifecycleCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     // Faz 4B-7: Hafta sonuna denk gelen ileri tarihler için Pazartesi'ye kaydır.

@@ -33,6 +33,7 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
     private readonly IAppointmentProjectionSnapshotFactory _snapshotFactory;
     private readonly IAppointmentIntegrationEventOutbox _eventOutbox;
     private readonly AppointmentAssignment _assignment;
+    private readonly AppointmentScheduleOverridePolicy _overridePolicy;
     private readonly TimeProvider _timeProvider;
 
     public CreateAppointmentCommandHandler(
@@ -49,6 +50,7 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
         IAppointmentProjectionSnapshotFactory snapshotFactory,
         IAppointmentIntegrationEventOutbox eventOutbox,
         AppointmentAssignment assignment,
+        AppointmentScheduleOverridePolicy overridePolicy,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -64,6 +66,7 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
         _snapshotFactory = snapshotFactory;
         _eventOutbox = eventOutbox;
         _assignment = assignment;
+        _overridePolicy = overridePolicy;
         _timeProvider = timeProvider;
     }
 
@@ -88,6 +91,10 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
                 "Appointments.Validation",
                 "Yeni randevu yalnızca Planlanmış (Scheduled) durumda oluşturulabilir.");
         }
+
+        var scheduleOverride = _overridePolicy.Resolve(request.OverrideReason);
+        if (!scheduleOverride.IsSuccess)
+            return Result<Guid>.Failure(scheduleOverride.Error);
 
         var tenant = await _tenants.FirstOrDefaultAsync(new TenantByIdSpec(tenantId), ct);
         if (tenant is null)
@@ -170,7 +177,8 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
                 scheduledUtc,
                 durationMinutes,
                 request.Resources,
-                ct);
+                ct,
+                scheduleOverride.Value);
             if (!bookable.IsSuccess)
                 return Result<Guid>.Failure(bookable.Error);
         }
@@ -187,6 +195,10 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
             request.ReasonId,
             request.VeterinarianUserId,
             request.Resources);
+
+        var overrideApplied = _overridePolicy.ApplyTo(scheduleOverride.Value!, appointment, utcNow);
+        if (!overrideApplied.IsSuccess)
+            return Result<Guid>.Failure(overrideApplied.Error);
 
         await _appointmentsWrite.AddAsync(appointment, ct);
         await _assignment.NotifyIfAssignedAsync(appointment, null, ct);
@@ -209,6 +221,7 @@ public sealed class CreateAppointmentCommandHandler : IRequestHandler<CreateAppo
                 "Randevu eşzamanlı olarak güncellendi; işlem tekrarlanmalı.");
         }
 
+        await _overridePolicy.AuditAsync(scheduleOverride.Value!, appointment, utcNow, ct);
         return Result<Guid>.Success(appointment.Id);
     }
 

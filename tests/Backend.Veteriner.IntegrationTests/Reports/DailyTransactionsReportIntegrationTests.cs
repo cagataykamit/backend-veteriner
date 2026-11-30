@@ -272,19 +272,29 @@ public sealed partial class DailyTransactionsReportIntegrationTests : IClassFixt
         foreignClinic.StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound);
 
         var anonymous = _factory.CreateClient();
-        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read]);
-        var chargesOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Charges.Read]);
-        var noVisits = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read]);
+        // Para raporları veri izniyle birlikte ödeme alma ya da kasa yetkisi ister (süreç denetimi bulgu 64, FinanceReportAccess).
+        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Payments.Create]);
+        var chargesOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Charges.Read, PermissionCatalog.Payments.Create]);
+        var noVisits = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read, PermissionCatalog.Payments.Create]);
+        var cashier = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read, PermissionCatalog.CashRegisters.Read]);
+        var veterinarianLike = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read, PermissionCatalog.Visits.Read]);
         foreach (var suffix in new[] { "", "/export", "/export-xlsx", "/export-pdf" })
         {
             (await anonymous.GetAsync($"{Daily}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             (await paymentsOnly.GetAsync($"{Daily}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await chargesOnly.GetAsync($"{Daily}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await noVisits.GetAsync($"{Daily}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await cashier.GetAsync($"{Daily}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await veterinarianLike.GetAsync($"{Daily}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "hekim gün sonunu görmez");
             (await anonymous.GetAsync($"{Cash}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             (await chargesOnly.GetAsync($"{Cash}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await paymentsOnly.GetAsync($"{Cash}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await veterinarianLike.GetAsync($"{Cash}{suffix}?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         }
+
+        (await veterinarianLike.GetAsync($"/api/v1/reports/payments?{Range()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "ödeme hareketleri");
+        (await veterinarianLike.GetAsync("/api/v1/reports/outstanding-balances")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "borç raporu");
+        (await noVisits.GetAsync("/api/v1/reports/outstanding-balances")).StatusCode.Should().NotBe(HttpStatusCode.Forbidden);
 
         (await noVisits.GetAsync($"{OpenItems}?{Range()}&clinicId={env.ClinicId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 

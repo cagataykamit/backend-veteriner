@@ -26,7 +26,7 @@ public sealed record PetSearchPetRow(
     string SpeciesName,
     string? Breed,
     PetGender? Gender,
-    bool IsNeutered,
+    bool? IsNeutered,
     DateOnly? BirthDate,
     PetStatus Status);
 

@@ -51,7 +51,10 @@ public sealed class PetConfiguration : IEntityTypeConfiguration<Pet>
         b.Property(x => x.HbsAnimalId)
             .HasMaxLength(Pet.MaxHbsAnimalIdLength);
 
-        b.Property(x => x.IsNeutered)
+        // null = bilinmiyor (hızlı kayıt ve içe aktarmada varsayılan).
+        b.Property(x => x.IsNeutered);
+
+        b.Property(x => x.BirthDateIsApproximate)
             .IsRequired()
             .HasDefaultValue(false);
 

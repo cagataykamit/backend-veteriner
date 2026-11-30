@@ -349,10 +349,18 @@ public static class ResultExtensions
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
 
+        // Yatış uygulama çizelgesi (süreç denetimi bulgu 38): kaydın durumu ile çakışma.
+        if (normalized is "hospitalizations.medicationdosealreadyrecorded" or "hospitalizations.medicationdosevoided"
+            or "hospitalizations.medicationorderstopped" or "hospitalizations.notactive")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
         // Yumuşak silme (ADR-054, CLIENT_PET_DELETION_API_CONTRACT.md): silinen kayda iş, açık işli kaydı silme ve geri yükleme
         // çakışmaları kaydın durumu ile çakışmadır.
         if (normalized is "clients.deleted" or "pets.deleted" or "clients.deleteblocked" or "pets.deleteblocked"
-            or "pets.clientdeleted" or "clients.restoreconflict")
+            or "pets.clientdeleted" or "clients.restoreconflict" or "clients.anonymizeblocked" or "clients.anonymized"
+            or "pets.anonymized")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }

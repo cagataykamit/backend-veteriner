@@ -40,6 +40,8 @@ public sealed class AppointmentMutationSequenceTests
     private readonly Mock<IAppointmentProjectionSnapshotFactory> _snapshotFactory = new();
     private readonly Mock<IAppointmentIntegrationEventOutbox> _eventOutbox = new();
 
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
+
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
         _appointmentsRead.Object,
@@ -92,6 +94,7 @@ public sealed class AppointmentMutationSequenceTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
         var result = await handler.Handle(
@@ -135,6 +138,7 @@ public sealed class AppointmentMutationSequenceTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
         var result = await handler.Handle(new RescheduleAppointmentCommand(appt.Id, SlotAlignedUtcPlusDays(3)), CancellationToken.None);
@@ -247,6 +251,7 @@ public sealed class AppointmentMutationSequenceTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
         var result = await handler.Handle(

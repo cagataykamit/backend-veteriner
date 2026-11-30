@@ -204,7 +204,9 @@ public sealed class GetAppointmentsCalendarQueryHandler
                 ReasonId: r.ReasonId,
                 Notes: r.Notes,
                 RoomResourceId: r.RoomResourceId,
-                EquipmentResourceId: r.EquipmentResourceId);
+                EquipmentResourceId: r.EquipmentResourceId,
+                OverriddenRules: AppointmentRuleOverrideNames.From(r.OverriddenRules),
+                OverrideReason: r.OverrideReason);
         }).ToList();
 
         return Result<IReadOnlyList<AppointmentCalendarItemDto>>.Success(WithState(await WithNamesAsync(tenantId, items, ct), utcNow));
@@ -235,6 +237,8 @@ public sealed class GetAppointmentsCalendarQueryHandler
                         Notes = d.Notes,
                         RoomResourceId = d.RoomResourceId,
                         EquipmentResourceId = d.EquipmentResourceId,
+                        OverriddenRules = AppointmentRuleOverrideNames.From(d.OverriddenRules),
+                        OverrideReason = d.OverrideReason,
                     }
                     : i with { VeterinarianUserId = null })
                 .ToList(),

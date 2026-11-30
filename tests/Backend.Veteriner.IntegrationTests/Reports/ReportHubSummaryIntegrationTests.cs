@@ -98,7 +98,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
     public async Task Hub_Summary_Should_Hide_Sections_Without_Permission()
     {
         var env = await SeedTenantAsync();
-        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read]);
+        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Payments.Create]);
         var unrelated = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Clients.Read]);
 
         var summary = await GetHubAsync(paymentsOnly, $"{Hub}?period=month&clinicId={env.ClinicId}");
@@ -117,6 +117,14 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         none.TodayCash.Should().BeNull();
         none.Collections.Should().BeNull();
         none.Attention.Should().Be(new ReportHubAttentionDto(null, null, null, null, null, null));
+
+        // Hekim: ücret ve ödeme okuma izni var ama para yönetmiyor (bulgu 64) — para kartları gelmez.
+        var veterinarianLike = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Charges.Read]);
+        var vet = await GetHubAsync(veterinarianLike, $"{Hub}?period=month&clinicId={env.ClinicId}");
+        vet.TodayCash.Should().BeNull();
+        vet.Collections.Should().BeNull();
+        vet.Turnover.Should().BeNull();
+        vet.Outstanding.Should().BeNull();
     }
 
     [Fact]

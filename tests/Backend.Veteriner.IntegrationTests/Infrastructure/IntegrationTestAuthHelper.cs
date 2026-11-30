@@ -104,7 +104,8 @@ internal static class IntegrationTestAuthHelper
         Guid tenantId,
         Guid clinicId,
         string permissionCode,
-        bool includeClinicClaimInJwt = false)
+        bool includeClinicClaimInJwt = false,
+        IReadOnlyList<string>? extraJwtPermissions = null)
     {
         var claim = await EnsureReadClaimForPermissionAsync(db, permissionCode);
 
@@ -123,6 +124,7 @@ internal static class IntegrationTestAuthHelper
             new("permission", permissionCode),
             new(VeterinerClaims.TenantId, tenantId.ToString("D"))
         };
+        claims.AddRange((extraJwtPermissions ?? []).Select(p => new Claim("permission", p)));
         if (includeClinicClaimInJwt)
         {
             claims.Add(new Claim(VeterinerClaims.ClinicId, clinicId.ToString("D")));
@@ -189,8 +191,9 @@ internal static class IntegrationTestAuthHelper
         IPasswordHasher hasher,
         Guid tenantId,
         Guid clinicId,
-        string permissionCode)
-        => SeedScopedListReaderAndIssueTokenAsync(db, jwt, hasher, tenantId, clinicId, permissionCode);
+        string permissionCode,
+        IReadOnlyList<string>? extraJwtPermissions = null)
+        => SeedScopedListReaderAndIssueTokenAsync(db, jwt, hasher, tenantId, clinicId, permissionCode, extraJwtPermissions: extraJwtPermissions);
 
     /// <summary>
     /// Reminders.Read yetkili non-tenant-wide kullanıcı; <see cref="UserTenant"/> var, <see cref="UserClinic"/> yok.
@@ -1441,6 +1444,7 @@ internal static class IntegrationTestAuthHelper
             _ when permissionCode == PermissionCatalog.Clinics.Read => EnsureIntegrationPermissionClaimAsync(db, "IntegrationClinicReader", permissionCode, "Clinics"),
             _ when permissionCode == PermissionCatalog.LabResults.Create => EnsureIntegrationPermissionClaimAsync(db, "IntegrationLabResultCreator", permissionCode, "LabResults"),
             _ when permissionCode == PermissionCatalog.LabResults.Update => EnsureIntegrationPermissionClaimAsync(db, "IntegrationLabResultUpdater", permissionCode, "LabResults"),
+            _ when permissionCode == PermissionCatalog.Hospitalizations.Update => EnsureIntegrationPermissionClaimAsync(db, "IntegrationHospitalizationUpdater", permissionCode, "Hospitalizations"),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(permissionCode),
                 permissionCode,

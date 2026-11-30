@@ -23,7 +23,7 @@ namespace Backend.IntegrationTests.Administrations;
 /// requestId tekrarı/yarışı, yetersiz stok geri alma, kesinleşmiş muayeneye gerekçeli sonradan ekleme ve iptal (stok iadesi / zarar, pasif ürün).
 /// </summary>
 [Collection("products-api")]
-public sealed class AdministrationsEndpointTests : IClassFixture<CustomWebApplicationFactory>
+public sealed partial class AdministrationsEndpointTests : IClassFixture<CustomWebApplicationFactory>
 {
     private static readonly string[] AllPermissions =
     {

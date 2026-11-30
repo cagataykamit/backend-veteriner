@@ -28,6 +28,8 @@ public sealed class AppointmentConcurrencyCommandHandlerTests
     private readonly Mock<IAppointmentProjectionSnapshotFactory> _snapshotFactory = new();
     private readonly Mock<IAppointmentIntegrationEventOutbox> _eventOutbox = new();
 
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
+
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
         _appointmentsRead.Object,
@@ -74,6 +76,7 @@ public sealed class AppointmentConcurrencyCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
         var result = await handler.Handle(

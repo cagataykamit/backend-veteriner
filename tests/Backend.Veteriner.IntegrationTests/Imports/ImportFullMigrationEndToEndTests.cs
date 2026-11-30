@@ -38,7 +38,7 @@ public sealed class ImportFullMigrationEndToEndTests : IClassFixture<CustomWebAp
     private static readonly string[] Permissions =
     [
         "Imports.Read", "Imports.Manage", "Imports.Commit", "Clients.Create", "Clients.Read", "Pets.Create", "Pets.Read",
-        "Vaccinations.Create", "Examinations.Create", "Examinations.Read", "Charges.Create", "Charges.Read", "Payments.Read",
+        "Vaccinations.Create", "Examinations.Create", "Examinations.Read", "Charges.Create", "Charges.Read", "Payments.Read", "Payments.Create",
         "Appointments.Create", "Appointments.Read", "Products.Create", "Products.Read",
     ];
 

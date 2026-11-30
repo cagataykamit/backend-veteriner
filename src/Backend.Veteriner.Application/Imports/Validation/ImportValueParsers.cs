@@ -191,15 +191,17 @@ public static class ImportValueParsers
         return (null, false);
     }
 
-    /// <summary>Boş → <c>(false, true)</c>; tanınmayan → <c>(false, false)</c>.</summary>
-    public static (bool Value, bool Recognized) ParseNeutered(string? value)
+    /// <summary>Boş → <c>(null, true)</c> (bilinmiyor); tanınmayan → <c>(null, false)</c>.</summary>
+    public static (bool? Value, bool Recognized) ParseNeutered(string? value)
     {
         var key = ImportTextFolding.Fold(value);
-        if (key.Length == 0 || FalseValues.Contains(key))
+        if (key.Length == 0)
+            return (null, true);
+        if (FalseValues.Contains(key))
             return (false, true);
         if (TrueValues.Contains(key))
             return (true, true);
-        return (false, false);
+        return (null, false);
     }
 
     /// <summary>

@@ -73,7 +73,7 @@ Müşteri kartındaki "Portal" bölümü: bağ durumu ve davet listesi (son 20 d
 
 - `canInvite`: müşteri davet kuralına uyuyor **ve** aktif bağı yok. Değilse `inviteBlockedCode` (`OwnerPortal.ClientEmailMissing`, `OwnerPortal.ClientOptedOut`, `OwnerPortal.ClientNotInvitable`, `OwnerPortal.AlreadyLinked`). Paket portalı içermiyorsa (2026-11-16'dan beri tüm paketler içerir; bugün yalnız abonelik kaydı olmayan kiracı) önce `Subscriptions.FeatureNotInPlan`: yeni davet (§4.2) 403, bekleyen davetin önizleme ve kabulü (§5.2, §5.3) 404; mevcut bağda okuma kapanır, sahip hakları açık kalır (§12.1, `PLAN_FEATURES_API_CONTRACT.md`).
 - Davet `status`: `Pending`, `Accepted`, `Revoked`, `Expired` (bekleyen ama süresi geçmiş; hesaplanır).
-- Bağ `closeReason`: kapalı bağda `ClinicClosed` (personel kapattı) ya da `OwnerAccountDeleted` (hasta sahibi hesabını sildi, §5.10); aktif bağda `null`. Silinen hesabın bağında `accountEmail` `null` döner; tarih `closedAtUtc`'dir.
+- Bağ `closeReason`: kapalı bağda `ClinicClosed` (personel kapattı), `OwnerAccountDeleted` (hasta sahibi hesabını sildi, §5.10), `ClientDeleted` (klinik müşteriyi sildi, ADR-054) ya da `ClientAnonymized` (klinik müşteriyi KVKK talebiyle anonimleştirdi, ADR-055; `CLIENT_ANONYMIZATION_API_CONTRACT.md`); aktif bağda `null`. Silinen hesabın bağında `accountEmail` `null` döner; tarih `closedAtUtc`dir.
 
 ### 4.2 `POST /api/v1/clients/{clientId}/portal-invites`
 
@@ -333,7 +333,7 @@ Detay örneği:
 
 - `breedName`: katalog ırkı varsa onun adı, yoksa serbest metin ırk; ikisi de yoksa `null`. `gender`: `Male`/`Female`/`null`. `status`: `Active`/`Deceased`. `weightKg`: listede hasta profilindeki kilo; ayrıntıda (`GET …/pets/{petId}`) son kilo ölçülmüş muayenenin kilosu, yoksa profil kilosu (kg; 2026-11-22) veya `null`.
 
-Detay: liste öğesi + `isNeutered` (bool), `colorName` (katalog rengi veya `null`). Karne/küpe ve özel protokol numarası, uyarı bayrakları/notu, klinik notu, vefat tarihi **dönmez**.
+Detay: liste öğesi + `isNeutered` (bool?; `null` = bilinmiyor), `colorName` (katalog rengi veya `null`). Karne/küpe ve özel protokol numarası, uyarı bayrakları/notu, klinik notu, vefat tarihi **dönmez**.
 
 ### 6.3 `GET /links/{linkId}/pets/{petId}/vaccinations`
 
@@ -543,6 +543,8 @@ Durum geçişleri: `Open → InProgress | Completed | Rejected | Cancelled (sahi
   "handledByUserId": null, "handledAtUtc": null, "responseNote": null }
 ```
 
+`clientId` panelde müşteri kartına bağlantıdır (süreç denetimi bulgu 54). Silme (`Erasure`) talebi müşteri kartındaki anonimleştirme aracıyla tamamlanabilir: `POST /clients/{id}/anonymize` gövdesindeki `dataRequestId` + `responseNote` talebi aynı işlemde kapatır ve bu bölümdeki yanıt e-postasını gönderir (`CLIENT_ANONYMIZATION_API_CONTRACT.md`).
+
 | Kod | HTTP |
 |---|---|
 | `PortalInbox.DataRequestNotFound` | 404 |
@@ -700,3 +702,7 @@ Tablo `OwnerPushDevices`: `Id`, `OwnerAccountId` (FK, hesap silinince cascade), 
 |---|---|---|
 | PUT | `/api/portal/v1/me/push-devices` | Portal |
 | POST | `/api/portal/v1/me/push-devices/revoke` | Portal |
+
+### 6.4 Bakım ve taburcu talimatları (2026-11-30, süreç denetimi bulgu 41)
+
+`GET /api/portal/v1/links/{linkId}/pets/{petId}/care-instructions` → `PortalCareInstructionDto[]` (`id`, `text`, `createdAtUtc`, `updatedAtUtc`, `hospitalizationAdmittedAtUtc`, `hospitalizationDischargedAtUtc`). Bağın müşterisinin hayvanı değilse `404 Portal.Pets.NotFound`. En yeni önce, en çok 20; iptal edilmiş yatışın talimatı dönmez. Oluşturan kullanıcı ve kayıt sürümü dönmez.

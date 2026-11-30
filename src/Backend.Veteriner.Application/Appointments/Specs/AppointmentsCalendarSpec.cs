@@ -15,7 +15,9 @@ public sealed record AppointmentCalendarRow(
     Guid? ReasonId = null,
     string? Notes = null,
     Guid? RoomResourceId = null,
-    Guid? EquipmentResourceId = null);
+    Guid? EquipmentResourceId = null,
+    AppointmentRuleOverrides OverriddenRules = AppointmentRuleOverrides.None,
+    string? OverrideReason = null);
 
 public sealed class AppointmentsCalendarSpec : Specification<Appointment, AppointmentCalendarRow>
 {
@@ -49,7 +51,9 @@ public sealed class AppointmentsCalendarSpec : Specification<Appointment, Appoin
             a.ReasonId,
             a.Notes,
             a.RoomResourceId,
-            a.EquipmentResourceId));
+            a.EquipmentResourceId,
+            a.OverriddenRules,
+            a.OverrideReason));
     }
 }
 
@@ -63,7 +67,8 @@ public sealed class AppointmentCalendarDetailsByIdsSpec : Specification<Appointm
         var ids = appointmentIds.ToArray();
         Query.AsNoTracking();
         Query.Where(a => a.TenantId == tenantId && ids.Contains(a.Id));
-        Query.Select(a => new AppointmentCalendarDetailsRow(a.Id, a.VeterinarianUserId, a.ReasonId, a.Notes, a.RoomResourceId, a.EquipmentResourceId));
+        Query.Select(a => new AppointmentCalendarDetailsRow(
+            a.Id, a.VeterinarianUserId, a.ReasonId, a.Notes, a.RoomResourceId, a.EquipmentResourceId, a.OverriddenRules, a.OverrideReason));
     }
 }
 
@@ -73,7 +78,9 @@ public sealed record AppointmentCalendarDetailsRow(
     Guid? ReasonId,
     string? Notes,
     Guid? RoomResourceId = null,
-    Guid? EquipmentResourceId = null);
+    Guid? EquipmentResourceId = null,
+    AppointmentRuleOverrides OverriddenRules = AppointmentRuleOverrides.None,
+    string? OverrideReason = null);
 
 /// <summary>Takvimdeki randevu nedenlerinin adı (pasif neden de adıyla görünür).</summary>
 public sealed class AppointmentReasonNamesByIdsSpec : Specification<AppointmentReason, AppointmentReasonNameRow>

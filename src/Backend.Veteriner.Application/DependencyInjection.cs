@@ -75,6 +75,8 @@ public static class DependencyInjection
         services.AddScoped<ClinicDefinitionAccess>();
         services.AddScoped<VaccinationScheduleReader>();
         services.AddScoped<AppointmentAssignment>();
+        // Gerekçeli planlama kuralı aşma (süreç denetimi bulgu 5/52).
+        services.AddScoped<AppointmentScheduleOverridePolicy>();
         services.AddScoped<AppointmentAvailabilityService>();
         services.AddScoped<OnlineBookingClinicResolver>();
         services.AddScoped<AppointmentOwnerLinkIssuer>();
@@ -83,6 +85,8 @@ public static class DependencyInjection
 
         // Müşteri/hasta yumuşak silme engelleri (ADR-054 K5).
         services.AddScoped<Clients.Deletion.RecordDeletionBlockerReader>();
+        // KVKK anonimleştirme önizleme sayıları (ADR-055 K4).
+        services.AddScoped<Clients.Anonymization.ClientAnonymizationCounter>();
 
         // Bekleme listesi (TIER-018): teklif gönderimi, panel erişimi, kabul bağlantısı ve işleyici.
         services.AddScoped<Waitlist.WaitlistOfferService>();

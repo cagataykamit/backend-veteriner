@@ -18,7 +18,8 @@ internal static class AppointmentWorkingHoursValidation
         DateTime scheduledAtUtc,
         int durationMinutes,
         IReadOnlyList<ClinicWorkingHour> clinicHoursRows,
-        ClinicAppointmentSettings? settings)
+        ClinicAppointmentSettings? settings,
+        AppointmentScheduleOverride? scheduleOverride = null)
     {
         var localStart = ToClinicLocal(scheduledAtUtc);
         var localEnd = localStart.AddMinutes(durationMinutes);
@@ -32,6 +33,13 @@ internal static class AppointmentWorkingHoursValidation
         if (!(settings?.EnforceWorkingHours ?? ClinicAppointmentSettings.DefaultEnforceWorkingHours))
             return Result.Success();
 
+        var hours = ValidateHours(localStart, localEnd, clinicHoursRows);
+        return scheduleOverride?.Check(hours) ?? hours;
+    }
+
+    /// <summary>Gün, saat ve mola; gerekçeli aşmaya açık kısım (<see cref="AppointmentScheduleOverride"/>).</summary>
+    private static Result ValidateHours(DateTime localStart, DateTime localEnd, IReadOnlyList<ClinicWorkingHour> clinicHoursRows)
+    {
         var day = localStart.DayOfWeek;
         var source = ClinicWorkingHoursDefaults.Effective(clinicHoursRows);
 

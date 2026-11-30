@@ -44,7 +44,7 @@ public sealed record ExternalPetDto(
     string? Breed,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetGender? Gender,
     DateOnly? BirthDate,
-    bool IsNeutered,
+    bool? IsNeutered,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetStatus Status,
     DateTime ChangedAtUtc,
     DateTime? DeletedAtUtc) : IExternalRecord;

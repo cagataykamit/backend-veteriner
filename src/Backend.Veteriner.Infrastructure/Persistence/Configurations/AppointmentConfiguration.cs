@@ -40,6 +40,10 @@ public sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appointm
         b.Property(x => x.Notes)
             .HasMaxLength(Appointment.MaxNotesLength);
 
+        // Gerekçeli kural aşma (süreç denetimi bulgu 5/52): bayrak kümesi int, gerekçe sınırlı metin.
+        b.Property(x => x.OverriddenRules).IsRequired().HasConversion<int>().HasDefaultValue(AppointmentRuleOverrides.None);
+        b.Property(x => x.OverrideReason).HasMaxLength(Appointment.OverrideReasonMaxLength);
+
         b.Property(x => x.ReasonId);
         b.Property(x => x.VeterinarianUserId);
         b.Property(x => x.OwnerConfirmedAtUtc);

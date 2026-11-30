@@ -215,6 +215,55 @@ public sealed class QuickRegisterIntegrationTests : IClassFixture<CustomWebAppli
         (await verifyDb.Clients.AsNoTracking().SingleAsync(c => c.Id == id)).TenantId.Should().Be(defaultTenantId);
     }
 
+    [Fact]
+    public async Task QuickRegister_Should_Store_Optional_Email_Unknown_Neutered_And_Approximate_Birth_Date()
+    {
+        var http = await CreateClientAsync(BothPermissions);
+        var email = $"qr-{Guid.NewGuid():N}@example.com";
+
+        var response = await http.PostAsJsonAsync("/api/v1/clients/quick-register", new
+        {
+            fullName = UniqueName(),
+            phone = "0555 333 44 55",
+            petName = "Pamuk",
+            speciesId = GetSpeciesId(),
+            email,
+            approximateAgeMonths = 30,
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var result = (await response.Content.ReadFromJsonAsync<QuickRegisterClientResultDto>())!;
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Clients.AsNoTracking().SingleAsync(c => c.Id == result.ClientId)).Email.Should().Be(email);
+        var pet = await db.Pets.AsNoTracking().SingleAsync(p => p.Id == result.PetId);
+        pet.IsNeutered.Should().BeNull("bilinmeyen kısırlaştırma 'Hayır' yazılmaz");
+        pet.BirthDateIsApproximate.Should().BeTrue();
+        pet.BirthDate!.Value.Day.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task QuickRegister_Should_Reject_Birth_Date_Together_With_Approximate_Age_Without_Creating_Client()
+    {
+        var http = await CreateClientAsync(BothPermissions);
+        var name = UniqueName();
+
+        var response = await http.PostAsJsonAsync("/api/v1/clients/quick-register", new
+        {
+            fullName = name,
+            phone = "0555 333 44 66",
+            petName = "Pamuk",
+            speciesId = GetSpeciesId(),
+            birthDate = new DateOnly(2024, 1, 1),
+            approximateAgeMonths = 12,
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Clients.AsNoTracking().AnyAsync(c => c.FullName == name)).Should().BeFalse();
+    }
+
     // ---- Yardımcılar ----
 
     private static string UniqueName() => $"Qr Musteri {Guid.NewGuid():N}"[..28];

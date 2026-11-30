@@ -34,7 +34,8 @@ public sealed class PetsForClientDataExportSpec : Specification<Pet, ClientDataE
             p.PassportOrTagNumber,
             p.Status,
             p.DeceasedOn,
-            p.HbsAnimalId));
+            p.HbsAnimalId,
+            p.BirthDateIsApproximate));
     }
 }
 

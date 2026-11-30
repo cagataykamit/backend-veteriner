@@ -193,6 +193,8 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<HospitalizationWard> HospitalizationWards => Set<HospitalizationWard>();
     public DbSet<HospitalizationRoom> HospitalizationRooms => Set<HospitalizationRoom>();
     public DbSet<CareInstruction> CareInstructions => Set<CareInstruction>();
+    public DbSet<HospitalizationMedicationOrder> HospitalizationMedicationOrders => Set<HospitalizationMedicationOrder>();
+    public DbSet<HospitalizationMedicationDose> HospitalizationMedicationDoses => Set<HospitalizationMedicationDose>();
     public DbSet<VitalMeasurement> VitalMeasurements => Set<VitalMeasurement>();
     public DbSet<OwnerExplanation> OwnerExplanations => Set<OwnerExplanation>();
     public DbSet<TenantBillingProfile> TenantBillingProfiles => Set<TenantBillingProfile>();

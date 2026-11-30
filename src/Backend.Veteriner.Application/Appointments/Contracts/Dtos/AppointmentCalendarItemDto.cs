@@ -14,6 +14,8 @@ namespace Backend.Veteriner.Application.Appointments.Contracts.Dtos;
 /// <param name="RoomResourceName">Odanın adı (pasif oda da adıyla); bulunamazsa boş.</param>
 /// <param name="EquipmentResourceId">Randevunun cihazı; yoksa boş.</param>
 /// <param name="EquipmentResourceName">Cihazın adı; bulunamazsa boş.</param>
+/// <param name="OverriddenRules">Gerekçeyle aşılan planlama kuralları (süreç denetimi bulgu 5/52); boşsa randevu kurallara uyar. Takvim işaretler.</param>
+/// <param name="OverrideReason">Aşma gerekçesi.</param>
 public sealed record AppointmentCalendarItemDto(
     Guid Id,
     Guid ClinicId,
@@ -35,4 +37,6 @@ public sealed record AppointmentCalendarItemDto(
     Guid? RoomResourceId = null,
     string? RoomResourceName = null,
     Guid? EquipmentResourceId = null,
-    string? EquipmentResourceName = null);
+    string? EquipmentResourceName = null,
+    IReadOnlyList<string>? OverriddenRules = null,
+    string? OverrideReason = null);

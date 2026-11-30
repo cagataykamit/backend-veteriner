@@ -11,4 +11,7 @@ public enum OwnerAccountClientLinkCloseReason
 
     /// <summary>Klinik müşteriyi sildi (ADR-054 K9); geri yükleme bağı açmaz.</summary>
     ClientDeleted = 2,
+
+    /// <summary>Klinik müşteriyi KVKK talebiyle anonimleştirdi (ADR-055 K2); geri alınamaz.</summary>
+    ClientAnonymized = 3,
 }

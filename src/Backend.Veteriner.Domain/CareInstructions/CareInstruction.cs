@@ -23,6 +23,18 @@ public sealed class CareInstruction : AggregateRoot, IClinicScoped, ITenantOwned
     public Guid? UpdatedByUserId { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
 
+    /// <summary>Talimatın hasta sahibine son e-postayla gönderildiği an (süreç denetimi bulgu 41); alıcı adresi saklanmaz.</summary>
+    public DateTime? LastEmailedAtUtc { get; private set; }
+
+    public Guid? LastEmailedByUserId { get; private set; }
+
+    /// <summary>E-posta gönderimi kaydedilir (talimat metni değişmez, satır sürümü değişir).</summary>
+    public void MarkEmailed(Guid userId, DateTime utcNow)
+    {
+        LastEmailedAtUtc = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        LastEmailedByUserId = userId;
+    }
+
     /// <summary>SQL Server rowversion — eşzamanlı güncelleme için.</summary>
     public byte[] RowVersion { get; private set; } = default!;
 

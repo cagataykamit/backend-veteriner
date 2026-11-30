@@ -112,7 +112,7 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
     public async Task GetPayments_Should_Return400_PaymentsReportDateRangeInvalid_When_FromAfterTo()
     {
         var client = _factory.CreateClient();
-        var (_, _, token) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read" });
+        var (_, _, token) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read", "Payments.Create" });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var response = await client.GetAsync(
             "/api/v1/reports/payments" + Query(new DateTime(2026, 6, 2, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
@@ -124,7 +124,7 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
     public async Task GetPayments_Should_Return400_PaymentsReportRangeTooLong_When_SpanExceedsMax()
     {
         var client = _factory.CreateClient();
-        var (_, _, token) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read" });
+        var (_, _, token) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read", "Payments.Create" });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var from = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var to = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -290,7 +290,7 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
         var q = Query(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 11, 30, 23, 59, 59, DateTimeKind.Utc));
         (await client.GetAsync($"/api/v1/reports/appointments{q}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        var (_, _, noPerm) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read" });
+        var (_, _, noPerm) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read", "Payments.Create" });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noPerm);
         (await client.GetAsync($"/api/v1/reports/appointments{q}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
@@ -339,7 +339,7 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
         var q = Query(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 31, 23, 59, 59, DateTimeKind.Utc));
         (await client.GetAsync($"/api/v1/reports/examinations{q}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        var (_, _, noPerm) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read" });
+        var (_, _, noPerm) = await SeedTenantAndIssueTokenAsync(new[] { "Payments.Read", "Payments.Create" });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noPerm);
         (await client.GetAsync($"/api/v1/reports/examinations{q}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
@@ -489,7 +489,8 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
         await db.SaveChangesAsync();
 
         var token = await IntegrationTestAuthHelper.SeedReportReaderAndIssueTokenAsync(
-            db, jwt, hasher, tenant.Id, clinic.Id, PermissionCatalog.Payments.Read);
+            db, jwt, hasher, tenant.Id, clinic.Id, PermissionCatalog.Payments.Read,
+            extraJwtPermissions: [PermissionCatalog.Payments.Create]);
         return new PaymentWindowSeed(tenant.Id, token, inside.Id, early.Id, late.Id);
     }
 
@@ -524,12 +525,13 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
         if (tenantWideAdmin)
         {
             token = await IntegrationTestAuthHelper.SeedTenantWideAdminAndIssueTokenAsync(
-                db, jwt, hasher, tenant.Id, [PermissionCatalog.Payments.Read]);
+                db, jwt, hasher, tenant.Id, [PermissionCatalog.Payments.Read, PermissionCatalog.Payments.Create]);
         }
         else
         {
             token = await IntegrationTestAuthHelper.SeedReportReaderAndIssueTokenAsync(
-                db, jwt, hasher, tenant.Id, clinic.Id, PermissionCatalog.Payments.Read);
+                db, jwt, hasher, tenant.Id, clinic.Id, PermissionCatalog.Payments.Read,
+            extraJwtPermissions: [PermissionCatalog.Payments.Create]);
         }
 
         return new SinglePaymentSeed(tenant.Id, token, payment.Id);
@@ -560,7 +562,8 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
         await db.SaveChangesAsync();
 
         var token = await IntegrationTestAuthHelper.SeedReportReaderAndIssueTokenAsync(
-            db, jwt, hasher, tenant.Id, clinic.Id, PermissionCatalog.Payments.Read);
+            db, jwt, hasher, tenant.Id, clinic.Id, PermissionCatalog.Payments.Read,
+            extraJwtPermissions: [PermissionCatalog.Payments.Create]);
         return (tenant.Id, token);
     }
 
@@ -608,6 +611,7 @@ public sealed class ReportsEndpointTests : IClassFixture<CustomWebApplicationFac
         var claims = new List<Claim>
         {
             new("permission", "Payments.Read"),
+            new("permission", "Payments.Create"),
             new(VeterinerClaims.TenantId, tenant.Id.ToString("D"))
         };
         var (token, _, _) = jwt.Create(user.Id, user.Email, Array.Empty<string>(), claims);

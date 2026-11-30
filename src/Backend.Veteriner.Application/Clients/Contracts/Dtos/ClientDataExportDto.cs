@@ -81,12 +81,13 @@ public sealed record ClientDataExportPetDto(
     string? Breed,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetGender? Gender,
     DateOnly? BirthDate,
-    bool IsNeutered,
+    bool? IsNeutered,
     string? MicrochipNumber,
     string? PassportOrTagNumber,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetStatus Status,
     DateOnly? DeceasedOn,
-    string? HbsAnimalId);
+    string? HbsAnimalId,
+    bool BirthDateIsApproximate = false);
 
 public sealed record ClientDataExportAppointmentDto(
     DateTime ScheduledAtUtc,

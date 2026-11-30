@@ -113,6 +113,8 @@ public sealed class UpdatePetCommandHandler : IRequestHandler<UpdatePetCommand, 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         if (request.BirthDate.HasValue && request.BirthDate.Value > DateOnly.FromDateTime(utcNow))
             return Result.Failure("Pets.BirthDateInFuture", "Doğum tarihi gelecekte olamaz.");
+        var (birthDate, birthDateIsApproximate) = PetBirthDateInput.Resolve(
+            request.BirthDate, request.BirthDateIsApproximate, request.ApproximateAgeMonths, utcNow);
 
         var nameKey = Pet.NormalizeNameForDuplicateCheck(request.Name);
         var duplicate = await _petsRead.FirstOrDefaultAsync(
@@ -132,7 +134,7 @@ public sealed class UpdatePetCommandHandler : IRequestHandler<UpdatePetCommand, 
             request.Name,
             request.SpeciesId,
             request.Breed,
-            request.BirthDate,
+            birthDate,
             request.BreedId,
             request.Gender,
             request.ColorId,
@@ -142,7 +144,8 @@ public sealed class UpdatePetCommandHandler : IRequestHandler<UpdatePetCommand, 
             request.PassportOrTagNumber,
             request.SpecialProtocolNumber,
             request.IsNeutered,
-            request.PatternId);
+            request.PatternId,
+            birthDateIsApproximate);
 
         try
         {

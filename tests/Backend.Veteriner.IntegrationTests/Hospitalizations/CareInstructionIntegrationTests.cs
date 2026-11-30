@@ -15,7 +15,7 @@ namespace Backend.IntegrationTests.Hospitalizations;
 
 /// <summary>Bakım talimatı (CareInstruction): yazma, RowVersion/409, bağ doğrulaması, izin ve klinik kapsamı (Aşama 7 Dilim 2).</summary>
 [Collection("pilot-smoke-api")]
-public sealed class CareInstructionIntegrationTests : IClassFixture<CustomWebApplicationFactory>
+public sealed partial class CareInstructionIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private readonly CustomWebApplicationFactory _factory;
 
