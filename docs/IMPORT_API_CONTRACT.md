@@ -21,6 +21,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ADR-014 K8 (ürün deposu), `ASAMA9
 | E-vet geçmiş görevleri (ADR-048 eki, 2026-11-12) | Randevu Listesi'nde geçmişte kalan aşı dışı görev (tamamlanmış ya da gelinmemiş) klinik geçmiş satırına çevrilir; bu satırların `rowNumber` değeri `1.000.000 + Excel satırı` (bölüm 13.2) | **Uygulandı** (migration yok) |
 | E-vet aynı hayvanın kayıtları (2026-11-14) | Sahibi değişen hayvanın eski kayıtları (aynı protokol ya da mikroçip, zincir dahil) ve aynı sahipteki kopya kayıt tek hastada birleşir: geçmişi ona bağlanır, vefat olarak gelmez (bölüm 13.2) | **Uygulandı** (migration yok) |
 | Kolayvet dışa aktarmaları (2026-11-28) | `sourceProfile = Kolayvet` yeniden açıldı; tekrarlanan `kolayvetFiles` alanıyla Müşteri Listesi, Hasta Listesi, Aşı Takvimi ve Hasta Listesi (Detaylı) `.xlsx` dosyaları; aşı serisi anahtarı `Karma 2 Aşısı` biçimini de çözer (bölüm 15) | **Uygulandı** (migration yok) |
+| Kolayvet denetimi (2026-11-30) | Hiçbir satır sessizce düşmez: aktarılmayan satır nedeniyle `Imports.SourceRowNotTransferred` (atlanacak); yapılmamış ve tarihi geçmiş aşı gecikmiş planlı aşı (`Scheduled`); mükerrer aşı anahtarında doz numarası; özgün aşı adı notta; Lokasyon → adres; cep olmayan telefon nota; mükerrer kart bakiyesi ilk karta; yeni uç `GET .../overdue-vaccinations`; yeni kodlar §8 (bölüm 6.1, 6.3, 7.16, 15.4) | **Uygulandı** (migration yok) |
 | Eksik alanlar (2026-11-12) | Müşteri `Not`; ürün `KdvOrani`, `AlisFiyati`; E-vet müşteri açıklaması/meslek/doğum tarihi/ikinci telefon/kayıt tarihi, hasta kayıt tarihi ve işaretleri, aşı SKT'si, ürün KDV'si ve alış fiyatı (bölüm 4.3, 13.2) | **Uygulandı** (migration `AddProductTaxAndClientNotes`) |
 | Dosya notları (2026-11-16) | `warnings[]` öğesine isteğe bağlı satır alanları (`severity`, `count`, `unit`, `title`, `source`, `parts`, `outcome`, `example`, `target`); E-vet notlarına tür başına kod; notlar partiye yazılır ve parti ayrıntısıyla döner (bölüm 7.2.1) | **Uygulandı** (migration `AddImportBatchWarnings`) |
 | Geri alma süresi ve sade liste (2026-11-16) | Geri alma uygulamadan sonra 30 gün açık, sonra aktarma kesinleşir (`409 Imports.RollbackWindowClosed`); parti nesnesinde `canRollback`, `rollbackDeadlineUtc`; liste varsayılan olarak kapanmış partileri (`RolledBack`, `Discarded`, `Expired`) göstermez, `includeClosed=true` ile gelir (bölüm 7.5, 7.11, 7.12, 9.1) | **Uygulandı** (migration yok) |
@@ -317,7 +318,7 @@ Karşılaştırma **mevcut oluşturma kurallarıyla aynı** anahtarlarla yapıl�
 | Aynı müşteri + aynı hayvan adı + aynı tür dosyada iki kez | İkinci satır birincisine birleştirilir (`DuplicateInFile`). |
 | Kiracıda aynı müşteri + ad + tür hayvan var | Mevcutla eşleşir (`Matched`), aşılar buna bağlanır; hayvan alanları güncellenmez. |
 | Aynı mikroçip dosyada/kiracıda **başka** hastada | **Hata** `Imports.MicrochipConflict` `[K10]` (mevcut sistemde benzersizlik kuralı yoktur; içe aktarma kirli kopya yaymaz). |
-| Aynı hasta + aynı aşı tanımı + aynı uygulama günü (dosyada veya kiracıda) | Atlandı, `DuplicateVaccination` (uyarı değil, bilgi). |
+| Aynı hasta + aynı aşı tanımı + aynı uygulama günü + aynı doz numarası dosyada iki kez, ya da kiracıda o gün o tanımla kayıt var | Atlandı, `DuplicateVaccination` (uyarı değil, bilgi). Doz numarası adın sonundaki sayıdır (`Lösemi 1` ≠ `Lösemi 2`; `ImportValueResolver.VaccineDoseNumber`, 2026-11-30); kiracıdaki her aynı gün kaydı dosyanın bir satırını karşılar (bölüm 15.4). |
 
 Mevcutla eşleşen kayıtlar geri almada **silinmez** (bölüm 9).
 
@@ -327,7 +328,7 @@ Doğrulama sonrası her satır: `Valid`, `Warning` (aktarılır, not düşülür
 
 ### 6.3 Aşı geçmişi: tarih penceresi ve hatırlatma etkisi (açık kural)
 
-- İçe aktarılan aşılar yalnız `Status = Applied`, `ExaminationId = null`. **`Scheduled` aşı içe aktarmayla oluşmaz.**
+- İçe aktarılan aşılar `ExaminationId = null`. Genel Excel şablonundan yalnız `Status = Applied` gelir. **İstisna (2026-11-30):** dosya dönüştürücüleri (E-vet, Kolayvet) eski programda hiç yapılmamış ve tarihi geçmiş aşıyı `Scheduled` yazar (planlanan tarih `DueAtUtc`, geçmişte olabilir: gecikmiş planlı aşı; bölüm 15.4).
 - Günlük aşı girişindeki "uygulama en fazla 7 gün öncesine" penceresi (`VaccinationAppliedAtWindow`) içe aktarmada **uygulanmaz** (geçmiş geçmiştir); onun yerine 4.3'teki kurallar geçerlidir (gelecek yok, ≥ 1990-01-01). Günlük giriş penceresi **gevşetilmez**; içe aktarma kuralı yalnız içe aktarma kodunda yaşar. Durum/tarih tutarlılığı mevcut `VaccinationStatusDateRules` (Applied dalı) ile doğrulanır.
 - **Hatırlatma e-postaları içe aktarılan kayıtlar için otomatik GİTMEZ.** Her içe aktarılan `Vaccination` kaydı `ImportBatchId` taşır; `ReminderProcessorService` aşı hatırlatma adaylarından, partisinin `remindersReleasedAtUtc` değeri **boş** olan kayıtları dışlar. Hatırlatma ancak yönetici `POST .../release-reminders` ile açıkça serbest bırakınca değerlendirilir; o zaman da yalnız `DueAtUtc` gelecekte kalanlar (mevcut kural) ve yalnız müşterisi e-postalı olanlar için gönderim hesaplanır. Önizleme bunun etkisini önceden verir (`reminderImpact`).
 - Hastanın bir sonraki aşı tarihi `DueAtUtc` olarak saklanır; bu, uygulama ekranlarındaki "sonraki aşı" gösterimlerini besler, hatırlatma serbest bırakılmasa da görünür.
@@ -393,7 +394,11 @@ Kural kodları, önem dereceleri ve varsayılan mesajlar kodda **tek yerde** tan
 | `Imports.OwnerRowInvalid` | Error | Sahip müşteri satırı hatalı olduğundan hasta aktarılamaz. Mesaj asıl nedeni taşır: `Müşteri aktarılmadı: <müşteri satırının ilk hatası> (Müşteriler satır N)` (2026-11-14). |
 | `Imports.PetNotFound` | Error | Aşı satırının hastası dosyada veya kiracıda bulunamadı / belirsiz. |
 | `Imports.PetRowInvalid` | Error | Hasta satırı hatalı olduğundan aşı / klinik geçmiş / randevu aktarılamaz. Mesaj asıl nedeni taşır: `Hasta aktarılmadı: <hasta satırının ilk hatası> (Hastalar satır N)` (2026-11-14). |
-| `Imports.DuplicateVaccination` | Info | Aynı hasta + aynı aşı tanımı + aynı uygulama günü dosyada önceden var veya kiracıda kayıtlı; eylem `Skip`. |
+| `Imports.DuplicateVaccination` | Info | Aynı hasta + aynı aşı tanımı + aynı uygulama günü (+ aynı doz numarası) dosyada önceden var veya kiracıda kayıtlı; eylem `Skip`. |
+| `Imports.ScheduledVaccinationOverdue` | Info | Dönüştürücü satırı (`Durum = Planlı`): eski programda yapılmamış, tarihi geçmiş aşı; gecikmiş planlı aşı olarak aktarılır (2026-11-30). |
+| `Imports.PlannedVaccineCovered` | Info | Planlı satır: kiracıda aynı aşı plan günü ya da sonra yapılmış veya aynı güne planlı; eylem `Skip` (atlama nedeni, "zaten var"). |
+| `Imports.SourceRowNotTransferred` | Info | Dönüştürücünün kaynakta görüp aktarmadığı satır (`AktarilmamaNedeni` dolu); mesaj nedendir; eylem `Skip`; atlananlar raporunda listelenir (2026-11-30). |
+| `Imports.BalanceMergedFromDuplicate` | Info | Dosyadaki mükerrer müşteri kartının bakiyesi ilk karta eklendi (iki satıra da tutarıyla, 2026-11-30). |
 | `Imports.TaxIdInvalid` | Warning | `KimlikNo` geçerli 11 haneli TCKN veya 10 haneli VKN değil; fatura bilgisi boş aktarılır (`value` özgün). |
 | `Imports.StatusUnrecognized` | Warning | Müşteri (`Aktif`/`Pasif`) veya hasta (`Aktif`/`Vefat`/`Ölü`) durumu tanınmadı; aktif aktarılır. |
 | `Imports.InactiveClient` | Info | Eski programda pasif müşteri; hatırlatma istemiyor olarak işaretlenir. |
@@ -752,6 +757,10 @@ Uygulama (arka plan): müşteri → hasta → aşı sırası; **sahip bazlı** i
 
 `verified` profil düzeyinde yalnız tüm eşlemeler doğrulandıysa `true`'dur (eşlemesiz profil doğrulanmış sayılmaz). Sıra sabittir. İçerik bölüm 4.5.
 
+### 7.16 `GET /imports/batches/{id}/overdue-vaccinations?format=xlsx|csv` (2026-11-30)
+
+"Eski programdan gelen gecikmiş aşılar" (ADR-028 eki): partinin oluşturduğu aşılardan bugün gecikmiş olanlar, **yaşına bakılmadan** (`VaccinationOverdueScope.All`): gecikmiş planlı aşı ve karşılanmamış sonraki doz; vefat eden hastanınki ve sonradan karşılanan doz çıkmaz. `Imports.Read`; parti görünürlüğü §7.5 ile aynı (`404 Imports.BatchNotFound`). `format` varsayılan `xlsx`, `csv` UTF-8 BOM'lu `;` ayırıcılı. Sütunlar: `Müşteri`, `Telefon`, `Hasta`, `Aşı`, `Vade` (`gg.aa.yyyy`), `Gecikme (gün)`, `Kayıt` (`Planlı aşı (eski programda yapılmamış)` | `Sonraki doz`); müşteri adı, hasta, vade sırasıyla. Gecikmiş yoksa tek satırlık açıklama. Dosya adı `vetinity-eski-programdan-gecikmis-asilar.xlsx|csv`; `Cache-Control: no-store`; indirme audit'e yazılır (`ImportBatch.OverdueVaccinations`, satır verisi yok). Hücreler formül enjeksiyonuna karşı güvenli yazılır. Parti geri alındıysa kayıt kalmadığından liste boştur.
+
 ## 8) Hata kodları
 
 | HTTP | Kod | Durum |
@@ -1094,7 +1103,7 @@ Pilot klinik E-vet SMART'tan geliyor. E-vet'in en zengin dışa aktarması **Gen
 | Görev | Sonuç |
 |---|---|
 | `Aşı Paketi` dolu ve `Durum = Tamamlandı` (görev tipi `Aşılama` ya da `Tamamlandı` olabilir) | **Aşı geçmişi**: `AsiAdi = Aşı Paketi` (katalog/değer eşleme, bölüm 5), `UygulamaTarihi`, `Uygulayan = Veteriner`, not `Ürün: …; Bilgi; Açıklama`. |
-| `Aşı Paketi` dolu ve `Durum = Yapılacak` | Aynı hastanın aynı **aşı serisindeki** (bölüm 13.3) son uygulamasından sonraki en erken görev tarihi, görevin saatiyle birlikte (2026-11-18), o uygulamanın **`SonrakiAsiTarihi`** olur (geçmişte kalmışsa da: gecikmiş aşı). Seride hiç uygulama yoksa ve tarih gelecekteyse **randevu** (`RandevuTuru = Aşı`, not `Aşı: <paket>`); geçmişteyse aktarılmaz. |
+| `Aşı Paketi` dolu ve `Durum = Yapılacak` | Aynı hastanın aynı **aşı serisindeki** (bölüm 13.3) son uygulamasından sonraki en erken görev tarihi, görevin saatiyle birlikte (2026-11-18), o uygulamanın **`SonrakiAsiTarihi`** olur (geçmişte kalmışsa da: gecikmiş aşı). Seride hiç uygulama yoksa ve tarih gelecekteyse **randevu** (`RandevuTuru = Aşı`, not `Aşı: <paket>`); geçmişteyse ilk kayıt gecikmiş planlı aşı olur, kalanlar nedeniyle atlanacak satırdır (2026-11-30, bölüm 15.4). |
 | Aşı paketi boş, görev tarihi geçmiş (`Durum = Tamamlandı`, ya da `Yapılacak` ve başlangıcı şimdiden önce = E-vet'te "Gelmedi") | **Klinik geçmiş** (2026-11-12, ADR-048 eki): `Tarih` görev günü, `KayitTuru = Görev Tipi` (ör. `Kısırlaştırma`, `TABURCU`), `Hekim = Veteriner`, `Not` = `E-vet görevi: Tamamlandı` ya da `E-vet görevi: Gelmedi` ; `Bilgi`; `Açıklama` (`; ` ile). Hasta bağlantısı muayeneyle aynı; vefat/pasif hastanın geçmiş görevi de alınır. `rowNumber = 1.000.000 + Excel satırı` (aynı tabloda muayene satırlarıyla çakışmasın). Mükerrer kuralı klinik geçmişinkidir (bölüm 12.3). |
 | Diğer görev, `Yapılacak` ve gelecekte | **Randevu**: `Tarih`/`Saat` görev başlangıcı, `Hekim = Veteriner`, `Neden = Görev Tipi`, `Kontrol…` → `RandevuTuru = Kontrol`, not `Bilgi; Açıklama`. |
 | Hastasız, `İptal`, hasta işi olmayan tür (`Maaş`, `BORÇ HATIRLATMA`, `ÖDEME SÖZÜ`, `Bilgi`, `Hatırlatma`, `Randevu Talep`), tarihi okunamayan görev, vefat/pasif hastanın gelecek işi | Aktarılmaz; sayıları nedenleriyle `warnings` içinde (`Imports.EVetConversion`). |
@@ -1226,13 +1235,33 @@ Tanınmayan dosya `400 Imports.UnsupportedFile` ("<dosya adı> Kolayvet dışa a
 
 **Aşı Takvimi:** tarih `gg Ay yyyy` (Türkçe ay adı) ya da `yyyy-aa-gg`.
 - `Yapıldı` → aşı geçmişi: `UygulamaTarihi` = `Yapılma Tarihi` (boşsa `Aşı Tarihi`, notta söylenir), `AsiAdi` = `Aşı`, `Seri` = `Seri No`, hasta `Hasta NO`.
-- `Yapılmadı` → E-vet'teki kural (tek yer `ImportVaccineSchedule`): aynı hastanın aynı aşı serisindeki son uygulamasından sonraki en erken kayıt o uygulamanın `SonrakiAsiTarihi`dir (geçmişte kalmışsa da: gecikmiş aşı); seride uygulama yoksa gelecekteki ilk kayıt **saat 10:00'da** aşı randevusu olur (`RandevuTuru = Aşı`, not `Aşı: <ad>; Kolayvet aşı takviminden, saat belirtilmemiş`); geçmişteyse aktarılmaz.
+- `Yapılmadı` → E-vet'teki kural (tek yer `ImportVaccineSchedule`): aynı hastanın aynı aşı serisindeki son uygulamasından sonraki en erken kayıt o uygulamanın `SonrakiAsiTarihi`dir (geçmişte kalmışsa da: gecikmiş aşı); seride uygulama yoksa gelecekteki ilk kayıt **saat 10:00'da** aşı randevusu olur (`RandevuTuru = Aşı`, not `Aşı: <ad>; Kolayvet aşı takviminden, saat belirtilmemiş`); geçmişteyse ilk kayıt gecikmiş planlı aşı olur, kalanlar nedeniyle atlanacak satırdır (2026-11-30, bölüm 15.4).
 - Aşı serisi anahtarı (`ImportValueResolver.VaccineSeriesKey`) doz numarasını `aşısı` ekinden sonra da atar: `Karma 1 Aşısı` = `Karma 2 Aşısı` = `karma`. Parazit ürünleri (`İç - Dış Parazit`) değer eşlemesinde kullanıcıya sorulur.
-- `Hasta Tür` (hep `null / null`), `Lokasyon`, `Müşteri Telefon`, `TC Kimlik No` kullanılmaz; uygulayan hekim dışa aktarmada yoktur.
+- `Lokasyon` müşterinin adresine yazılır (2026-11-30, bölüm 15.4); `Hasta Tür` (hep `null / null`), `Müşteri Telefon`, `TC Kimlik No` kullanılmaz; uygulayan hekim dışa aktarmada yoktur.
 
 **Notlar** (`warnings[]`, kod `Imports.Kolayvet.*`): `PatientReport` (eklenen/eşleşmeyen), `PatientReportMissing` (rapor yok: doğum tarihi ve mikroçip gelmez), `VaccineConversion`, `VaccinesSkipped` (nedenleriyle), `PossiblyTruncated` (satır sayısı tam 10/20/50/100: "Tümünü listele" seçilmemiş olabilir), `MissingLinks` (hastanın müşterisi müşteri dosyasında, aşının hastası hasta dosyasında yok).
 
 ### 15.3 Bilinen sınırlar
 
 - Dışa aktarmada olmayan: müşteri e-posta/adres/notlar, hasta renk/kısırlık/kilo/karne/alerji, uygulayan hekim, aşı dışı randevular, muayeneler (ayrı iş), ürünler, satış ve tahsilatlar, belgeler. Tam veri için klinik Kolayvet desteğinden döküm ister; dosya görülünce ayrı dönüştürücü.
-- Detaylı rapor tüm hastaları listelemeyebilir (gerçek dosyada 61 hastanın 51'i); kalanlar doğum tarihsiz gelir.
+- Detaylı rapor tüm hastaları listelemeyebilir (gerçek dosyada 61 hastanın 51'i); kalanlar doğum tarihsiz gelir, notlarına "Kolayvet'in detaylı hasta raporunda yoktu (vefat etmiş ya da pasif olabilir)" yazılır ve `Imports.Kolayvet.PetsNotInReport` (dikkat) sayısını verir. Kolayvet hasta durumunu dışa aktarmaz.
+- Bakiye işareti (artı = borç) gerçek dosyada doğrulanamadı: bakiyelerin hepsi sıfırdı.
+
+### 15.4 Denetim düzeltmeleri (2026-11-30; gerçek dosyayla karşılaştırma, geriye uyumlu)
+
+Kural yerleri değişmedi: aşı takvimi `ImportVaccineSchedule` (E-vet ve Kolayvet ortak), mükerrer ve not kuralı `ImportValidationEngine` (bütün profiller).
+
+- **Hiçbir satır sessizce düşmez.** Dönüştürücü aşı tablosuna iki yeni kanonik alan yazar; ikisi de yalnız dönüştürücülerindir (`ImportCanonicalField.ConverterOnly`: şablonda yok, genel yüklemede başlıktan önerilmez):
+  - `Durum`: boş = yapılmış aşı; `Planlı` = yapılmamış aşı, tarihi `SonrakiAsiTarihi`, `UygulamaTarihi` boş. Geçmişteyse doğrulama `Imports.ScheduledVaccinationOverdue` (bilgi) yazar ve uygulama `Scheduled` aşı oluşturur (geçmiş vadeli: gecikmiş planlı aşı). Kiracıda aynı aşı plan günü ya da sonra yapılmış veya aynı güne planlıysa `Imports.PlannedVaccineCovered` ile atlanır.
+  - `AktarilmamaNedeni`: dönüştürücünün aktarmadığı satırın nedeni. Doğrulama satırı `Imports.SourceRowNotTransferred` (mesaj = neden) ile atlar; satır §7.7 listesinde, §7.6 `notImportedReasons` içinde ve §7.8 `rows=skipped` dosyasında görünür.
+- **Yapılmamış aşılar** (`ImportVaccineSchedule`, seri anahtarı §13.3): seride uygulama varsa son uygulamadan sonraki en erken kayıt sonraki aşı tarihidir (değişmedi). Seride uygulama yoksa **tarihi geçmiş ilk kayıt gecikmiş planlı aşı**, gelecekteki ilk kayıt randevu olur (önceden geçmiş kayıt aktarılmıyordu). Kalanlar nedeniyle satır olur: "plan karşılanmış" (seride bu tarihte ya da sonra uygulama var), "sonraki plan" (sonraki tarih daha erken kayıttan alındı), "fazla plan" (gecikmiş aşı ya da randevu daha erken kayıttan). Aşı adı boş, tarihi okunamayan ve durumu tanınmayan satırlar da nedeniyle gelir. Not `Imports.Kolayvet.VaccinesSkipped` satır incelemesine bağlanır (`target = rows`, `reason = Imports.SourceRowNotTransferred`); `VaccineConversion` notu gecikmiş planlı aşı sayısını ayrıca verir.
+- **Aynı gün iki doz:** mükerrer anahtarına doz numarası girer (§6.1). Serinin sonraki tarihi aynı günün en büyük dozuna, doz da aynıysa dosyada ilk gelen satıra yazılır (atlanan tekrarla kaybolmaz).
+- **Aynı güne düşen gelecek planlar** (aynı hasta) tek randevuda birleşir: not `Aşı: Kuduz Aşısı, Karma 1 Aşısı; …`.
+- **Özgün aşı adı:** dosyadaki ad katalog adından farklıysa aşı notunun başına `Eski programdaki ad: Lösemi 2 Aşısı` yazılır (bütün profiller).
+- **Lokasyon:** Aşı Takvimi `Lokasyon` (müşterinin il - ilçesi; `null` parçalar atılır) müşteri `Adres` alanına yazılır; müşteriye Hasta NO → Hasta Listesi Müşteri NO ile bağlanır, birden çok değerde en sık geçen.
+- **Telefon:** cep olmayan numara (sabit hat, yurt dışı) telefon alanına girmez, müşteri notuna `Dosyadaki telefon: … (cep numarası değil, telefon alanına alınmadı)` yazılır (bütün profiller); Kolayvet hücresinde iki kez bitişik yazılmış numara bir kez alınır.
+- **Mükerrer kart bakiyesi:** dosyada aynı ad + telefonlu ikinci kartın bakiyesi yeni oluşacak ilk kartın bakiyesine eklenir (`Imports.BalanceMergedFromDuplicate`, iki satıra tutarıyla). İlk kart mevcut müşteriyle eşleştiyse eklenmez (`BalanceNotAppliedToExisting`, değişmedi).
+- **Türü bilinmeyen hasta:** türe göre farklı tanıma giden aşı adı (`Karma`) tür tahmin ettirmez, `Imports.VaccineUnmapped` ile kullanıcıya sorulur; adında tür geçen ad (`Kedi Karma`) o türle çözülür (`ImportValueResolver.ResolveVaccineForUnknownSpecies`).
+- **Çok ileri sonraki tarih:** `Vaccinations.DueTooFarInFuture` artık uyarıdır; sonraki tarih alınmaz, yapılmış aşı gelir.
+- **Deneme kiracısı sınırı** (tablo başına 500 satır) dönüştürücülerde ham sayfaya değil dönüştürülen tablolara uygulanır (`ImportFileLimits.ForSourceSheets`).
+- **Aktarma sonu gecikmiş aşılar:** §7.16.
