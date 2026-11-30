@@ -94,9 +94,9 @@ public sealed class ImportValidationProcessor
         return (batch.Id, batch.TenantId);
     }
 
-    private async Task RunAsync(Guid batchId, Guid tenantId, CancellationToken ct)
+    private async Task RunAsync(Guid batchId, Guid tenantId, CancellationToken ct, int attempt = 1)
     {
-        _logger.LogInformation("Import validation started. Batch={BatchId} Worker={Worker}", batchId, WorkerId);
+        _logger.LogInformation("Import validation started. Batch={BatchId} Worker={Worker} Attempt={Attempt}", batchId, WorkerId, attempt);
         try
         {
             await using var scope = _scopes.CreateTenantScope(tenantId);
@@ -137,6 +137,15 @@ public sealed class ImportValidationProcessor
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             _logger.LogInformation("Import validation interrupted by shutdown; lease expires and the job restarts. Batch={BatchId}", batchId);
+        }
+        catch (Exception ex) when (attempt == 1 && IsTransient(ex))
+        {
+            // Geçici veritabanı hatası (komut zaman aşımı, kilitlenme; yüklü makinede 26 bin satırda görüldü, K-35): bir kez baştan denenir.
+            // Satır sonuçları her turda sıfırlanıp yeniden yazıldığı için tekrar güvenlidir; kira hâlâ bu işçidedir.
+            _logger.LogWarning(
+                "Import validation hit a transient database error; retrying once. Batch={BatchId} Exception={ExceptionType}",
+                batchId, ex.GetType().FullName);
+            await RunAsync(batchId, tenantId, ct, attempt + 1);
         }
         catch (Exception ex)
         {
@@ -282,6 +291,18 @@ public sealed class ImportValidationProcessor
                 RequestPayload: payload,
                 OccurredAtUtc: services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime),
             ct);
+    }
+
+    /// <summary>Geçici veritabanı hatası: SQL komut zaman aşımı (-2), kilitlenme kurbanı (1205) ya da <see cref="TimeoutException"/> (iç istisnalar dahil).</summary>
+    public static bool IsTransient(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is TimeoutException || e is Microsoft.Data.SqlClient.SqlException { Number: -2 or 1205 })
+                return true;
+        }
+
+        return false;
     }
 
     private void LogLeaseLost(Guid batchId)

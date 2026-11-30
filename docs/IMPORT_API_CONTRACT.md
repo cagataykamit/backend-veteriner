@@ -1271,3 +1271,4 @@ Kural yerleri değişmedi: aşı takvimi `ImportVaccineSchedule` (E-vet ve Kolay
 - **Cinsiyet `Bilinmiyor`** (Kolayvet'in seçeneği) boş sayılır: uyarı ve not üretmez (bütün profiller).
 - **Geçersiz kimlik / vergi no** fatura bilgisine girmez, müşteri notuna `Dosyadaki kimlik no: … (geçersiz, fatura bilgisine alınmadı)` yazılır (bütün profiller).
 - **Özgün ırk adı:** katalog ırkına başka adla inen yazım (`Sarman`, `Tekir` → Ev Kedisi (Kısa Tüylü)) hasta notuna `Dosyadaki ırk: …` olarak yazılır; katalog adında geçen yazım not üretmez (bütün profiller).
+- **Doğrulama işi geçici hatada bir kez yeniden dener** (K-35): SQL komut zaman aşımı ya da kilitlenme (`ImportValidationProcessor.IsTransient`) partiyi hemen `ValidationFailed` yapmaz; iş baştan bir kez daha çalışır (satır sonuçları her turda sıfırlanır), ikinci hatada `ValidationFailed`.
