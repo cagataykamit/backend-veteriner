@@ -49,7 +49,7 @@ public sealed class ClinicWhatsAppConnectionController : ControllerBase
     [Consumes("application/json")]
     [ProducesResponseType(typeof(WhatsAppConnectionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Connect([FromRoute] Guid clinicId, [FromBody] WhatsAppCredentialsBody body, CancellationToken ct)
     {
@@ -113,7 +113,7 @@ public sealed class ClinicWhatsAppConnectionController : ControllerBase
     [Authorize(Policy = PermissionCatalog.Clinics.Update)]
     [ProducesResponseType(typeof(IReadOnlyList<WhatsAppTemplateStatusDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> SubmitTemplates([FromRoute] Guid clinicId, CancellationToken ct)
     {
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
@@ -126,7 +126,7 @@ public sealed class ClinicWhatsAppConnectionController : ControllerBase
     [Consumes("application/json")]
     [ProducesResponseType(typeof(WhatsAppMessageDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> SendTestMessage([FromRoute] Guid clinicId, [FromBody] WhatsAppTestMessageBody body, CancellationToken ct)
     {
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))

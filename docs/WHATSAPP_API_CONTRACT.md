@@ -136,7 +136,7 @@ Yanıt (iki satır, randevu ve aşı):
   `{{4}}` klinik telefonu. Yeni satır ve fazla boşluk tek boşluğa iner, boş değer `-` olur (Meta kuralı).
 - Meta kuralı (testle korunur): gövde değişkenle başlamaz ve bitmez, iki değişken yan yana olmaz. Elle oluşturmak için `bodyText` ve
   `exampleParameters` panelde kopyalanır (kurulum rehberi).
-- Bağlı değilken `WhatsApp.NotConnected` (409); Meta reddi `WhatsApp.ProviderRejected` (502).
+- Bağlı değilken `WhatsApp.NotConnected` (409); Meta reddi `WhatsApp.ProviderRejected` (422, Türkçe neden).
 
 ## 4) Deneme iletisi ve geçmiş
 
@@ -148,7 +148,7 @@ yarın / bir hafta sonra, kliniğin adı ve telefonu) gider. Alıcı Türkiye ce
 numarasının izinli listesi için).
 
 - Başarı: §4.2 ileti satırı, `status: "Accepted"`. İleti geçmişe yazılır, teslim durumu webhook'la güncellenir.
-- Meta reddi ya da geçici hata: deneme yeniden denenmez; satır `Failed` yazılır, yanıt `WhatsApp.ProviderRejected` (502) ve Türkçe neden.
+- Meta reddi ya da geçici hata: deneme yeniden denenmez; satır `Failed` yazılır, yanıt `WhatsApp.ProviderRejected` (422) ve Türkçe neden.
 - Geçersiz numara `WhatsApp.Validation` (400); bağlı değil `WhatsApp.NotConnected` (409). Denetim: `Clinic.WhatsAppTestMessage.Send`.
 
 ### 4.2 `GET /messages?status=&page=1&pageSize=20` — `Clinics.Read`

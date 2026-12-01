@@ -155,7 +155,7 @@ public sealed class WhatsAppConnectionIntegrationTests : IClassFixture<CustomWeb
 
         _api.NextSendError = WhatsAppErrorCatalog.Map(400, 131030, null);
         var rejected = await ctx.Http.PostAsJsonAsync($"{url}/test-message", new { recipientPhone = "+90 533 111 22 33" });
-        rejected.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        rejected.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await rejected.Content.ReadAsStringAsync()).Should().Contain("izinli listesinde");
 
         var history = await ctx.GetAsync($"{url}/messages?pageSize=10");
