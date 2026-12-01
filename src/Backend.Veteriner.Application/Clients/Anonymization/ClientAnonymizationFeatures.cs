@@ -33,6 +33,7 @@ using Backend.Veteriner.Domain.Tenants;
 using Backend.Veteriner.Domain.Treatments;
 using Backend.Veteriner.Domain.Vaccinations;
 using Backend.Veteriner.Domain.Waitlist;
+using Backend.Veteriner.Domain.WhatsApp;
 using FluentValidation;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
@@ -181,6 +182,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
     private readonly IRepository<AppointmentRequest> _appointmentRequests;
     private readonly IRepository<WaitlistEntry> _waitlist;
     private readonly IRepository<ReminderDispatchLog> _reminderLogs;
+    private readonly IRepository<WhatsAppMessage> _whatsAppMessages;
     private readonly IRepository<OwnerDataRequest> _dataRequests;
     private readonly IReadRepository<OwnerAccount> _accounts;
     private readonly IReadRepository<Clinic> _clinics;
@@ -208,6 +210,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         IRepository<AppointmentRequest> appointmentRequests,
         IRepository<WaitlistEntry> waitlist,
         IRepository<ReminderDispatchLog> reminderLogs,
+        IRepository<WhatsAppMessage> whatsAppMessages,
         IRepository<OwnerDataRequest> dataRequests,
         IReadRepository<OwnerAccount> accounts,
         IReadRepository<Clinic> clinics,
@@ -234,6 +237,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         _appointmentRequests = appointmentRequests;
         _waitlist = waitlist;
         _reminderLogs = reminderLogs;
+        _whatsAppMessages = whatsAppMessages;
         _dataRequests = dataRequests;
         _accounts = accounts;
         _clinics = clinics;
@@ -287,6 +291,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
             return Result.Failure(dataRequest.Error);
 
         var originalEmail = client.Email;
+        var originalPhone = client.Phone;
         var anonymized = client.Anonymize(userId, utcNow, blockers);
         if (!anonymized.IsSuccess)
             return anonymized;
@@ -308,6 +313,11 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
             entry.Anonymize(userId, utcNow);
         foreach (var log in await ReminderLogsAsync(tenantId, client.Id, originalEmail, petIds, ct))
             log.Anonymize(utcNow);
+        // WhatsApp gönderim geçmişi (ADR-057): müşteriye bağlı ya da numarasına giden iletilerde numara ve parametreler silinir.
+        foreach (var message in await _whatsAppMessages.ListAsync(
+                     new AnonymizationWhereSpec<WhatsAppMessage>(m => m.TenantId == tenantId
+                                                                     && (m.ClientId == client.Id || (originalPhone != null && m.RecipientPhone == originalPhone))), ct))
+            message.Anonymize(utcNow);
 
         if (dataRequest.Value is { } row)
         {

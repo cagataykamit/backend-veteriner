@@ -4,6 +4,7 @@ using System.Text.Json;
 using Backend.IntegrationTests.Infrastructure;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Outbox;
+using Backend.Veteriner.Domain.WhatsApp;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.OwnerPortal;
 using Backend.Veteriner.Domain.Shared;
@@ -61,8 +62,21 @@ public sealed partial class ClientPetSoftDeleteIntegrationTests
         await ctx.SeedAppliedVaccinationAsync(petId);
         var (linkId, requestId, ownerEmail) = await ctx.SeedErasureRequestAsync();
         var http = await ctx.NewHttpAsync(AnonymizerPermissions);
+        Guid whatsAppMessageId;
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            // ADR-057: WhatsApp gönderim geçmişindeki numara ve parametreler de silinir.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantId = (await db.Clients.AsNoTracking().SingleAsync(c => c.Id == ctx.ClientId)).TenantId;
+            var message = WhatsAppMessage.Create(
+                tenantId, ctx.ClinicId, WhatsAppMessageKind.AppointmentReminder, Guid.NewGuid(), ctx.ClientId, "905321119988",
+                "randevu", "tr", "[\"AnonPamuk\",\"02.12.2026 10:30\",\"Klinik\",\"0212\"]", $"wa:anon:{Guid.NewGuid():N}", null, null, DateTime.UtcNow);
+            db.WhatsAppMessages.Add(message);
+            await db.SaveChangesAsync();
+            whatsAppMessageId = message.Id;
+        }
 
-        var check = await http.GetFromJsonAsync<JsonElement>($"/api/v1/clients/{ctx.ClientId}/deletion-check");
+        var check =await http.GetFromJsonAsync<JsonElement>($"/api/v1/clients/{ctx.ClientId}/deletion-check");
         check.GetProperty("canDelete").GetBoolean().Should().BeTrue();
         check.GetProperty("openErasureRequestId").GetGuid().Should().Be(requestId);
 
@@ -107,6 +121,9 @@ public sealed partial class ClientPetSoftDeleteIntegrationTests
             link.CloseReason.Should().Be(OwnerAccountClientLinkCloseReason.ClientAnonymized);
             var request = await db.OwnerDataRequests.AsNoTracking().SingleAsync(r => r.Id == requestId);
             request.Status.Should().Be(OwnerDataRequestStatus.Completed);
+            var whatsApp = await db.WhatsAppMessages.AsNoTracking().SingleAsync(m => m.Id == whatsAppMessageId);
+            whatsApp.RecipientPhone.Should().BeEmpty();
+            whatsApp.ParametersJson.Should().Be("[]");
             (await db.OutboxMessages.AsNoTracking().AnyAsync(m => m.Type == OutboxMessageTypes.Email && m.Payload.Contains(ownerEmail)))
                 .Should().BeTrue("talep yanıtı portal hesabının adresine gider");
         }

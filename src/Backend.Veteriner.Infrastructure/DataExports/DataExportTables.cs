@@ -26,6 +26,7 @@ using Backend.Veteriner.Domain.Vaccinations;
 using Backend.Veteriner.Domain.Imports;
 using Backend.Veteriner.Domain.Visits;
 using Backend.Veteriner.Domain.VitalMeasurements;
+using Backend.Veteriner.Domain.WhatsApp;
 using Backend.Veteriner.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -788,6 +789,24 @@ public static class DataExportTables
                 DataExportColumn<ReminderDispatchLog>.Code("Durum", "Gönderim durumu.", x => x.Status),
                 DataExportColumn<ReminderDispatchLog>.Instant("Gonderim", "Gönderilme zamanı.", x => x.SentAtUtc),
                 DataExportColumn<ReminderDispatchLog>.Instant("Hata", "Başarısız olma zamanı.", x => x.FailedAtUtc),
+            ]),
+
+        new DataExportTable<WhatsAppMessage>("whatsapp_iletileri.csv", "WhatsApp gönderim geçmişi (alıcı numarası ve ileti içeriği olmadan; ADR-057)",
+            (db, t) => db.WhatsAppMessages.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<WhatsAppMessage>.Id("Id", "İleti kaydı kimliği.", x => x.Id),
+                DataExportColumn<WhatsAppMessage>.Id("KlinikId", ClinicRef, x => x.ClinicId),
+                DataExportColumn<WhatsAppMessage>.Id("MusteriId", ClientRef, x => x.ClientId),
+                DataExportColumn<WhatsAppMessage>.Code("Tur", "İleti türü (randevu, aşı hatırlatması ya da deneme).", x => x.Kind),
+                DataExportColumn<WhatsAppMessage>.Id("KaynakId", "Hatırlatılan kaydın kimliği (randevular.csv ya da asilar.csv Id).", x => x.SourceEntityId),
+                DataExportColumn<WhatsAppMessage>.Text("Sablon", "Meta şablonunun adı.", x => x.TemplateName),
+                DataExportColumn<WhatsAppMessage>.Code("Durum", "Gönderim ve teslim durumu.", x => x.Status),
+                DataExportColumn<WhatsAppMessage>.Instant("Olusturma", "Kaydın yazıldığı zaman.", x => x.CreatedAtUtc),
+                DataExportColumn<WhatsAppMessage>.Instant("Gonderim", "Meta'nın iletiyi kabul ettiği zaman.", x => x.AcceptedAtUtc),
+                DataExportColumn<WhatsAppMessage>.Instant("Teslim", "Alıcıya teslim zamanı.", x => x.DeliveredAtUtc),
+                DataExportColumn<WhatsAppMessage>.Instant("Okundu", "Alıcının okuduğu zaman.", x => x.ReadAtUtc),
+                DataExportColumn<WhatsAppMessage>.Instant("Hata", "Başarısız olma zamanı.", x => x.FailedAtUtc),
+                DataExportColumn<WhatsAppMessage>.Text("HataKodu", "Meta hata kodu.", x => x.LastErrorCode),
             ]),
 
         new DataExportTable<OwnerAccountClientLink>("portal_baglari.csv", "Hasta sahibi portalı bağları (yalnız durum; hesap ve giriş bilgisi verilmez)",

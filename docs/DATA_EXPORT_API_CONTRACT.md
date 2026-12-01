@@ -161,6 +161,7 @@ dosyanın sütun açıklamaları. CRLF, UTF-8 BOM'lu.
 | `satislar.csv` | Satışlar: müşteri, zaman, toplam, ücret/ödeme bağı, iptal | İstek anahtarı ve özeti |
 | `satis_satirlari.csv` | Satış satırları | — |
 | `hatirlatma_gunlugu.csv` | Hatırlatma gönderimleri: tür, kaynak kayıt, planlanan/hatırlatılan zaman, durum, gönderim/hata zamanı | **İleti içeriği**, alıcı adı ve adresi, hata metni, tekrar anahtarı, outbox kimliği |
+| `whatsapp_iletileri.csv` | WhatsApp gönderimleri (ADR-057): müşteri, tür, kaynak kayıt, şablon adı, durum, gönderim / teslim / okunma / hata zamanı, Meta hata kodu | **Alıcı numarası**, şablon parametreleri (hayvan adı, tarih), hata metni, tekrar anahtarı, Meta ileti kimliği; bağlantı ve belirteç |
 | `portal_baglari.csv` | Hasta sahibi portalı bağları: müşteri, durum, kurulma/kapanma, aydınlatma ve ticari ileti izni zamanları | **Portal hesabı kimliği ve giriş bilgileri** |
 
 Kayıt defterleri (muayene, reçete vb.) bu tablolardan türetildiği için ayrı dosya değildir; rapor merkezinden alınmaya devam eder.
