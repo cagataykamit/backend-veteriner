@@ -43,8 +43,8 @@ Mevcut akışta görülen riskler (ilk uygulamada düzeltilmemişti; BILL-002/00
 ## 1. Kavramlar
 
 - **Satış ortağı** (`SalesPartner`): ad, isteğe bağlı e-posta/telefon, isteğe bağlı bağlı kiracı (`linkedTenantId`), aktif/pasif.
-- **İndirim kodu** (`DiscountCode`): ortağa bağlı; kod, indirim %, komisyon %, geçerlilik başlangıç/bitiş (isteğe bağlı), kullanım limiti (isteğe bağlı), aktif/pasif. Yüzdeler kod başına zorunlu girilir (varsayılan yok).
-- **Kod kullanımı** (`DiscountRedemption`): kiracıya bağlı (kiracı başına bir), kod/ortak, kullanım anındaki yüzdelerin kopyası, kullanım tarihi, pencere başlangıç/bitişi ve **tahsilat satırları** (`DiscountRedemptionCollection`: checkout oturumu, dönem, brüt, indirim, net, komisyon, durum `Accrued`/`Cancelled`/`Paid`, ödendi tarihi ve notu, iptal tarihi ve gerekçesi).
+- **İndirim kodu** (`DiscountCode`): ortağa bağlı; kod, indirim %, **paket başına komisyon %** (Temel/Profesyonel/Kurumsal, 2026-12-01, §11), geçerlilik başlangıç/bitiş (isteğe bağlı), kullanım limiti (isteğe bağlı), aktif/pasif. İndirim yüzdesi kod başına girilir; komisyon oranları varsayılanla gelir (%20/%15/%10), kod başına değiştirilebilir.
+- **Kod kullanımı** (`DiscountRedemption`): kiracıya bağlı (kiracı başına bir), kod/ortak, kullanım anındaki yüzdelerin kopyası, kullanım tarihi, pencere başlangıç/bitişi ve **tahsilat satırları** (`DiscountRedemptionCollection`: checkout oturumu, dönem, paket, uygulanan komisyon %, brüt, indirim, net, komisyon, durum `Accrued`/`Cancelled`/`Paid`, ödendi tarihi ve notu, iptal tarihi ve gerekçesi).
 - Tutarlar **kuruş** (`…Minor`, `long`), para birimi `TRY`.
 
 ### Kod normalizasyonu
@@ -60,7 +60,7 @@ Kod aktif **ve** ortak aktif **ve** `validFromUtc ≤ şimdi` (doluysa) **ve** `
 - Sıra: plan fiyatı (aylık) → **yıllık indirim** (dönem yıllıksa liste 12 × aylık, çekilen 10 × aylık; "2 ay hediye") → **kod indirimi** (yüzde, kalan tutara) → net. Örn. Temel ₺999: yıllık ₺9.990; %10 kodla ₺8.991 (listeye göre ≈ %25).
 - "Brüt" (`grossAmountMinor`) = kod indirimi öncesi tutar (yıllıkta yıllık indirim sonrası); yükseltme farkı gibi plan fiyatından türemeyen tutarda dönem indirimi yoktur.
 - `indirim = round(brüt × indirim% / 100)` (uzaklaşarak yuvarlama), çekilen `net = max(1, brüt − indirim)`.
-- `komisyon = round(net × komisyon% / 100)`.
+- `komisyon = round(net × oran / 100)`; oran, tahsilatın paketinin (checkout `TargetPlanCode`) kullanımdaki oranıdır; komisyon süresi dışında 0 (§11).
 - Pencere süresi koda özeldir (`discountMonths`, varsayılan 12, 1–36; 2026-12-01, §10) ve kullanımda kopyalanır. Pencere ilk tahsilatta, tahsil edilen **ücretli dönemin başlangıcında** açılır: `windowStartsAtUtc` = dönem başı, `windowEndsAtUtc` = dönem başı + `discountMonths` ay.
 - Uygunluk tahsil edilen süreye bakar (`ChargeSpan`: başlangıç, bitiş, dönem türü; tek yer `DiscountRedemption.DiscountShare`): pencere açılmamışsa tam indirim; **aylıkta** dönem başı `< windowEndsAtUtc` ise tam indirim, değilse yok; **yıllıkta ve yükseltme farkında** indirim, sürenin pencere içinde kalan payı oranında (`indirim = round(brüt × indirim% / 100 × pay)`). 12 aylık kodda ikinci yıllık dönem pencerenin tamamen dışında kaldığından "yıllıkta tek indirimli ödeme" korunur.
 - Aynı checkout oturumu iki kez yazılmaz (idempotent).
@@ -163,14 +163,15 @@ Detay (`GET …/{id}`): `{ "partner": { …yukarıdaki ortak yanıtı… }, "cod
 
 ### Kod gövdesi ve yanıtı
 
-POST: `{ "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20, "validFromUtc": null, "validUntilUtc": null, "maxRedemptions": null, "freeMonths": 0, "priceLockMonths": 0, "discountMonths": 12 }`. PUT: aynı alanlar, `code` hariç (kod metni değişmez).
+POST: `{ "code": "ISIK10", "discountPercent": 10, "basicCommissionPercent": 20, "proCommissionPercent": 15, "premiumCommissionPercent": 10, "validFromUtc": null, "validUntilUtc": null, "maxRedemptions": null, "freeMonths": 0, "priceLockMonths": 0, "discountMonths": 12 }`. PUT: aynı alanlar, `code` hariç (kod metni değişmez).
 
-- `discountPercent` 0 ≤ x < 100, `commissionPercent` 0 ≤ x ≤ 100 (en çok 2 ondalık); `validUntilUtc > validFromUtc`; `maxRedemptions ≥ 1`; `discountMonths` 1–36 (verilmezse 12).
+- `discountPercent` 0 ≤ x < 100, her komisyon oranı 0 ≤ x ≤ 100 (en çok 2 ondalık; verilmezse paketin varsayılanı, §11); `validUntilUtc > validFromUtc`; `maxRedemptions ≥ 1`; `discountMonths` 1–36 (verilmezse 12).
 - Kod biçimi geçersizse **400 `DiscountCodes.Validation`**, aynı normalize kod varsa **409 `DiscountCodes.DuplicateCode`**. Var olan kullanımlar kullanım anındaki yüzdeleri korur.
 
 ```json
 {
-  "id": "guid", "salesPartnerId": "guid", "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20,
+  "id": "guid", "salesPartnerId": "guid", "code": "ISIK10", "discountPercent": 10,
+  "basicCommissionPercent": 20, "proCommissionPercent": 15, "premiumCommissionPercent": 10,
   "validFromUtc": null, "validUntilUtc": null, "maxRedemptions": null, "redemptionCount": 3,
   "isActive": true, "createdAtUtc": "…", "deactivatedAtUtc": null,
   "freeMonths": 0, "priceLockMonths": 0, "discountMonths": 12
@@ -183,11 +184,13 @@ POST: `{ "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20, "vali
 [
   {
     "redemptionId": "guid", "tenantId": "guid", "tenantName": "Pati Klinik", "code": "ISIK10",
-    "discountPercent": 10, "commissionPercent": 20, "redeemedAtUtc": "…",
+    "discountPercent": 10, "basicCommissionPercent": 20, "proCommissionPercent": 15, "premiumCommissionPercent": 10,
+    "redeemedAtUtc": "…",
     "windowStartsAtUtc": "…", "windowEndsAtUtc": "…", "customerStatus": "Paid",
     "collections": [
       {
-        "id": "guid", "checkoutSessionId": "guid", "billingPeriod": "Monthly", "collectedAtUtc": "…",
+        "id": "guid", "checkoutSessionId": "guid", "billingPeriod": "Monthly", "planCode": "Basic", "commissionPercent": 20,
+        "collectedAtUtc": "…",
         "grossAmountMinor": 99900, "discountAmountMinor": 9990, "netAmountMinor": 89910, "commissionAmountMinor": 17982,
         "status": "Accrued", "paidAtUtc": null, "paidNote": null, "cancelledAtUtc": null, "cancelReason": null
       }
@@ -196,7 +199,7 @@ POST: `{ "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20, "vali
 ]
 ```
 
-`customerStatus`: `Trial` | `Paid` (özetle aynı tanım). Enum alanları metin döner.
+`customerStatus`: `Trial` | `Paid` (özetle aynı tanım). Enum alanları metin döner. `planCode`: `Basic` | `Pro` | `Premium` (tahsilatın paketi); `commissionPercent`: bu tahsilata uygulanan oran (komisyon süresi dışında 0).
 
 ### Komisyon ödendi işaretleme
 
@@ -209,7 +212,7 @@ POST: `{ "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20, "vali
 
 ### CSV
 
-UTF-8 BOM, `;` ayırıcı, tarih Europe/Istanbul `dd.MM.yyyy`, tutar `0,00` TL; formül enjeksiyonuna karşı hücre koruması. Sütunlar: `Ortak;Kod;Klinik;Tahsilat tarihi;Dönem;Brüt (TL);İndirim (TL);Net (TL);Komisyon (TL);Durum;Ödendi tarihi;Not`. Dosya adı `vetinity-satis-ortagi-komisyon.csv`.
+UTF-8 BOM, `;` ayırıcı, tarih Europe/Istanbul `dd.MM.yyyy`, tutar `0,00` TL; formül enjeksiyonuna karşı hücre koruması. Sütunlar: `Ortak;Kod;Klinik;Tahsilat tarihi;Dönem;Paket;Brüt (TL);İndirim (TL);Net (TL);Komisyon oranı (%);Komisyon (TL);Durum;Ödendi tarihi;Not` (`Paket`: Temel/Profesyonel/Kurumsal; oran `0,00`). Dosya adı `vetinity-satis-ortagi-komisyon.csv`.
 
 ## 6. Denetim kaydı
 
@@ -269,3 +272,32 @@ Kaynak: ürün deposu ADR-037 ve ADR-035 2026-12-01 ekleri (kullanıcı kararı:
 **Canlıda tanımlama.** Önce migration `AddDiscountCodeDurationMonths` canlı veritabanına uygulanmalı. Yönetici ekranı (Platform → Satış ortakları) → ortak "Vetinity" → Yeni kod: indirim %20, komisyon %0, kullanım limiti 10, Ücretsiz ay 3, Fiyat kilidi 0, İndirim süresi 24. Kod adı henüz seçilmedi (ürün kararı). Komut ya da seed gerekmez.
 
 **Testler.** Domain: `DiscountDurationTests` (varsayılan ve aralık, kopyalama, 24 aylık aylık indirim, iki yıllık indirimli + üçüncüsü indirimsiz, 12 aylık kodda tek yıllık, pencereyi aşan yıllıkta kısmi indirim, ücretsiz dönemde ödemede pencerenin dönem başında açılması, yükseltme farkı payı), `DiscountRedemptionTests`. Application: `StartSubscriptionCheckoutCommandHandlerTests` (ücretsiz dönemde kurucu indirimi aylık/yıllık, zamlı liste fiyatına %20), `GetTenantSubscriptionSummaryQueryHandlerTests` (indirimli tutarlar, kodsuz `null`), `SalesPartnerSummaryDtoTests`. Entegrasyon: `SalesPartnerIntegrationTests.Founder_Code_Should_Start_Free_Period_With_24_Month_Discount_And_Stop_At_Limit`.
+
+## 11. Komisyon paket başına (2026-12-01, dal `feature/komisyon-paket-bazli`)
+
+Kaynak: ürün deposu ADR-037 2026-12-01 (ikinci) eki. Kullanıcı kararı: komisyon pakete göre, Temel %20, Profesyonel %15, Kurumsal %10. Migration `AddPlanCommissionRates`. Yeni izin ve yeni uç yok. Klinik tarafında hiçbir yanıt değişmez (komisyon kliniğe dönmez).
+
+| Alan | Nerede |
+|---|---|
+| `basicCommissionPercent`, `proCommissionPercent`, `premiumCommissionPercent` | §5 kod gövdesi (`POST/PUT …/codes`, isteğe bağlı; verilmezse 20 / 15 / 10) ve kod yanıtı; §5 kullanım satırı (kullanım anındaki kopya). Tek `commissionPercent` alanı **kaldırıldı**. |
+| `collections[].planCode`, `collections[].commissionPercent` | §5 kullanım satırının tahsilatları: tahsilatın paketi ve uygulanan oran |
+| CSV `Paket`, `Komisyon oranı (%)` | §5 CSV |
+
+**Kural (tek yer: `DiscountRedemption.RecordCollection` + `PlanCommissionRates`).**
+
+- Oranlar kodda tutulur ve kullanım anında kullanıma kopyalanır (indirim yüzdesi gibi). Kodu sonradan değiştirmek var olan kullanımları etkilemez.
+- Her tahsilat **kendi paketinin** oranıyla hesaplanır. Paket, checkout oturumunun `TargetPlanCode`'udur: yenilemede mevcut paket, yükseltme farkında yeni paket. Paket değişirse sonraki tahsilatlar yeni paketin oranını alır.
+- Taban değişmedi: kliniğin gerçekten ödediği net tutar (indirim sonrası, KDV hariç). Ücretsiz ayda tahsilat, dolayısıyla komisyon yoktur. İade/iptal edilen tahsilatın komisyonu düşer.
+- **Komisyon süresi 12 aydır ve indirim süresinden bağımsızdır** (`DiscountRedemption.CommissionMonths`). Pencere ilk tahsilatın ücretli dönem başlangıcında açılır (§1). Ücretli dönem başlangıcı bu tarihten itibaren 12 ay içinde olan tahsilat komisyon alır. **Yıllık ödemede tutarın tamamına** aynı oran uygulanır (oranlama yok).
+- Önceden komisyon, koda özel indirim süresini izliyordu. Şimdi:
+  - 12 aydan uzun indirimli kodda (ör. kurucu kodu, 24 ay) komisyon 12 ayda biter.
+  - 12 aydan kısa indirimli kodda komisyon indirim bitince de 12 aya kadar sürer; bu tahsilatlar indirimsiz yazılır.
+- Tahsilat satırı, komisyon ya da indirim süresinden biri geçerliyse yazılır; ikisi de bittiyse yazılmaz.
+- Ödeme ay sonunda, tahsil edilmiş (iptal edilmemiş) tutarlar üzerinden yapılır. Ödeme sistem dışıdır; mevcut "ödendi işaretle" akışı kullanılır. Gerçek ödeme işletme açılınca başlar; sistem şimdiden hesaplar ve tutar.
+
+**Göç.** `DiscountCodes` ve `DiscountRedemptions`'ta `CommissionPercent` → `BasicCommissionPercent` olarak yeniden adlandırılır. `ProCommissionPercent` ve `PremiumCommissionPercent` aynı değerle doldurulur; eski tek oran üç pakete aynen taşınır. `DiscountRedemptionCollections`'a `PlanCode` (int) ve `CommissionPercent` (decimal 5,2) eklenir; var olan satırlar checkout oturumunun `TargetPlanCode`'u ve kullanımın eski oranıyla doldurulur. Geri dönüşte Temel oranı tek orana döner.
+
+**Testler.**
+- Domain: `PlanCommissionTests` şunları kapsar: varsayılan oranlar ve paket seçimi, aralık, koddaki değişikliğin var olan kullanıma geçmemesi, her tahsilatın kendi paketinin oranı, 24 aylık kodda 12 ayda biten komisyon, kısa indirimli kodda 12 aya kadar süren komisyon, 12 ay içinde başlayan yıllıkta tam tutar, ikinci yıllıkta komisyon olmaması. `DiscountRedemptionTests` kullanımda oranların kopyalanmasını doğrular.
+- Application: `SalesPartnerDiscountBillingTests` (tahsilatın paketi checkout hedef paketi: yenileme, yükseltme farkı), `ExportSalesPartnerCollectionsQueryHandlerTests` (paket ve oran sütunları).
+- Entegrasyon: `SalesPartnerIntegrationTests`.
