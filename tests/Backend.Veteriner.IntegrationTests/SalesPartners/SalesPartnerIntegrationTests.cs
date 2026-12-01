@@ -57,7 +57,7 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         var platform = await ClientAsync(platformAdmin: true);
         var partnerId = await CreatePartnerAsync(platform, "Gizli Ortak Adı");
         var code = UniqueCode();
-        var codeId = await CreateCodeAsync(platform, partnerId, code.ToLowerInvariant(), 15m, 25m);
+        var codeId = await CreateCodeAsync(platform, partnerId, code.ToLowerInvariant(), 15m);
 
         var anonymous = _factory.CreateClient();
         var valid = await ValidateAsync(anonymous, $"  {code.ToLowerInvariant()} ");
@@ -100,21 +100,24 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         var platform = await ClientAsync(platformAdmin: true);
         var partnerId = await CreatePartnerAsync(platform, "Denetim Ortak");
         var code = UniqueCode();
-        var codeId = await CreateCodeAsync(platform, partnerId, code, 10m, 20m);
+        var codeId = await CreateCodeAsync(platform, partnerId, code, 10m);
 
         var duplicate = await platform.PostAsJsonAsync($"{Base}/{partnerId}/codes",
-            new { code = $" {code.ToLowerInvariant()} ", discountPercent = 5, commissionPercent = 5 });
+            new { code = $" {code.ToLowerInvariant()} ", discountPercent = 5, basicCommissionPercent = 5 });
         duplicate.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await IntegrationTestProblemDetails.ReadCodeAsync(duplicate)).Should().Be("DiscountCodes.DuplicateCode");
 
-        var invalid = await platform.PostAsJsonAsync($"{Base}/{partnerId}/codes", new { code = "X", discountPercent = 100, commissionPercent = 5 });
+        var invalid = await platform.PostAsJsonAsync($"{Base}/{partnerId}/codes", new { code = "X", discountPercent = 100, basicCommissionPercent = 5 });
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var updated = await platform.PutAsJsonAsync($"{Base}/{partnerId}/codes/{codeId}",
-            new { discountPercent = 12.5m, commissionPercent = 30, maxRedemptions = 3 });
+            new { discountPercent = 12.5m, basicCommissionPercent = 30, proCommissionPercent = 25, maxRedemptions = 3 });
         updated.StatusCode.Should().Be(HttpStatusCode.OK);
         var updatedBody = await updated.Content.ReadFromJsonAsync<JsonElement>();
         updatedBody.GetProperty("discountPercent").GetDecimal().Should().Be(12.5m);
+        updatedBody.GetProperty("basicCommissionPercent").GetDecimal().Should().Be(30m);
+        updatedBody.GetProperty("proCommissionPercent").GetDecimal().Should().Be(25m);
+        updatedBody.GetProperty("premiumCommissionPercent").GetDecimal().Should().Be(10m, "verilmeyen oran paketin varsayılanı");
         updatedBody.GetProperty("code").GetString().Should().Be(code);
 
         (await platform.PostAsync($"{Base}/{partnerId}/codes/{codeId}/deactivate", null)).StatusCode.Should().Be(HttpStatusCode.OK);
@@ -140,7 +143,7 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         var platform = await ClientAsync(platformAdmin: true);
         var partnerId = await CreatePartnerAsync(platform, "Rapor Ortak", email: "rapor-ortak@example.com");
         var code = UniqueCode();
-        await CreateCodeAsync(platform, partnerId, code, 10m, 20m);
+        await CreateCodeAsync(platform, partnerId, code, 10m);
 
         // Geçersiz kod ve ortağın kendi e-postası: tek tip 400, kayıt yok.
         var invalidSignup = await SignupAsync("YOK-KOD-XYZ");
@@ -188,6 +191,8 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         collection.GetProperty("checkoutSessionId").GetGuid().Should().Be(sessionId);
         collection.GetProperty("netAmountMinor").GetInt64().Should().Be(89_910);
         collection.GetProperty("commissionAmountMinor").GetInt64().Should().Be(17_982);
+        collection.GetProperty("planCode").GetString().Should().Be("Basic");
+        collection.GetProperty("commissionPercent").GetDecimal().Should().Be(20m, "Temel paketin varsayılan oranı");
         collection.GetProperty("status").GetString().Should().Be("Accrued");
         var collectionId = collection.GetProperty("id").GetGuid();
 
@@ -216,7 +221,8 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         csv.StatusCode.Should().Be(HttpStatusCode.OK);
         csv.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
         var csvText = await csv.Content.ReadAsStringAsync();
-        csvText.Should().Contain("Rapor Ortak").And.Contain(code).And.Contain("899,10").And.Contain("179,82").And.Contain("geri alınacak");
+        csvText.Should().Contain("Rapor Ortak").And.Contain(code).And.Contain("899,10").And.Contain("179,82").And.Contain("geri alınacak")
+            .And.Contain(";Temel;").And.Contain(";20,00;");
 
         await using var auditScope = _factory.Services.CreateSystemScope();
         var auditDb = auditScope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -236,7 +242,9 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         {
             code,
             discountPercent = 20,
-            commissionPercent = 0,
+            basicCommissionPercent = 0,
+            proCommissionPercent = 0,
+            premiumCommissionPercent = 0,
             maxRedemptions = 1,
             freeMonths = 3,
             priceLockMonths = 0,
@@ -304,7 +312,7 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         var platform = await ClientAsync(platformAdmin: true);
         var partnerId = await CreatePartnerAsync(platform, "Sonradan Ortak");
         var code = UniqueCode();
-        await CreateCodeAsync(platform, partnerId, code, 10m, 20m);
+        await CreateCodeAsync(platform, partnerId, code, 10m);
 
         var signup = await SignupAsync(null);
         signup.Response.StatusCode.Should().Be(HttpStatusCode.OK, await signup.Response.Content.ReadAsStringAsync());
@@ -411,10 +419,10 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         return JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
     }
 
-    private static async Task<Guid> CreateCodeAsync(HttpClient platform, Guid partnerId, string code, decimal discount, decimal commission)
+    /// <summary>Komisyon oranları gönderilmez: varsayılan Temel %20, Profesyonel %15, Kurumsal %10 gelir.</summary>
+    private static async Task<Guid> CreateCodeAsync(HttpClient platform, Guid partnerId, string code, decimal discount)
     {
-        var response = await platform.PostAsJsonAsync($"{Base}/{partnerId}/codes",
-            new { code, discountPercent = discount, commissionPercent = commission });
+        var response = await platform.PostAsJsonAsync($"{Base}/{partnerId}/codes", new { code, discountPercent = discount });
         var body = await response.Content.ReadAsStringAsync();
         response.StatusCode.Should().Be(HttpStatusCode.Created, body);
         return JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();

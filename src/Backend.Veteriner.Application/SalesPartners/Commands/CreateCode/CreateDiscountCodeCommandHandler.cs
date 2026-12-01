@@ -33,7 +33,7 @@ public sealed class CreateDiscountCodeCommandHandler : IRequestHandler<CreateDis
             request.SalesPartnerId,
             request.Code,
             request.DiscountPercent,
-            request.CommissionPercent,
+            request.CommissionRates,
             request.ValidFromUtc,
             request.ValidUntilUtc,
             request.MaxRedemptions,

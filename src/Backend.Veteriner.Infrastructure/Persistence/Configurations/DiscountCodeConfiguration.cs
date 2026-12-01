@@ -18,7 +18,9 @@ public sealed class DiscountCodeConfiguration : IEntityTypeConfiguration<Discoun
         b.Property(x => x.Code).IsRequired().HasMaxLength(DiscountCodeText.MaxLength);
         b.Property(x => x.NormalizedCode).IsRequired().HasMaxLength(DiscountCodeText.MaxLength);
         b.Property(x => x.DiscountPercent).HasPrecision(5, 2).IsRequired();
-        b.Property(x => x.CommissionPercent).HasPrecision(5, 2).IsRequired();
+        b.Property(x => x.BasicCommissionPercent).HasPrecision(5, 2).IsRequired();
+        b.Property(x => x.ProCommissionPercent).HasPrecision(5, 2).IsRequired();
+        b.Property(x => x.PremiumCommissionPercent).HasPrecision(5, 2).IsRequired();
         b.Property(x => x.ValidFromUtc);
         b.Property(x => x.ValidUntilUtc);
         b.Property(x => x.MaxRedemptions);
@@ -29,6 +31,8 @@ public sealed class DiscountCodeConfiguration : IEntityTypeConfiguration<Discoun
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.UpdatedAtUtc);
         b.Property(x => x.DeactivatedAtUtc);
+
+        b.Ignore(x => x.CommissionRates);
 
         b.HasIndex(x => x.NormalizedCode).IsUnique().HasDatabaseName(NormalizedCodeIndexName);
         b.HasIndex(x => x.SalesPartnerId);

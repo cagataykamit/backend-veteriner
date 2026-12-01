@@ -28,7 +28,7 @@ public sealed class UpdateDiscountCodeCommandHandler : IRequestHandler<UpdateDis
 
         var updated = code.UpdateTerms(
             request.DiscountPercent,
-            request.CommissionPercent,
+            request.CommissionRates,
             request.ValidFromUtc,
             request.ValidUntilUtc,
             request.MaxRedemptions,

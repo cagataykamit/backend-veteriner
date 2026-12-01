@@ -1,4 +1,5 @@
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Tenants;
 
 namespace Backend.Veteriner.Domain.SalesPartners;
 
@@ -11,12 +12,17 @@ namespace Backend.Veteriner.Domain.SalesPartners;
 /// <item>Aylık: dönem başlangıcı pencere içindeyse indirim tam.</item>
 /// <item>Yıllık ve yükseltme farkı: ödenen sürenin pencere içinde kalan oranı kadar (ADR-037 2026-12-01 eki; 12 aylık kodda ilk
 /// yıllık tam, ikinci yıllık indirimsiz kalır).</item>
-/// <item>Komisyon yalnız gerçek tahsilatta, net (KDV hariç, indirim sonrası) tutar üzerinden; iade/iptalde geri alınır.</item>
+/// <item>Komisyon yalnız gerçek tahsilatta, net (KDV hariç, indirim sonrası) tutar üzerinden, tahsilatın paketinin oranıyla; süresi
+/// indirimden bağımsız <see cref="CommissionMonths"/> aydır, yıllıkta tutarın tamamına (ADR-037 2026-12-01 ikinci eki); iade/iptalde
+/// geri alınır.</item>
 /// </list>
 /// </summary>
 public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
 {
     public static readonly Error InvalidCode = new("DiscountCodes.Invalid", "Ortak kodu geçersiz.");
+
+    /// <summary>Komisyon süresi, ay: pencere başlangıcından itibaren; indirim süresinden bağımsız (ADR-037 2026-12-01 ikinci eki).</summary>
+    public const int CommissionMonths = 12;
 
     private readonly List<DiscountRedemptionCollection> _collections = [];
 
@@ -26,7 +32,12 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
     public Guid SalesPartnerId { get; private set; }
     public string Code { get; private set; } = default!;
     public decimal DiscountPercent { get; private set; }
-    public decimal CommissionPercent { get; private set; }
+    public decimal BasicCommissionPercent { get; private set; }
+    public decimal ProCommissionPercent { get; private set; }
+    public decimal PremiumCommissionPercent { get; private set; }
+
+    /// <summary>Koddan kullanım anında kopyalanan paket başına komisyon yüzdeleri.</summary>
+    public PlanCommissionRates CommissionRates => new(BasicCommissionPercent, ProCommissionPercent, PremiumCommissionPercent);
 
     /// <summary>Koddan kopyalanan ücretsiz ay (kurucu klinik); aboneliğe kullanım anında bir kez işlenir.</summary>
     public int FreeMonths { get; private set; }
@@ -72,7 +83,9 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
             SalesPartnerId = partner.Id,
             Code = code.Code,
             DiscountPercent = code.DiscountPercent,
-            CommissionPercent = code.CommissionPercent,
+            BasicCommissionPercent = code.BasicCommissionPercent,
+            ProCommissionPercent = code.ProCommissionPercent,
+            PremiumCommissionPercent = code.PremiumCommissionPercent,
             FreeMonths = code.FreeMonths,
             PriceLockMonths = code.PriceLockMonths,
             DiscountMonths = code.DiscountMonths,
@@ -108,8 +121,19 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
         return Math.Min(1m, (decimal)(overlapEnd - overlapStart).Ticks / (end - start).Ticks);
     }
 
-    /// <summary>Ödenen süre pencereyle örtüşüyor mu: indirim ve komisyon uygulanır.</summary>
+    /// <summary>Ödenen süre indirim penceresiyle örtüşüyor mu: indirim uygulanır.</summary>
     public bool IsEligible(ChargeSpan span) => DiscountShare(span) > 0m;
+
+    /// <summary>
+    /// Tahsilat komisyon süresinde mi: ödenen dönem, pencere başlangıcından itibaren <see cref="CommissionMonths"/> ay içinde başlıyor.
+    /// Pencere açılmadıysa ödenen dönemin başında açılır. Yıllıkta oranlama yok: dönem süre içinde başlıyorsa tutarın tamamı.
+    /// </summary>
+    public bool IsCommissionEligible(ChargeSpan span)
+    {
+        var start = DiscountTime.ToUtc(span.StartUtc);
+        var windowStart = WindowStartsAtUtc ?? start;
+        return start >= windowStart && start < windowStart.AddMonths(CommissionMonths);
+    }
 
     /// <summary>Brüt tutara uygulanacak indirim (kuruş): yüzde × pencere payı; uygun değilse 0. Çekilecek tutar en az 1 kuruş kalır.</summary>
     public long CalculateDiscountMinor(long grossAmountMinor, ChargeSpan span)
@@ -126,13 +150,15 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
     }
 
     /// <summary>
-    /// Gerçek tahsilatı (ödeme sağlayıcısının doğruladığı) kaydeder ve komisyonu hesaplar. Ödenen süre (<paramref name="span"/>)
-    /// pencereyle örtüşmüyorsa ya da aynı checkout oturumu zaten yazılmışsa <c>null</c> (idempotent). İlk kayıt pencereyi ödenen
-    /// dönemin başlangıcında açar (ücretsiz dönemde ödenen dönem ücretsiz dönem bitince başlar).
+    /// Gerçek tahsilatı (ödeme sağlayıcısının doğruladığı) kaydeder ve komisyonu tahsilatın paketinin (<paramref name="plan"/>)
+    /// oranıyla hesaplar. Ödenen süre (<paramref name="span"/>) ne indirim penceresinde ne komisyon süresindeyse ya da aynı checkout
+    /// oturumu zaten yazılmışsa <c>null</c> (idempotent). Komisyon süresi dışındaki satırın oranı ve komisyonu 0'dır. İlk kayıt
+    /// pencereyi ödenen dönemin başlangıcında açar (ücretsiz dönemde ödenen dönem ücretsiz dönem bitince başlar).
     /// </summary>
     public DiscountRedemptionCollection? RecordCollection(
         Guid checkoutSessionId,
         BillingPeriodKind period,
+        SubscriptionPlanCode plan,
         long grossAmountMinor,
         long discountAmountMinor,
         ChargeSpan span,
@@ -145,7 +171,8 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
         if (discountAmountMinor < 0 || discountAmountMinor >= grossAmountMinor)
             throw new ArgumentOutOfRangeException(nameof(discountAmountMinor), "İndirim 0 ile brüt tutar arasında olmalı.");
 
-        if (_collections.Any(c => c.CheckoutSessionId == checkoutSessionId) || !IsEligible(span))
+        var commissionEligible = IsCommissionEligible(span);
+        if (_collections.Any(c => c.CheckoutSessionId == checkoutSessionId) || (!IsEligible(span) && !commissionEligible))
             return null;
 
         var collectedAt = DiscountTime.ToUtc(collectedAtUtc);
@@ -156,14 +183,17 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
         }
 
         var net = grossAmountMinor - discountAmountMinor;
+        var commissionPercent = commissionEligible ? CommissionRates.For(plan) : 0m;
         var collection = new DiscountRedemptionCollection(
             Id,
             checkoutSessionId,
             period,
+            plan,
+            commissionPercent,
             collectedAt,
             grossAmountMinor,
             discountAmountMinor,
-            PercentOf(net, CommissionPercent));
+            PercentOf(net, commissionPercent));
 
         _collections.Add(collection);
         return collection;

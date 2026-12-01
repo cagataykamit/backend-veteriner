@@ -15,7 +15,7 @@ public sealed class DiscountDurationTests
     private static DiscountRedemption Redeem(decimal discount, int discountMonths, decimal commission = 0m)
     {
         var partner = SalesPartner.Create("Vetinity", "kurucu@example.com", null, null, Now);
-        var code = DiscountCode.Create(partner.Id, "ONCU10", discount, commission, null, null, 10, Now, freeMonths: 3, priceLockMonths: 0,
+        var code = DiscountCode.Create(partner.Id, "ONCU10", discount, new PlanCommissionRates(commission, commission, commission), null, null, 10, Now, freeMonths: 3, priceLockMonths: 0,
             discountMonths: discountMonths).Value!;
         return DiscountRedemption.Redeem(Guid.NewGuid(), "klinik@example.com", code, partner, 0, Now).Value!;
     }
@@ -25,10 +25,10 @@ public sealed class DiscountDurationTests
     {
         var partner = SalesPartner.Create("Ortak", null, null, null, Now);
 
-        DiscountCode.Create(partner.Id, "ISIK10", 10m, 20m, null, null, null, Now).Value!.DiscountMonths.Should().Be(12);
-        DiscountCode.Create(partner.Id, "ONCU10", 20m, 0m, null, null, 10, Now, discountMonths: 24).Value!.DiscountMonths.Should().Be(24);
-        DiscountCode.Create(partner.Id, "YANLIS1", 20m, 0m, null, null, 10, Now, discountMonths: 0).Error.Code.Should().Be("DiscountCodes.Validation");
-        DiscountCode.Create(partner.Id, "YANLIS2", 20m, 0m, null, null, 10, Now, discountMonths: DiscountCode.MaxDiscountMonths + 1)
+        DiscountCode.Create(partner.Id, "ISIK10", 10m, new PlanCommissionRates(20m, 20m, 20m), null, null, null, Now).Value!.DiscountMonths.Should().Be(12);
+        DiscountCode.Create(partner.Id, "ONCU10", 20m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, Now, discountMonths: 24).Value!.DiscountMonths.Should().Be(24);
+        DiscountCode.Create(partner.Id, "YANLIS1", 20m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, Now, discountMonths: 0).Error.Code.Should().Be("DiscountCodes.Validation");
+        DiscountCode.Create(partner.Id, "YANLIS2", 20m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, Now, discountMonths: DiscountCode.MaxDiscountMonths + 1)
             .Error.Code.Should().Be("DiscountCodes.Validation");
     }
 
@@ -46,7 +46,7 @@ public sealed class DiscountDurationTests
             var at = Now.AddMonths(month);
             var discount = redemption.CalculateDiscountMinor(89_000, ChargeSpan.For(at, BillingPeriodKind.Monthly));
             discount.Should().Be(17_800, $"{month + 1}. ay %20");
-            redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 89_000, discount, ChargeSpan.For(at, BillingPeriodKind.Monthly), at)
+            redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 89_000, discount, ChargeSpan.For(at, BillingPeriodKind.Monthly), at)
                 .Should().NotBeNull();
         }
 
@@ -62,7 +62,7 @@ public sealed class DiscountDurationTests
 
         var first = ChargeSpan.For(Now, BillingPeriodKind.Yearly);
         var d1 = redemption.CalculateDiscountMinor(yearly, first);
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, yearly, d1, first, Now);
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, yearly, d1, first, Now);
         var second = ChargeSpan.For(Now.AddYears(1), BillingPeriodKind.Yearly);
         var third = ChargeSpan.For(Now.AddYears(2), BillingPeriodKind.Yearly);
 
@@ -76,7 +76,7 @@ public sealed class DiscountDurationTests
     {
         var redemption = Redeem(10m, 12);
         var first = ChargeSpan.For(Now, BillingPeriodKind.Yearly);
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 999_000, 99_900, first, Now);
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, 999_000, 99_900, first, Now);
 
         redemption.CalculateDiscountMinor(999_000, ChargeSpan.For(Now.AddYears(1), BillingPeriodKind.Yearly)).Should().Be(0);
     }
@@ -87,7 +87,7 @@ public sealed class DiscountDurationTests
         // 12 aylık kod: 3 aylık ödemeden sonra yıllığa geçiş; yılın yaklaşık 9 ayı pencere içinde.
         var redemption = Redeem(10m, 12);
         var monthly = ChargeSpan.For(Now, BillingPeriodKind.Monthly);
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 99_900, 9_990, monthly, Now);
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, 9_990, monthly, Now);
         var yearly = ChargeSpan.For(Now.AddMonths(3), BillingPeriodKind.Yearly);
 
         var share = redemption.DiscountShare(yearly);
@@ -105,7 +105,7 @@ public sealed class DiscountDurationTests
         var freeEnd = Now.AddMonths(3);
         var span = ChargeSpan.For(freeEnd, BillingPeriodKind.Yearly);
 
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 890_000, 178_000, span, Now);
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, 890_000, 178_000, span, Now);
 
         redemption.WindowStartsAtUtc.Should().Be(freeEnd);
         redemption.WindowEndsAtUtc.Should().Be(freeEnd.AddMonths(24));
@@ -117,7 +117,7 @@ public sealed class DiscountDurationTests
         // Yıllık dönemin son yarısı pencere dışındaysa yükseltme farkına da o oranda indirim.
         var redemption = Redeem(20m, 12);
         var yearlyStart = Now;
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 890_000, 178_000, ChargeSpan.For(yearlyStart, BillingPeriodKind.Yearly), Now);
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, 890_000, 178_000, ChargeSpan.For(yearlyStart, BillingPeriodKind.Yearly), Now);
         var remainder = new ChargeSpan(Now.AddMonths(6), Now.AddMonths(12), BillingPeriodKind.Yearly);
 
         redemption.CalculateDiscountMinor(100_000, remainder).Should().Be(20_000, "kalan 6 ayın tamamı pencere içinde");

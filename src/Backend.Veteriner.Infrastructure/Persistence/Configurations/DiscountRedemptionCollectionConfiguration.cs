@@ -15,6 +15,8 @@ public sealed class DiscountRedemptionCollectionConfiguration : IEntityTypeConfi
         b.Property(x => x.DiscountRedemptionId).IsRequired();
         b.Property(x => x.CheckoutSessionId).IsRequired();
         b.Property(x => x.BillingPeriod).IsRequired().HasConversion<int>();
+        b.Property(x => x.PlanCode).IsRequired().HasConversion<int>();
+        b.Property(x => x.CommissionPercent).HasPrecision(5, 2).IsRequired();
         b.Property(x => x.CollectedAtUtc).IsRequired();
         b.Property(x => x.GrossAmountMinor).IsRequired();
         b.Property(x => x.DiscountAmountMinor).IsRequired();

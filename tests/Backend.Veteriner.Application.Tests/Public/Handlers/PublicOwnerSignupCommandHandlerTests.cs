@@ -248,7 +248,7 @@ public sealed class PublicOwnerSignupCommandHandlerTests
         result.Value.Discount.DiscountPercent.Should().Be(10m);
         result.Value.Discount.DiscountMonths.Should().Be(12);
         written!.TenantId.Should().Be(result.Value.TenantId);
-        written.CommissionPercent.Should().Be(20m);
+        written.CommissionRates.Should().Be(new PlanCommissionRates(20m, 20m, 20m));
     }
 
     [Theory]
@@ -303,7 +303,7 @@ public sealed class PublicOwnerSignupCommandHandlerTests
         int lockMonths = 0)
     {
         var partner = SalesPartner.Create("Ortak", partnerEmail, null, null, DateTime.UtcNow);
-        var code = DiscountCode.Create(partner.Id, codeText, discount, commission, null, null, 10, DateTime.UtcNow, freeMonths, lockMonths).Value!;
+        var code = DiscountCode.Create(partner.Id, codeText, discount, new PlanCommissionRates(commission, commission, commission), null, null, 10, DateTime.UtcNow, freeMonths, lockMonths).Value!;
         _codes.Setup(r => r.FirstOrDefaultAsync(It.IsAny<DiscountCodeByNormalizedCodeSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((DiscountCodeByNormalizedCodeSpec spec, CancellationToken _) =>
                 spec.Evaluate([code]).FirstOrDefault());

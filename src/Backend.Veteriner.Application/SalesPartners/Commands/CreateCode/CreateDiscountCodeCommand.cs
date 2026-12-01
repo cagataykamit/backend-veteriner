@@ -7,12 +7,12 @@ using Mediator;
 
 namespace Backend.Veteriner.Application.SalesPartners.Commands.CreateCode;
 
-/// <summary>Ortağa indirim kodu ekler; yüzdeler kod başına zorunlu (ADR-037 madde 2). Biçim/aralık kuralı domain'dedir.</summary>
+/// <summary>Ortağa indirim kodu ekler; indirim yüzdesi ve paket başına komisyon oranları kod başınadır (ADR-037 madde 2, 2026-12-01). Biçim/aralık kuralı domain'dedir.</summary>
 public sealed record CreateDiscountCodeCommand(
     Guid SalesPartnerId,
     string Code,
     decimal DiscountPercent,
-    decimal CommissionPercent,
+    PlanCommissionRates CommissionRates,
     DateTime? ValidFromUtc,
     DateTime? ValidUntilUtc,
     int? MaxRedemptions,

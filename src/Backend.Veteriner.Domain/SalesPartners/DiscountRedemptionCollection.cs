@@ -1,10 +1,11 @@
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Tenants;
 
 namespace Backend.Veteriner.Domain.SalesPartners;
 
 /// <summary>
 /// Kod kullanan kiracının bir gerçek tahsilatı ve ondan doğan komisyon (ADR-037 madde 4). Tutarlar kuruş; net = brüt − indirim
-/// (KDV hariç), komisyon net üzerinden. Durum geçişleri yalnız <see cref="DiscountRedemption"/> üzerinden yapılır.
+/// (KDV hariç), komisyon net üzerinden; tahsilatın paketi ve uygulanan oran saklanır (2026-12-01). Durum geçişleri yalnız <see cref="DiscountRedemption"/> üzerinden yapılır.
 /// </summary>
 public sealed class DiscountRedemptionCollection
 {
@@ -14,6 +15,13 @@ public sealed class DiscountRedemptionCollection
     public Guid DiscountRedemptionId { get; private set; }
     public Guid CheckoutSessionId { get; private set; }
     public BillingPeriodKind BillingPeriod { get; private set; }
+
+    /// <summary>Tahsilatın paketi (checkout hedef paketi; yükseltme farkında yeni paket).</summary>
+    public SubscriptionPlanCode PlanCode { get; private set; }
+
+    /// <summary>Bu tahsilata uygulanan komisyon yüzdesi (paketin oranı; komisyon süresi dışında 0).</summary>
+    public decimal CommissionPercent { get; private set; }
+
     public DateTime CollectedAtUtc { get; private set; }
     public long GrossAmountMinor { get; private set; }
     public long DiscountAmountMinor { get; private set; }
@@ -31,6 +39,8 @@ public sealed class DiscountRedemptionCollection
         Guid discountRedemptionId,
         Guid checkoutSessionId,
         BillingPeriodKind billingPeriod,
+        SubscriptionPlanCode planCode,
+        decimal commissionPercent,
         DateTime collectedAtUtc,
         long grossAmountMinor,
         long discountAmountMinor,
@@ -39,6 +49,8 @@ public sealed class DiscountRedemptionCollection
         DiscountRedemptionId = discountRedemptionId;
         CheckoutSessionId = checkoutSessionId;
         BillingPeriod = billingPeriod;
+        PlanCode = planCode;
+        CommissionPercent = commissionPercent;
         CollectedAtUtc = collectedAtUtc;
         GrossAmountMinor = grossAmountMinor;
         DiscountAmountMinor = discountAmountMinor;

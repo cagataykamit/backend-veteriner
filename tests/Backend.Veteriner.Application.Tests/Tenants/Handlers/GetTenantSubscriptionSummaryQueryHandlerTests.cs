@@ -251,7 +251,7 @@ public sealed class GetTenantSubscriptionSummaryQueryHandlerTests
         _subscriptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(sub);
         var partner = SalesPartner.Create("Vetinity", null, null, null, signupAt);
-        var code = DiscountCode.Create(partner.Id, "ONCU10", 20m, 0m, null, null, 10, signupAt, freeMonths: 3, discountMonths: 24).Value!;
+        var code = DiscountCode.Create(partner.Id, "ONCU10", 20m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, signupAt, freeMonths: 3, discountMonths: 24).Value!;
         _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<ISpecification<DiscountRedemption>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(DiscountRedemption.Redeem(tid, null, code, partner, 0, signupAt).Value!);
         var billing = new BillingOptions { PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 89_000, ["Pro"] = 179_000 } };

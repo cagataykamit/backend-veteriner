@@ -1,4 +1,5 @@
 using Backend.Veteriner.Domain.SalesPartners;
+using Backend.Veteriner.Domain.Tenants;
 using AwesomeAssertions;
 
 namespace Backend.Veteriner.Domain.Tests.SalesPartners;
@@ -16,7 +17,7 @@ public sealed class DiscountRedemptionTests
         decimal discount = 10m, decimal commission = 20m, string? email = "ortak@example.com", Guid? linkedTenant = null)
     {
         var partner = SalesPartner.Create("Ali Ortak", email, null, linkedTenant, Now);
-        var code = DiscountCode.Create(partner.Id, "ISIK10", discount, commission, null, null, null, Now).Value!;
+        var code = DiscountCode.Create(partner.Id, "ISIK10", discount, new PlanCommissionRates(commission, 15m, 10m), null, null, null, Now).Value!;
         return (partner, code);
     }
 
@@ -34,7 +35,7 @@ public sealed class DiscountRedemptionTests
         redemption.TenantId.Should().Be(TenantId);
         redemption.Code.Should().Be("ISIK10");
         redemption.DiscountPercent.Should().Be(10m);
-        redemption.CommissionPercent.Should().Be(20m);
+        redemption.CommissionRates.Should().Be(new PlanCommissionRates(20m, 15m, 10m));
         redemption.WindowStartsAtUtc.Should().BeNull();
         redemption.HasActiveCollection.Should().BeFalse();
     }
@@ -58,7 +59,7 @@ public sealed class DiscountRedemptionTests
         DiscountRedemption.Redeem(TenantId, null, inactiveCode, inactive, 0, Now).Error.Should().Be(DiscountRedemption.InvalidCode);
 
         var limitedPartner = SalesPartner.Create("Limitli", null, null, null, Now);
-        var limited = DiscountCode.Create(limitedPartner.Id, "LIMIT1", 10, 20, null, null, 1, Now).Value!;
+        var limited = DiscountCode.Create(limitedPartner.Id, "LIMIT1", 10, new PlanCommissionRates(20, 20, 20), null, null, 1, Now).Value!;
         DiscountRedemption.Redeem(TenantId, null, limited, limitedPartner, 1, Now).Error.Should().Be(DiscountRedemption.InvalidCode);
     }
 
@@ -74,7 +75,7 @@ public sealed class DiscountRedemptionTests
             var at = first.AddMonths(month);
             var discount = redemption.CalculateDiscountMinor(99_900, ChargeSpan.For(at, BillingPeriodKind.Monthly));
             discount.Should().Be(9_990);
-            redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 99_900, discount, ChargeSpan.For(at, BillingPeriodKind.Monthly), at).Should().NotBeNull();
+            redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, discount, ChargeSpan.For(at, BillingPeriodKind.Monthly), at).Should().NotBeNull();
         }
 
         redemption.WindowStartsAtUtc.Should().Be(first);
@@ -82,7 +83,7 @@ public sealed class DiscountRedemptionTests
 
         var thirteenth = first.AddMonths(12);
         redemption.CalculateDiscountMinor(99_900, ChargeSpan.For(thirteenth, BillingPeriodKind.Monthly)).Should().Be(0);
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 99_900, 0, ChargeSpan.For(thirteenth, BillingPeriodKind.Monthly), thirteenth).Should().BeNull();
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, 0, ChargeSpan.For(thirteenth, BillingPeriodKind.Monthly), thirteenth).Should().BeNull();
         redemption.Collections.Should().HaveCount(12);
         redemption.Collections.Should().OnlyContain(c => c.NetAmountMinor == 89_910 && c.CommissionAmountMinor == 17_982);
     }
@@ -93,8 +94,8 @@ public sealed class DiscountRedemptionTests
         var redemption = Redeem();
         var session = Guid.NewGuid();
 
-        redemption.RecordCollection(session, BillingPeriodKind.Monthly, 99_900, 9_990, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now).Should().NotBeNull();
-        redemption.RecordCollection(session, BillingPeriodKind.Monthly, 99_900, 9_990, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now).Should().BeNull();
+        redemption.RecordCollection(session, BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, 9_990, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now).Should().NotBeNull();
+        redemption.RecordCollection(session, BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, 9_990, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now).Should().BeNull();
         redemption.Collections.Should().HaveCount(1);
     }
 
@@ -112,21 +113,21 @@ public sealed class DiscountRedemptionTests
         price.NetAmountMinor.Should().Be(899_100);
 
         var collection = redemption.RecordCollection(
-            Guid.NewGuid(), BillingPeriodKind.Yearly, price.AmountBeforeCodeMinor, price.CodeDiscountMinor, ChargeSpan.For(Now, BillingPeriodKind.Yearly), Now)!;
+            Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, price.AmountBeforeCodeMinor, price.CodeDiscountMinor, ChargeSpan.For(Now, BillingPeriodKind.Yearly), Now)!;
         collection.CommissionAmountMinor.Should().Be(179_820, "komisyon tüm indirimler sonrası net üzerinden");
 
         // İkinci yıllık dönem (ilk yılın sonunda başlar) pencerenin dışında: indirimsiz ve komisyonsuz.
         var later = Now.AddMonths(12);
         redemption.IsEligible(ChargeSpan.For(later, BillingPeriodKind.Yearly)).Should().BeFalse();
         SubscriptionPricing.Calculate(99_900, BillingPeriodKind.Yearly, redemption, later).CodeDiscountMinor.Should().Be(0);
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 999_000, 0, ChargeSpan.For(later, BillingPeriodKind.Yearly), later).Should().BeNull();
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, 999_000, 0, ChargeSpan.For(later, BillingPeriodKind.Yearly), later).Should().BeNull();
     }
 
     [Fact]
     public void Yearly_Should_Become_Eligible_Again_When_The_Only_Collection_Is_Refunded_Within_Window()
     {
         var redemption = Redeem();
-        var collection = redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, 999_000, 99_900, ChargeSpan.For(Now, BillingPeriodKind.Yearly), Now)!;
+        var collection = redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Yearly, SubscriptionPlanCode.Basic, 999_000, 99_900, ChargeSpan.For(Now, BillingPeriodKind.Yearly), Now)!;
 
         redemption.CancelCollection(collection.Id, "iade", Now.AddDays(1)).IsSuccess.Should().BeTrue();
 
@@ -163,7 +164,7 @@ public sealed class DiscountRedemptionTests
         var redemption = Redeem(discount: 0m, commission: 15m);
 
         // 333 × %15 = 49,95 → 50
-        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 333, 0, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now)!
+        redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 333, 0, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now)!
             .CommissionAmountMinor.Should().Be(50);
     }
 
@@ -171,8 +172,8 @@ public sealed class DiscountRedemptionTests
     public void Cancel_Should_Reverse_Commission_And_Paid_Cancel_Should_Be_Clawback()
     {
         var redemption = Redeem();
-        var accrued = redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 99_900, 9_990, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now)!;
-        var paid = redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 99_900, 9_990, ChargeSpan.For(Now.AddMonths(1), BillingPeriodKind.Monthly), Now.AddMonths(1))!;
+        var accrued = redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, 9_990, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now)!;
+        var paid = redemption.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, SubscriptionPlanCode.Basic, 99_900, 9_990, ChargeSpan.For(Now.AddMonths(1), BillingPeriodKind.Monthly), Now.AddMonths(1))!;
 
         redemption.MarkCommissionPaid(paid.Id, Now.AddMonths(1), "Havale").IsSuccess.Should().BeTrue();
         paid.Status.Should().Be(CommissionStatus.Paid);

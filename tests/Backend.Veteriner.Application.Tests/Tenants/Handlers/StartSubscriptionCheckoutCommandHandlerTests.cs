@@ -629,7 +629,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
         SetupManualCheckoutProvider();
 
         var partner = SalesPartner.Create("Ortak", null, null, null, DateTime.UtcNow);
-        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, 20m, null, null, null, DateTime.UtcNow).Value!;
+        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, new PlanCommissionRates(20m, 20m, 20m), null, null, null, DateTime.UtcNow).Value!;
         var redemption = DiscountRedemption.Redeem(tid, "klinik@example.com", code, partner, 0, DateTime.UtcNow).Value!;
         _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<DiscountRedemptionByTenantSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(redemption);
@@ -751,7 +751,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
         SetupCheckoutInfrastructure(tid, tenant, sub);
 
         var partner = SalesPartner.Create("Ortak", null, null, null, DateTime.UtcNow);
-        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, 20m, null, null, null, DateTime.UtcNow).Value!;
+        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, new PlanCommissionRates(20m, 20m, 20m), null, null, null, DateTime.UtcNow).Value!;
         var redemption = DiscountRedemption.Redeem(tid, "klinik@example.com", code, partner, 0, DateTime.UtcNow).Value!;
         _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<DiscountRedemptionByTenantSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(redemption);
@@ -1176,7 +1176,7 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
     private void SetupFounderDiscount(Guid tid)
     {
         var partner = SalesPartner.Create("Vetinity", "kurucu@example.com", null, null, DateTime.UtcNow.AddMonths(-2));
-        var code = DiscountCode.Create(partner.Id, "ONCU10", 20m, 0m, null, null, 10, DateTime.UtcNow.AddMonths(-2), freeMonths: 3, priceLockMonths: 0,
+        var code = DiscountCode.Create(partner.Id, "ONCU10", 20m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, DateTime.UtcNow.AddMonths(-2), freeMonths: 3, priceLockMonths: 0,
             discountMonths: 24).Value!;
         var redemption = DiscountRedemption.Redeem(tid, "klinik@example.com", code, partner, 0, DateTime.UtcNow.AddMonths(-1)).Value!;
         _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<DiscountRedemptionByTenantSpec>(), It.IsAny<CancellationToken>()))

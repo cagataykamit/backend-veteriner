@@ -27,8 +27,8 @@ public sealed class ExportSalesPartnerCollectionsQueryHandler
 
     private static readonly string[] Headers =
     [
-        "Ortak", "Kod", "Klinik", "Tahsilat tarihi", "Dönem", "Brüt (TL)", "İndirim (TL)", "Net (TL)", "Komisyon (TL)",
-        "Durum", "Ödendi tarihi", "Not",
+        "Ortak", "Kod", "Klinik", "Tahsilat tarihi", "Dönem", "Paket", "Brüt (TL)", "İndirim (TL)", "Net (TL)",
+        "Komisyon oranı (%)", "Komisyon (TL)", "Durum", "Ödendi tarihi", "Not",
     ];
 
     private readonly IReadRepository<SalesPartner> _partners;
@@ -72,9 +72,11 @@ public sealed class ExportSalesPartnerCollectionsQueryHandler
                 tenantNames.GetValueOrDefault(r.TenantId) ?? string.Empty,
                 Date(c.CollectedAtUtc),
                 c.BillingPeriod == BillingPeriodKind.Yearly ? "Yıllık" : "Aylık",
+                PlanText(c.PlanCode),
                 Money(c.GrossAmountMinor),
                 Money(c.DiscountAmountMinor),
                 Money(c.NetAmountMinor),
+                c.CommissionPercent.ToString("0.00", Turkish),
                 Money(c.CommissionAmountMinor),
                 StatusText(c),
                 c.PaidAtUtc is { } paid ? Date(paid) : string.Empty,
@@ -91,6 +93,14 @@ public sealed class ExportSalesPartnerCollectionsQueryHandler
         CommissionStatus.Accrued => "Tahakkuk",
         CommissionStatus.Paid => "Ödendi",
         _ => c.IsClawback ? "İptal (geri alınacak)" : "İptal",
+    };
+
+    private static string PlanText(SubscriptionPlanCode plan) => plan switch
+    {
+        SubscriptionPlanCode.Basic => "Temel",
+        SubscriptionPlanCode.Pro => "Profesyonel",
+        SubscriptionPlanCode.Premium => "Kurumsal",
+        _ => plan.ToString(),
     };
 
     private static string Date(DateTime utc) => OperationDayBounds.ToLocal(utc).ToString("dd.MM.yyyy", Turkish);

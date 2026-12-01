@@ -35,7 +35,7 @@ public sealed class FounderClinicOfferTests
     {
         var partner = SalesPartner.Create("Vetinity", "kurucu@example.com", null, null, SignupAt);
 
-        var code = DiscountCode.Create(partner.Id, "KURUCU10", 0m, 0m, null, null, 10, SignupAt, freeMonths: 3, priceLockMonths: 24).Value!;
+        var code = DiscountCode.Create(partner.Id, "KURUCU10", 0m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, SignupAt, freeMonths: 3, priceLockMonths: 24).Value!;
 
         code.FreeMonths.Should().Be(3);
         code.PriceLockMonths.Should().Be(24);
@@ -58,7 +58,7 @@ public sealed class FounderClinicOfferTests
     {
         var partner = SalesPartner.Create("Vetinity", null, null, null, SignupAt);
 
-        DiscountCode.Create(partner.Id, "KURUCU10", 0m, 0m, null, null, 10, SignupAt, freeMonths, lockMonths)
+        DiscountCode.Create(partner.Id, "KURUCU10", 0m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, SignupAt, freeMonths, lockMonths)
             .Error.Code.Should().Be("DiscountCodes.Validation");
     }
 
@@ -67,7 +67,7 @@ public sealed class FounderClinicOfferTests
     {
         var partner = SalesPartner.Create("Ali Ortak", null, null, null, SignupAt);
 
-        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, 20m, null, null, null, SignupAt).Value!;
+        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, new PlanCommissionRates(20m, 20m, 20m), null, null, null, SignupAt).Value!;
 
         code.FreeMonths.Should().Be(0);
         code.PriceLockMonths.Should().Be(0);

@@ -3,16 +3,15 @@ using Backend.Veteriner.Domain.Shared;
 namespace Backend.Veteriner.Domain.SalesPartners;
 
 /// <summary>
-/// Satış ortağının indirim kodu (ADR-037 madde 1-2): müşteriye indirim yüzdesi, ortağa komisyon yüzdesi kod başına girilir
-/// (varsayılan yok). Geçerlilik penceresi ve kullanım limiti isteğe bağlıdır. Kod metni oluşturulduktan sonra değişmez;
-/// yüzde değişikliği var olan kullanımları etkilemez (kullanım, yüzdeleri kullanım anında kopyalar).
+/// Satış ortağının indirim kodu (ADR-037 madde 1-2): müşteriye indirim yüzdesi kod başına girilir; ortağa komisyon yüzdesi paket
+/// başınadır (<see cref="PlanCommissionRates"/>, varsayılanlı; 2026-12-01). Geçerlilik penceresi ve kullanım limiti isteğe
+/// bağlıdır. Kod metni oluşturulduktan sonra değişmez; yüzde değişikliği var olan kullanımları etkilemez
+/// (kullanım, yüzdeleri kullanım anında kopyalar).
 /// </summary>
 public sealed class DiscountCode : AggregateRoot
 {
     /// <summary>İndirim tam yüzde olamaz (çekilecek tutar sıfıra inmesin).</summary>
     public const decimal MaxDiscountPercentExclusive = 100m;
-
-    public const decimal MaxCommissionPercent = 100m;
 
     /// <summary>Ücretsiz ay üst sınırı (kurucu klinik teklifi, 2026-11-30: 3 ay).</summary>
     public const int MaxFreeMonths = 12;
@@ -31,7 +30,13 @@ public sealed class DiscountCode : AggregateRoot
     public string Code { get; private set; } = default!;
     public string NormalizedCode { get; private set; } = default!;
     public decimal DiscountPercent { get; private set; }
-    public decimal CommissionPercent { get; private set; }
+    public decimal BasicCommissionPercent { get; private set; }
+    public decimal ProCommissionPercent { get; private set; }
+    public decimal PremiumCommissionPercent { get; private set; }
+
+    /// <summary>Paket başına komisyon yüzdeleri (Temel, Profesyonel, Kurumsal).</summary>
+    public PlanCommissionRates CommissionRates => new(BasicCommissionPercent, ProCommissionPercent, PremiumCommissionPercent);
+
     public DateTime? ValidFromUtc { get; private set; }
     public DateTime? ValidUntilUtc { get; private set; }
     public int? MaxRedemptions { get; private set; }
@@ -62,7 +67,7 @@ public sealed class DiscountCode : AggregateRoot
         Guid salesPartnerId,
         string code,
         decimal discountPercent,
-        decimal commissionPercent,
+        PlanCommissionRates commissionRates,
         DateTime? validFromUtc,
         DateTime? validUntilUtc,
         int? maxRedemptions,
@@ -91,13 +96,13 @@ public sealed class DiscountCode : AggregateRoot
             CreatedAtUtc = DiscountTime.ToUtc(utcNow),
         };
 
-        var terms = discountCode.ApplyTerms(discountPercent, commissionPercent, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths, discountMonths);
+        var terms = discountCode.ApplyTerms(discountPercent, commissionRates, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths, discountMonths);
         return terms.IsSuccess ? Result<DiscountCode>.Success(discountCode) : Result<DiscountCode>.Failure(terms.Error);
     }
 
     public Result UpdateTerms(
         decimal discountPercent,
-        decimal commissionPercent,
+        PlanCommissionRates commissionRates,
         DateTime? validFromUtc,
         DateTime? validUntilUtc,
         int? maxRedemptions,
@@ -106,7 +111,7 @@ public sealed class DiscountCode : AggregateRoot
         int priceLockMonths = 0,
         int discountMonths = DefaultDiscountMonths)
     {
-        var result = ApplyTerms(discountPercent, commissionPercent, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths, discountMonths);
+        var result = ApplyTerms(discountPercent, commissionRates, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths, discountMonths);
         if (result.IsSuccess)
             UpdatedAtUtc = DiscountTime.ToUtc(utcNow);
         return result;
@@ -150,7 +155,7 @@ public sealed class DiscountCode : AggregateRoot
 
     private Result ApplyTerms(
         decimal discountPercent,
-        decimal commissionPercent,
+        PlanCommissionRates commissionRates,
         DateTime? validFromUtc,
         DateTime? validUntilUtc,
         int? maxRedemptions,
@@ -160,8 +165,9 @@ public sealed class DiscountCode : AggregateRoot
     {
         if (discountPercent < 0 || discountPercent >= MaxDiscountPercentExclusive || decimal.Round(discountPercent, 2) != discountPercent)
             return Result.Failure("DiscountCodes.Validation", "İndirim yüzdesi 0 ile 100 arasında (100 hariç), en çok 2 ondalık olmalı.");
-        if (commissionPercent < 0 || commissionPercent > MaxCommissionPercent || decimal.Round(commissionPercent, 2) != commissionPercent)
-            return Result.Failure("DiscountCodes.Validation", "Komisyon yüzdesi 0 ile 100 arasında, en çok 2 ondalık olmalı.");
+        var commission = commissionRates.Validate();
+        if (!commission.IsSuccess)
+            return commission;
 
         var from = DiscountTime.ToUtc(validFromUtc);
         var until = DiscountTime.ToUtc(validUntilUtc);
@@ -180,7 +186,9 @@ public sealed class DiscountCode : AggregateRoot
         FreeMonths = freeMonths;
         PriceLockMonths = priceLockMonths;
         DiscountMonths = discountMonths;
-        CommissionPercent = commissionPercent;
+        BasicCommissionPercent = commissionRates.Basic;
+        ProCommissionPercent = commissionRates.Pro;
+        PremiumCommissionPercent = commissionRates.Premium;
         ValidFromUtc = from;
         ValidUntilUtc = until;
         MaxRedemptions = maxRedemptions;

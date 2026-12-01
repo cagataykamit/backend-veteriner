@@ -29,12 +29,12 @@ public sealed class DiscountCodeTests
     [Fact]
     public void Create_Should_Store_Normalized_Code_And_Terms()
     {
-        var code = DiscountCode.Create(Guid.NewGuid(), " vet ışık ", 10m, 20m, null, null, null, Now).Value!;
+        var code = DiscountCode.Create(Guid.NewGuid(), " vet ışık ", 10m, new PlanCommissionRates(20m, 20m, 20m), null, null, null, Now).Value!;
 
         code.Code.Should().Be("VETISIK");
         code.NormalizedCode.Should().Be("VETISIK");
         code.DiscountPercent.Should().Be(10m);
-        code.CommissionPercent.Should().Be(20m);
+        code.CommissionRates.Should().Be(new PlanCommissionRates(20m, 20m, 20m));
         code.IsActive.Should().BeTrue();
     }
 
@@ -46,7 +46,7 @@ public sealed class DiscountCodeTests
     [InlineData(10, -0.5)]
     public void Create_Should_Reject_Out_Of_Range_Percents(decimal discount, decimal commission)
     {
-        var result = DiscountCode.Create(Guid.NewGuid(), "KOD10", discount, commission, null, null, null, Now);
+        var result = DiscountCode.Create(Guid.NewGuid(), "KOD10", discount, new PlanCommissionRates(commission, commission, commission), null, null, null, Now);
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Code.Should().Be("DiscountCodes.Validation");
@@ -55,14 +55,14 @@ public sealed class DiscountCodeTests
     [Fact]
     public void Create_Should_Reject_Inverted_Validity_And_Zero_Limit()
     {
-        DiscountCode.Create(Guid.NewGuid(), "KOD10", 10, 20, Now, Now, null, Now).IsSuccess.Should().BeFalse();
-        DiscountCode.Create(Guid.NewGuid(), "KOD10", 10, 20, null, null, 0, Now).IsSuccess.Should().BeFalse();
+        DiscountCode.Create(Guid.NewGuid(), "KOD10", 10, new PlanCommissionRates(20, 20, 20), Now, Now, null, Now).IsSuccess.Should().BeFalse();
+        DiscountCode.Create(Guid.NewGuid(), "KOD10", 10, new PlanCommissionRates(20, 20, 20), null, null, 0, Now).IsSuccess.Should().BeFalse();
     }
 
     [Fact]
     public void IsRedeemable_Should_Respect_Activity_Window_And_Limit()
     {
-        var code = DiscountCode.Create(Guid.NewGuid(), "KOD10", 10, 20, Now.AddDays(-1), Now.AddDays(1), 2, Now).Value!;
+        var code = DiscountCode.Create(Guid.NewGuid(), "KOD10", 10, new PlanCommissionRates(20, 20, 20), Now.AddDays(-1), Now.AddDays(1), 2, Now).Value!;
 
         code.IsRedeemable(partnerActive: true, redemptionCount: 1, Now).Should().BeTrue();
         code.IsRedeemable(partnerActive: false, redemptionCount: 1, Now).Should().BeFalse();

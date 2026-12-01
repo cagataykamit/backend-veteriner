@@ -52,6 +52,7 @@ public sealed class SalesPartnerDiscountBilling : ISalesPartnerDiscountBilling
         var collection = redemption.RecordCollection(
             session.Id,
             session.BillingPeriod,
+            session.TargetPlanCode,
             gross,
             session.DiscountAmountMinor ?? 0,
             span,
@@ -60,10 +61,12 @@ public sealed class SalesPartnerDiscountBilling : ISalesPartnerDiscountBilling
         if (collection is not null)
         {
             _logger.LogInformation(
-                "Satış ortağı tahsilatı yazıldı. TenantId={TenantId} CheckoutSessionId={SessionId} NetMinor={NetMinor} CommissionMinor={CommissionMinor}",
+                "Satış ortağı tahsilatı yazıldı. TenantId={TenantId} CheckoutSessionId={SessionId} Plan={Plan} NetMinor={NetMinor} CommissionPercent={CommissionPercent} CommissionMinor={CommissionMinor}",
                 session.TenantId,
                 session.Id,
+                collection.PlanCode,
                 collection.NetAmountMinor,
+                collection.CommissionPercent,
                 collection.CommissionAmountMinor);
         }
     }

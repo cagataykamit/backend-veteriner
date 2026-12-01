@@ -96,7 +96,9 @@ public sealed record DiscountCodeDto(
     Guid SalesPartnerId,
     string Code,
     decimal DiscountPercent,
-    decimal CommissionPercent,
+    decimal BasicCommissionPercent,
+    decimal ProCommissionPercent,
+    decimal PremiumCommissionPercent,
     DateTime? ValidFromUtc,
     DateTime? ValidUntilUtc,
     int? MaxRedemptions,
@@ -109,9 +111,9 @@ public sealed record DiscountCodeDto(
     int DiscountMonths)
 {
     public static DiscountCodeDto From(DiscountCode code, int redemptionCount)
-        => new(code.Id, code.SalesPartnerId, code.Code, code.DiscountPercent, code.CommissionPercent, code.ValidFromUtc,
-            code.ValidUntilUtc, code.MaxRedemptions, redemptionCount, code.IsActive, code.CreatedAtUtc, code.DeactivatedAtUtc,
-            code.FreeMonths, code.PriceLockMonths, code.DiscountMonths);
+        => new(code.Id, code.SalesPartnerId, code.Code, code.DiscountPercent, code.BasicCommissionPercent, code.ProCommissionPercent,
+            code.PremiumCommissionPercent, code.ValidFromUtc, code.ValidUntilUtc, code.MaxRedemptions, redemptionCount, code.IsActive,
+            code.CreatedAtUtc, code.DeactivatedAtUtc, code.FreeMonths, code.PriceLockMonths, code.DiscountMonths);
 }
 
 public sealed record SalesPartnerDetailDto(SalesPartnerDto Partner, IReadOnlyList<DiscountCodeDto> Codes);
@@ -120,6 +122,8 @@ public sealed record DiscountCollectionDto(
     Guid Id,
     Guid CheckoutSessionId,
     string BillingPeriod,
+    string PlanCode,
+    decimal CommissionPercent,
     DateTime CollectedAtUtc,
     long GrossAmountMinor,
     long DiscountAmountMinor,
@@ -132,8 +136,8 @@ public sealed record DiscountCollectionDto(
     string? CancelReason)
 {
     public static DiscountCollectionDto From(DiscountRedemptionCollection c)
-        => new(c.Id, c.CheckoutSessionId, c.BillingPeriod.ToString(), c.CollectedAtUtc, c.GrossAmountMinor, c.DiscountAmountMinor,
-            c.NetAmountMinor, c.CommissionAmountMinor, c.Status.ToString(), c.PaidAtUtc, c.PaidNote, c.CancelledAtUtc, c.CancelReason);
+        => new(c.Id, c.CheckoutSessionId, c.BillingPeriod.ToString(), c.PlanCode.ToString(), c.CommissionPercent, c.CollectedAtUtc,
+            c.GrossAmountMinor, c.DiscountAmountMinor, c.NetAmountMinor, c.CommissionAmountMinor, c.Status.ToString(), c.PaidAtUtc, c.PaidNote, c.CancelledAtUtc, c.CancelReason);
 }
 
 public sealed record DiscountRedemptionRowDto(
@@ -142,7 +146,9 @@ public sealed record DiscountRedemptionRowDto(
     string? TenantName,
     string Code,
     decimal DiscountPercent,
-    decimal CommissionPercent,
+    decimal BasicCommissionPercent,
+    decimal ProCommissionPercent,
+    decimal PremiumCommissionPercent,
     DateTime RedeemedAtUtc,
     DateTime? WindowStartsAtUtc,
     DateTime? WindowEndsAtUtc,
@@ -150,7 +156,8 @@ public sealed record DiscountRedemptionRowDto(
     IReadOnlyList<DiscountCollectionDto> Collections)
 {
     public static DiscountRedemptionRowDto From(DiscountRedemption r, string? tenantName)
-        => new(r.Id, r.TenantId, tenantName, r.Code, r.DiscountPercent, r.CommissionPercent, r.RedeemedAtUtc,
+        => new(r.Id, r.TenantId, tenantName, r.Code, r.DiscountPercent, r.BasicCommissionPercent,
+            r.ProCommissionPercent, r.PremiumCommissionPercent, r.RedeemedAtUtc,
             r.WindowStartsAtUtc, r.WindowEndsAtUtc, r.HasActiveCollection ? "Paid" : "Trial",
             r.Collections.OrderBy(c => c.CollectedAtUtc).Select(DiscountCollectionDto.From).ToList());
 }

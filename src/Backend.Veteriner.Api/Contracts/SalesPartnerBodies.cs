@@ -1,3 +1,5 @@
+using Backend.Veteriner.Domain.SalesPartners;
+
 namespace Backend.Veteriner.Api.Contracts;
 
 /// <summary>Satış ortağı ve indirim kodu uç gövdeleri (ADR-037, <c>docs/SALES_PARTNER_DISCOUNT_API_CONTRACT.md</c>).</summary>
@@ -23,7 +25,12 @@ public sealed class DiscountCodeTermsBody
     public string? Code { get; set; }
 
     public decimal DiscountPercent { get; set; }
-    public decimal CommissionPercent { get; set; }
+
+    /// <summary>Paket başına komisyon yüzdesi; verilmeyen paket varsayılanını alır (Temel 20, Profesyonel 15, Kurumsal 10).</summary>
+    public decimal? BasicCommissionPercent { get; set; }
+
+    public decimal? ProCommissionPercent { get; set; }
+    public decimal? PremiumCommissionPercent { get; set; }
     public DateTime? ValidFromUtc { get; set; }
     public DateTime? ValidUntilUtc { get; set; }
     public int? MaxRedemptions { get; set; }
@@ -34,8 +41,14 @@ public sealed class DiscountCodeTermsBody
     /// <summary>Kurucu klinik: kullanım anındaki paket fiyatlarının sabit kalacağı ay (0 = yok).</summary>
     public int PriceLockMonths { get; set; }
 
-    /// <summary>İndirim ve komisyon süresi, ay (1–36; verilmezse 12, ADR-037 2026-12-01 eki).</summary>
+    /// <summary>İndirim süresi, ay (1–36; verilmezse 12, ADR-037 2026-12-01 eki). Komisyon süresi bundan bağımsız 12 aydır.</summary>
     public int? DiscountMonths { get; set; }
+
+    public PlanCommissionRates ToCommissionRates()
+        => new(
+            BasicCommissionPercent ?? PlanCommissionRates.Default.Basic,
+            ProCommissionPercent ?? PlanCommissionRates.Default.Pro,
+            PremiumCommissionPercent ?? PlanCommissionRates.Default.Premium);
 }
 
 public sealed class MarkCommissionsPaidBody

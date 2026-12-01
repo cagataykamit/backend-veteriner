@@ -48,7 +48,7 @@ public sealed class ApplySubscriptionDiscountCodeCommandHandlerTests
     private void SetupCode(int freeMonths, int lockMonths)
     {
         var partner = SalesPartner.Create("Vetinity", "kurucu@example.com", null, null, DateTime.UtcNow);
-        var code = DiscountCode.Create(partner.Id, "KURUCU10", 0m, 0m, null, null, 10, DateTime.UtcNow, freeMonths, lockMonths).Value!;
+        var code = DiscountCode.Create(partner.Id, "KURUCU10", 0m, new PlanCommissionRates(0m, 0m, 0m), null, null, 10, DateTime.UtcNow, freeMonths, lockMonths).Value!;
         _codes.Setup(r => r.FirstOrDefaultAsync(It.IsAny<DiscountCodeByNormalizedCodeSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((DiscountCodeByNormalizedCodeSpec spec, CancellationToken _) => spec.Evaluate([code]).FirstOrDefault());
         _partners.Setup(r => r.FirstOrDefaultAsync(It.IsAny<SalesPartnerByIdSpec>(), It.IsAny<CancellationToken>()))

@@ -363,7 +363,7 @@ public sealed class SubscriptionCheckoutActivationServiceTests
         var sub = TenantSubscription.StartTrial(tenantId, SubscriptionPlanCode.Basic, DateTime.UtcNow.AddDays(-20), 14);
 
         var partner = SalesPartner.Create("Ortak", null, null, null, DateTime.UtcNow);
-        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, 20m, null, null, null, DateTime.UtcNow).Value!;
+        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, new PlanCommissionRates(20m, 20m, 20m), null, null, null, DateTime.UtcNow).Value!;
         var redemption = DiscountRedemption.Redeem(tenantId, null, code, partner, 0, DateTime.UtcNow).Value!;
         _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<DiscountRedemptionByTenantSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(redemption);

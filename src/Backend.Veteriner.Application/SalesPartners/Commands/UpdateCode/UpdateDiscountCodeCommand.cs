@@ -12,7 +12,7 @@ public sealed record UpdateDiscountCodeCommand(
     Guid SalesPartnerId,
     Guid CodeId,
     decimal DiscountPercent,
-    decimal CommissionPercent,
+    PlanCommissionRates CommissionRates,
     DateTime? ValidFromUtc,
     DateTime? ValidUntilUtc,
     int? MaxRedemptions,
