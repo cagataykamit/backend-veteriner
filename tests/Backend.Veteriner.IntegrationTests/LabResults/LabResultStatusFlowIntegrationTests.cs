@@ -55,7 +55,7 @@ public sealed class LabResultStatusFlowIntegrationTests : IClassFixture<CustomWe
             ClinicId = clinicId,
             PetId = petId,
             TestName = "Kan sayımı",
-            ResultDateUtc = DateTime.UtcNow.AddHours(-1),
+            ResultDateUtc = DateTime.UtcNow, // istemden önce olamaz (süreç denetimi 25)
             ResultText = text,
             RowVersion = version,
         };
@@ -151,12 +151,25 @@ public sealed class LabResultStatusFlowIntegrationTests : IClassFixture<CustomWe
         var id = await create.Content.ReadFromJsonAsync<Guid>();
         var requested = await GetAsync(client, id);
 
-        var put = await client.PutAsJsonAsync($"/api/v1/lab-results/{id}", new
+        // Sonuç istemden önce olamaz (süreç denetimi 25); istem anı değişmez.
+        var before = await client.PutAsJsonAsync($"/api/v1/lab-results/{id}", new
         {
             ClinicId = clinicId,
             PetId = petId,
             TestName = "CBC",
             ResultDateUtc = DateTime.UtcNow.AddDays(-2),
+            ResultText = "Normal",
+            RowVersion = requested.GetProperty("rowVersion").GetString(),
+        });
+        before.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await IntegrationTestProblemDetails.ReadCodeAsync(before)).Should().Be("LabResults.ResultBeforeRequest");
+
+        var put = await client.PutAsJsonAsync($"/api/v1/lab-results/{id}", new
+        {
+            ClinicId = clinicId,
+            PetId = petId,
+            TestName = "CBC",
+            ResultDateUtc = DateTime.UtcNow,
             ResultText = "Normal",
             RowVersion = requested.GetProperty("rowVersion").GetString(),
         });
