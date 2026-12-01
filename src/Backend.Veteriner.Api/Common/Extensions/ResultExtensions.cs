@@ -225,6 +225,14 @@ public static class ResultExtensions
         }
 
         // Örnek klinik (ADR-002): kiracıda zaten veri var, abonelik deneme sürecinde değil ya da temizlenecek örnek veri yok (durum çakışması).
+        // Kiracı kapatma ve kalıcı silme (TENANT_CLOSURE_AND_DELETION_API_CONTRACT.md): durum ve koşul çakışmaları 409.
+        if (normalized is "tenants.protected" or "tenants.alreadyclosed" or "tenants.notclosed" or "tenants.deletionblocked"
+            or "tenants.deletionrequestnotpending" or "tenants.deletionrequestnotapproved" or "tenants.deletionrequestclosed"
+            or "tenants.deletionsecondapproverrequired" or "tenants.deletionapprovaltooearly")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
         if (normalized is "tenants.exampleclinicalreadyloaded" or "tenants.exampleclinictrialrequired" or "tenants.exampleclinicnotloaded")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");

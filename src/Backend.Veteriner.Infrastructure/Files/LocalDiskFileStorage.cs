@@ -75,6 +75,12 @@ public sealed partial class LocalDiskFileStorage : IFileStorage
         return full;
     }
 
+    /// <summary>
+    /// Kiracının bütün dosyalarının dizini: her anahtar kiracı kimliğiyle başlar (<see cref="StorageKeyPattern"/>). Kiracı kalıcı
+    /// silmede (DbMigrator <c>purge-tenant</c>) dizin bütünüyle silinir.
+    /// </summary>
+    public string ResolveTenantDirectory(Guid tenantId) => Path.Combine(ResolveRoot(), tenantId.ToString("N"));
+
     private string ResolveRoot()
     {
         if (string.IsNullOrWhiteSpace(_options.RootPath))

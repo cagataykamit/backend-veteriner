@@ -2,8 +2,11 @@ using Backend.Veteriner.Application;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Outbox;
 using Backend.Veteriner.Infrastructure;
+using Backend.Veteriner.Application.Files;
+using Backend.Veteriner.Infrastructure.Files;
 using Backend.Veteriner.Infrastructure.Persistence;
 using Backend.Veteriner.Infrastructure.Persistence.Seeding;
+using Backend.Veteriner.Infrastructure.Persistence.TenantPurge;
 using Backend.Veteriner.Infrastructure.Projections.Appointments;
 using Backend.Veteriner.Infrastructure.Projections.Clients;
 using Backend.Veteriner.Infrastructure.Projections.Payments;
@@ -411,6 +414,10 @@ try
                     Console.WriteLine(line);
                 break;
             }
+        case "purge-tenant":
+            return await PurgeTenantAsync(args, db, sp.GetRequiredService<QueryDbContext>(), sp);
+        case "export-tenant":
+            return await ExportTenantAsync(args, sp);
         default:
             Console.Error.WriteLine($"Unknown command: {args[0]}");
             PrintHelp();
@@ -442,6 +449,127 @@ static async Task RunSeedPipelineAsync(
     // RolePermissionBindingSeeder ise Map'teki rolleri seed eder ve "Admin" claim'i için whitelist-dışı (sistem)
     // permission bağlarını idempotent biçimde temizler — tenant Admin ile platform yöneticisi ayrımını korur.
     await RolePermissionBindingSeeder.SeedAsync(db, logger, ct);
+}
+
+static async Task<int> PurgeTenantAsync(string[] args, AppDbContext db, QueryDbContext queryDb, IServiceProvider sp)
+{
+    // Türkçe kiracı adları Windows konsolunda da okunur yazılsın.
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    var dryRun = args.Contains("--dry-run");
+    var skipFiles = args.Contains("--skip-files");
+
+    // Gerçek silme yalnız panelde onaylanmış talep numarasıyla yapılır (ADR-058 K5); --tenant yalnız sayar.
+    Guid tenantId;
+    var hasRequest = Guid.TryParse(ReadOption(args, "--request"), out var requestId);
+    if (hasRequest)
+    {
+        var request = await db.TenantDeletionRequests.AsNoTracking().SingleOrDefaultAsync(r => r.Id == requestId);
+        if (request is null)
+        {
+            Console.Error.WriteLine($"Silme talebi bulunamadı: {requestId}");
+            return 1;
+        }
+
+        tenantId = request.TargetTenantId;
+    }
+    else if (Guid.TryParse(ReadOption(args, "--tenant"), out tenantId))
+    {
+        if (!dryRun)
+        {
+            Console.Error.WriteLine("Gerçek silme yalnız panelde onaylanmış talep numarasıyla yapılır: "
+                + "purge-tenant --request <talep> --confirm \"<kiracı adı>\" --by <e-posta>. --tenant yalnız --dry-run ile çalışır.");
+            return 1;
+        }
+    }
+    else
+    {
+        Console.Error.WriteLine("purge-tenant requires --request <guid> (ya da sayım için --tenant <guid> --dry-run).");
+        return 1;
+    }
+
+    var tenantName = await TenantPurger.FindTenantNameAsync(db, tenantId, CancellationToken.None);
+    if (tenantName is not null && TenantPurgeRules.IsProtectedTenant(tenantName))
+    {
+        Console.Error.WriteLine($"'{tenantName}' kiracısı platform yöneticilerinindir; silinemez.");
+        return 1;
+    }
+
+    var fileOptions = sp.GetRequiredService<IOptions<FileStorageOptions>>();
+    string? tenantDirectory = null;
+    if (!string.IsNullOrWhiteSpace(fileOptions.Value.RootPath))
+        tenantDirectory = new LocalDiskFileStorage(fileOptions).ResolveTenantDirectory(tenantId);
+    else if (!skipFiles)
+    {
+        Console.Error.WriteLine("FileStorage:RootPath yapılandırılmamış (FileStorage__RootPath); kiracının dosyaları bulunamaz. "
+            + "Dosya deposu yoksa --skip-files ile çalıştırın.");
+        return 1;
+    }
+
+    var analysis = await TenantPurger.AnalyzeAsync(db, queryDb, tenantId, tenantDirectory, CancellationToken.None);
+    Console.WriteLine($"Kiracı: {tenantId} ({tenantName ?? "kiracı satırı yok"})");
+    PrintTenantPurgeReport(analysis);
+    if (dryRun)
+    {
+        Console.WriteLine("Dry-run: veritabanına ve dosyalara dokunulmadı.");
+        return 0;
+    }
+
+    var options = sp.GetRequiredService<IConfiguration>().GetSection(TenantPurgeOptions.SectionName).Get<TenantPurgeOptions>()
+                  ?? new TenantPurgeOptions();
+    var executor = ActivatorUtilities.CreateInstance<TenantDeletionExecutor>(sp, ActivatorUtilities.CreateInstance<TenantPurgeBackup>(sp));
+    var result = await executor.ExecuteAsync(
+        requestId, ReadOption(args, "--confirm"), ReadOption(args, "--by"), tenantDirectory, options, CancellationToken.None);
+    if (!result.Succeeded)
+    {
+        Console.Error.WriteLine(result.Failure);
+        return 1;
+    }
+
+    if (result.Backup is { } backup)
+    {
+        Console.WriteLine($"Yedek: {backup.Directory}");
+        foreach (var file in backup.Files)
+            Console.WriteLine($"  {file.Kind,-9} {file.Path}" + (file.Bytes is { } bytes ? $"  {bytes:N0} bayt  sha256 {file.Sha256}" : "  (RESTORE VERIFYONLY geçti)"));
+    }
+
+    Console.WriteLine("Silindi:");
+    PrintTenantPurgeReport(result.Report!);
+    return 0;
+}
+
+static async Task<int> ExportTenantAsync(string[] args, IServiceProvider sp)
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    var outDirectory = ReadOption(args, "--out");
+    if (!Guid.TryParse(ReadOption(args, "--tenant"), out var tenantId) || string.IsNullOrWhiteSpace(outDirectory))
+    {
+        Console.Error.WriteLine("export-tenant requires --tenant <guid> --out <klasör>.");
+        return 1;
+    }
+
+    var now = sp.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+    var path = Path.Combine(Path.GetFullPath(outDirectory), $"vetinity-veri-{tenantId:N}-{now:yyyyMMdd-HHmmss}.zip");
+    var file = await ActivatorUtilities.CreateInstance<TenantPurgeBackup>(sp).WriteDataPackageAsync(tenantId, path, now, CancellationToken.None);
+    Console.WriteLine($"Veri paketi: {file.Path}  {file.Bytes:N0} bayt  sha256 {file.Sha256}");
+    return 0;
+}
+
+static void PrintTenantPurgeReport(TenantPurgeReport report)
+{
+    foreach (var row in report.Rows.Where(r => r.Rows > 0))
+    {
+        var action = row.Action == TenantPurgeAction.Detach ? " (bağ boşaltılır)" : string.Empty;
+        Console.WriteLine($"  {row.Database,-6} {row.Table,-45} {row.Rows,10}{action}");
+    }
+
+    Console.WriteLine($"  Toplam satır: {report.TotalRows}");
+    var kept = report.Users.Where(u => !u.Delete).GroupBy(u => u.KeepReason).Select(g => $"{g.Count()} {g.Key}");
+    var keptCount = report.Users.Count(u => !u.Delete);
+    Console.WriteLine($"  Silinecek kullanıcı: {report.Users.Count(u => u.Delete)}, korunan kullanıcı: {keptCount}"
+        + (keptCount > 0 ? $" ({string.Join(", ", kept)})" : string.Empty));
+    Console.WriteLine(report.Files.Directory is null
+        ? "  Dosyalar: atlandı (--skip-files)"
+        : $"  Dosyalar: {report.Files.FileCount} dosya, {report.Files.TotalBytes:N0} bayt ({report.Files.Directory})");
 }
 
 static string? ReadOption(string[] args, string name)
@@ -523,6 +651,17 @@ static void PrintHelp()
                                             Portal hesabı (demo.sahip@example.com) yalnız VETINITY_DEMO_PORTAL_PASSWORD doluysa
                                             kurulur. FileStorage:RootPath API ile aynı mutlak yol olmalı. --only karamel: mevcut
                                             veriyi silmeden yalnız Karamel'in geçmişini ekler (varsa yazmaz)
+          purge-tenant --request <guid> --confirm "<kiracı adı>" --by <e-posta> [--skip-files]
+                                          — Panelde onaylanmış kalıcı silme talebini yürütür (ADR-058): koşulları yeniden denetler
+                                            (kapalı ≥30 gün, son 30 günde etkinlik yok, onay 30 günden eski değil, --by platform
+                                            yöneticisi), ZORUNLU yedek alır (TenantPurge:BackupDirectory/<kiracı>/<an>: veri.zip,
+                                            dosyalar.zip, yedek.json; komut ve sorgu DB COPY_ONLY+CHECKSUM yedeği ve RESTORE VERIFYONLY,
+                                            TenantPurge:SqlBackupDirectory ya da SQL Server varsayılan yedek klasörü), sonra KALICI siler
+                                            ve talebi tamamlar. Yedek alınamazsa hiçbir şey silinmez. Yarıda kalırsa aynı komutla
+                                            yeniden çalıştırılır. API'yi durdurup çalıştırın; VERIFYONLY için CREATE DATABASE yetkisi gerekir
+          purge-tenant --tenant <guid> --dry-run — Yalnız sayar (tablo başına satır, kullanıcı ve dosya özeti); hiçbir şey yazmaz
+          export-tenant --tenant <guid> --out <klasör> — Kiracının tam veri paketini (panel dışa aktarmasıyla aynı ZIP) yazar;
+                                            kapalı hesabın veri talebi için
 
         Load test ortamı (DOTNET_ENVIRONMENT=LoadTest):
           Command DB : VetinityCommandDb_LoadTest  (DefaultConnection / migrate / loadtest-seed)
@@ -544,6 +683,8 @@ static void PrintHelp()
           dotnet run --project src/Backend.Veteriner.DbMigrator -- backfill-payment-read-models --batch-size 500
           dotnet run --project src/Backend.Veteriner.DbMigrator -- backfill-payment-read-models --tenant 00000000-0000-0000-0000-000000000000
           dotnet run --project src/Backend.Veteriner.DbMigrator -- fix-product-names --tenant 00000000-0000-0000-0000-000000000000 --dry-run
+          dotnet run --project src/Backend.Veteriner.DbMigrator -- purge-tenant --tenant 00000000-0000-0000-0000-000000000000 --dry-run
+          dotnet run --project src/Backend.Veteriner.DbMigrator -- purge-tenant --request 00000000-0000-0000-0000-000000000000 --confirm "Örnek Klinik" --by yonetici@example.com
 
         Bağlantı: ConnectionStrings:DefaultConnection (command), ConnectionStrings:QueryConnection (query).
         Şema için alternatif: dotnet ef database update --project src/Backend.Veteriner.Infrastructure --startup-project src/Backend.Veteriner.Api

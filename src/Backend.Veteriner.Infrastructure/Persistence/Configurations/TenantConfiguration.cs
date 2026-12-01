@@ -22,6 +22,9 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         b.Property(x => x.CreatedAtUtc)
             .IsRequired();
 
+        b.Property(x => x.ClosedReason)
+            .HasMaxLength(TenantDeletionPolicy.MaxReasonLength);
+
         b.HasIndex(x => x.Name);
     }
 }

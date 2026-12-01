@@ -93,6 +93,7 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantDeletionRequest> TenantDeletionRequests => Set<TenantDeletionRequest>();
     public DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
     public DbSet<TenantActivation> TenantActivations => Set<TenantActivation>();
     public DbSet<DemoRequest> DemoRequests => Set<DemoRequest>();
