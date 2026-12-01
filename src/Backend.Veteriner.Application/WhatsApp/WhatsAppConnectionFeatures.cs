@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Backend.Veteriner.Application.Clients.WhatsAppConsent;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
@@ -28,10 +29,7 @@ public sealed record WhatsAppConnectionDto(
     bool HasAppSecret,
     bool SendingEnabled,
     bool CanSendReminders,
-    string OptInDeclarationText,
-    string OptInDeclarationVersion,
-    bool OptInDeclarationCurrent,
-    DateTime? OptInDeclaredAtUtc,
+    int ConsentedClientCount,
     string? SendingBlockedReason,
     DateTime? SendingBlockedAtUtc,
     string AppointmentTemplateName,
@@ -41,6 +39,8 @@ public sealed record WhatsAppConnectionDto(
     string? WebhookVerifyToken,
     DateTime? WebhookVerifiedAtUtc,
     DateTime? LastWebhookAtUtc,
+    int InboundMessageCount,
+    DateTime? LastInboundAtUtc,
     DateTime? ConnectedAtUtc,
     DateTime? LastVerifiedAtUtc,
     bool? LastVerificationOk,
@@ -71,7 +71,6 @@ public sealed record DisconnectWhatsAppCommand(Guid ClinicId) : IRequest<Result>
 public sealed record UpdateWhatsAppSettingsCommand(
     Guid ClinicId,
     bool SendingEnabled,
-    bool OptInDeclarationAccepted,
     string? AppointmentTemplateName,
     string? VaccinationTemplateName,
     string? TemplateLanguage)
@@ -89,6 +88,7 @@ public sealed class WhatsAppConnectionService
     private readonly ClinicDefinitionAccess _access;
     private readonly IClientContext _clientContext;
     private readonly IReadRepository<Clinic> _clinics;
+    private readonly IReadRepository<Client> _clients;
     private readonly IWhatsAppCloudApi _api;
     private readonly WhatsAppCredentials _credentials;
     private readonly WhatsAppOptions _options;
@@ -98,6 +98,7 @@ public sealed class WhatsAppConnectionService
         ClinicDefinitionAccess access,
         IClientContext clientContext,
         IReadRepository<Clinic> clinics,
+        IReadRepository<Client> clients,
         IWhatsAppCloudApi api,
         WhatsAppCredentials credentials,
         IOptions<WhatsAppOptions> options,
@@ -106,6 +107,7 @@ public sealed class WhatsAppConnectionService
         _access = access;
         _clientContext = clientContext;
         _clinics = clinics;
+        _clients = clients;
         _api = api;
         _credentials = credentials;
         _options = options.Value;
@@ -126,6 +128,7 @@ public sealed class WhatsAppConnectionService
     {
         var clinic = await _clinics.FirstOrDefaultAsync(new ClinicByIdSpec(tenantId, clinicId), ct);
         var phoneMissing = string.IsNullOrWhiteSpace(clinic?.Phone);
+        var consentedClients = await _clients.CountAsync(new ClientsAcceptingWhatsAppSpec(tenantId), ct);
         // Kayıt yokken webhook değerleri gösterilmez: anahtar ve belirteç ilk bağlantıda üretilir ve sonra değişmez.
         var stored = connection is not null;
         connection ??= WhatsAppConnection.Create(
@@ -145,10 +148,7 @@ public sealed class WhatsAppConnectionService
             connection.ProtectedAppSecret is not null,
             connection.SendingEnabled,
             connection.CanSendReminders,
-            WhatsAppConnection.OptInDeclarationText,
-            WhatsAppConnection.CurrentOptInDeclarationVersion,
-            connection.HasCurrentOptInDeclaration,
-            connection.OptInDeclaredAtUtc,
+            consentedClients,
             connection.SendingBlockedReason,
             connection.SendingBlockedAtUtc,
             connection.AppointmentTemplateName,
@@ -158,6 +158,8 @@ public sealed class WhatsAppConnectionService
             stored ? connection.WebhookVerifyToken : null,
             connection.WebhookVerifiedAtUtc,
             connection.LastWebhookAtUtc,
+            connection.InboundMessageCount,
+            connection.LastInboundAtUtc,
             connection.ConnectedAtUtc,
             connection.LastVerifiedAtUtc,
             connection.LastVerificationOk,
@@ -404,16 +406,11 @@ public sealed class UpdateWhatsAppSettingsCommandHandler : IRequestHandler<Updat
         if (connection is null)
             return Result<WhatsAppConnectionDto>.Failure("WhatsApp.NotConnected", "Gönderimi açmak için önce WhatsApp hesabını bağlayın.");
 
-        if (_service.UserId is not { } userId)
-            return Result<WhatsAppConnectionDto>.Failure("Auth.Unauthorized.UserContextMissing", "Kullanıcı bağlamı yok.");
-
         var updated = connection.UpdateSettings(
             request.SendingEnabled,
-            request.OptInDeclarationAccepted,
             request.AppointmentTemplateName ?? connection.AppointmentTemplateName,
             request.VaccinationTemplateName ?? connection.VaccinationTemplateName,
             request.TemplateLanguage ?? connection.TemplateLanguage,
-            userId,
             _service.Now());
         if (!updated.IsSuccess)
             return Result<WhatsAppConnectionDto>.Failure(updated.Error);

@@ -64,8 +64,9 @@ public sealed class VerifyWhatsAppWebhookQueryHandler : IRequestHandler<VerifyWh
 
 /// <summary>
 /// Teslim durumları (sent, delivered, read, failed) iletiye yazılır; ileti Meta kimliğiyle (wamid) bulunur. Hesap düzeyindeki
-/// teslim hatası (ödeme, kilit) otomatik gönderimi durdurur. Gelen iletiler ve şablon bildirimleri işlenmez (ADR-057 K8), yalnız
-/// webhook'un çalıştığı kaydedilir. İmza geçmezse hiçbir şey yazılmaz.
+/// teslim hatası (ödeme, kilit) otomatik gönderimi durdurur. Gelen iletiler saklanmaz (ADR-057 K8): sayılır ve kayıtlı
+/// <see cref="IWhatsAppInboundMessageHandler"/> adımlarından geçer (bugün yalnız "İPTAL" / "DUR"). Şablon bildirimleri işlenmez.
+/// İmza geçmezse hiçbir şey yazılmaz.
 /// </summary>
 public sealed class ProcessWhatsAppWebhookCommandHandler : IRequestHandler<ProcessWhatsAppWebhookCommand, WhatsAppWebhookOutcome>
 {
@@ -73,6 +74,7 @@ public sealed class ProcessWhatsAppWebhookCommandHandler : IRequestHandler<Proce
     private readonly IRepository<WhatsAppConnection> _connections;
     private readonly IRepository<WhatsAppMessage> _messages;
     private readonly WhatsAppCredentials _credentials;
+    private readonly IEnumerable<IWhatsAppInboundMessageHandler> _inboundHandlers;
     private readonly IUnitOfWork _uow;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ProcessWhatsAppWebhookCommandHandler> _logger;
@@ -82,6 +84,7 @@ public sealed class ProcessWhatsAppWebhookCommandHandler : IRequestHandler<Proce
         IRepository<WhatsAppConnection> connections,
         IRepository<WhatsAppMessage> messages,
         WhatsAppCredentials credentials,
+        IEnumerable<IWhatsAppInboundMessageHandler> inboundHandlers,
         IUnitOfWork uow,
         TimeProvider timeProvider,
         ILogger<ProcessWhatsAppWebhookCommandHandler> logger)
@@ -90,6 +93,7 @@ public sealed class ProcessWhatsAppWebhookCommandHandler : IRequestHandler<Proce
         _connections = connections;
         _messages = messages;
         _credentials = credentials;
+        _inboundHandlers = inboundHandlers;
         _uow = uow;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -116,7 +120,8 @@ public sealed class ProcessWhatsAppWebhookCommandHandler : IRequestHandler<Proce
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         connection.MarkWebhookReceived(now);
-        foreach (var status in WhatsAppWebhookPayload.Statuses(request.Body, connection.PhoneNumberId, now))
+        var content = WhatsAppWebhookPayload.Parse(request.Body, connection.PhoneNumberId, now);
+        foreach (var status in content.Statuses)
         {
             var message = await _messages.FirstOrDefaultAsync(new WhatsAppMessageByProviderIdSpec(connection.TenantId, status.ProviderMessageId), ct);
             if (message is null)
@@ -128,6 +133,13 @@ public sealed class ProcessWhatsAppWebhookCommandHandler : IRequestHandler<Proce
             message.ApplyDeliveryStatus(status.Status, status.AtUtc, error?.Code, error?.Message, now);
             if (status.Status == WhatsAppMessageStatus.Failed && error?.Kind == WhatsAppErrorKind.AccountBlocked)
                 connection.BlockSending(error.Message, now);
+        }
+
+        connection.RecordInbound(content.Messages.Count, now);
+        foreach (var inbound in content.Messages)
+        {
+            foreach (var handler in _inboundHandlers)
+                await handler.HandleAsync(connection, inbound, now, ct);
         }
 
         await _uow.SaveChangesAsync(ct);
@@ -164,17 +176,29 @@ public static class WhatsAppWebhookSignature
 
 public sealed record WhatsAppWebhookStatus(string ProviderMessageId, WhatsAppMessageStatus Status, DateTime AtUtc, int? ErrorCode, string? ErrorTitle);
 
-/// <summary>Meta webhook gövdesinden ileti durumları (<c>entry[].changes[].value.statuses[]</c>); bozuk gövde boş liste.</summary>
+public sealed record WhatsAppWebhookContent(IReadOnlyList<WhatsAppWebhookStatus> Statuses, IReadOnlyList<WhatsAppInboundMessage> Messages)
+{
+    public static readonly WhatsAppWebhookContent Empty = new([], []);
+}
+
+/// <summary>
+/// Meta webhook gövdesi: ileti durumları (<c>entry[].changes[].value.statuses[]</c>) ve gelen iletiler (<c>value.messages[]</c>); başka
+/// numaranın bildirimi alınmaz, bozuk gövde boş sonuç.
+/// </summary>
 public static class WhatsAppWebhookPayload
 {
     public static IReadOnlyList<WhatsAppWebhookStatus> Statuses(byte[] body, string? phoneNumberId, DateTime utcNow)
+        => Parse(body, phoneNumberId, utcNow).Statuses;
+
+    public static WhatsAppWebhookContent Parse(byte[] body, string? phoneNumberId, DateTime utcNow)
     {
         var result = new List<WhatsAppWebhookStatus>();
+        var messages = new List<WhatsAppInboundMessage>();
         try
         {
             using var doc = JsonDocument.Parse(body);
             if (!doc.RootElement.TryGetProperty("entry", out var entries) || entries.ValueKind != JsonValueKind.Array)
-                return result;
+                return WhatsAppWebhookContent.Empty;
 
             foreach (var entry in entries.EnumerateArray())
             {
@@ -193,26 +217,76 @@ public static class WhatsAppWebhookPayload
                         continue;
                     }
 
-                    if (!value.TryGetProperty("statuses", out var statuses) || statuses.ValueKind != JsonValueKind.Array)
-                        continue;
-                    foreach (var status in statuses.EnumerateArray())
+                    if (value.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
                     {
-                        var parsed = Parse(status, utcNow);
-                        if (parsed is not null)
-                            result.Add(parsed);
+                        foreach (var status in statuses.EnumerateArray())
+                        {
+                            var parsed = ParseStatus(status, utcNow);
+                            if (parsed is not null)
+                                result.Add(parsed);
+                        }
+                    }
+
+                    if (value.TryGetProperty("messages", out var inbound) && inbound.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var message in inbound.EnumerateArray())
+                        {
+                            var parsed = ParseMessage(message, utcNow);
+                            if (parsed is not null)
+                                messages.Add(parsed);
+                        }
                     }
                 }
             }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
-            return [];
+            return WhatsAppWebhookContent.Empty;
         }
 
-        return result;
+        return new WhatsAppWebhookContent(result, messages);
     }
 
-    private static WhatsAppWebhookStatus? Parse(JsonElement status, DateTime utcNow)
+    /// <summary>Metin (<c>text.body</c>), şablon düğmesi (<c>button.text</c>) ya da etkileşimli yanıt başlığı; diğer türlerde metin yok.</summary>
+    private static WhatsAppInboundMessage? ParseMessage(JsonElement message, DateTime utcNow)
+    {
+        var id = Text(message, "id");
+        var from = Text(message, "from");
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(from))
+            return null;
+
+        var type = Text(message, "type") ?? "";
+        string? text = type switch
+        {
+            "text" => Child(message, "text", "body"),
+            "button" => Child(message, "button", "text"),
+            "interactive" => message.TryGetProperty("interactive", out var interactive) && interactive.ValueKind == JsonValueKind.Object
+                ? Child(interactive, "button_reply", "title") ?? Child(interactive, "list_reply", "title")
+                : null,
+            _ => null,
+        };
+
+        return new WhatsAppInboundMessage(id, from, type, text, Timestamp(message, utcNow));
+    }
+
+    private static string? Text(JsonElement element, string property)
+        => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string? Child(JsonElement element, string name, string property)
+        => element.TryGetProperty(name, out var child) && child.ValueKind == JsonValueKind.Object ? Text(child, property) : null;
+
+    private static DateTime Timestamp(JsonElement element, DateTime utcNow)
+    {
+        if (element.TryGetProperty("timestamp", out var ts)
+            && long.TryParse(ts.ValueKind == JsonValueKind.String ? ts.GetString() : ts.GetRawText(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds))
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+        }
+
+        return utcNow;
+    }
+
+    private static WhatsAppWebhookStatus? ParseStatus(JsonElement status, DateTime utcNow)
     {
         var id = status.TryGetProperty("id", out var idElement) ? idElement.GetString() : null;
         var text = status.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
@@ -230,12 +304,7 @@ public static class WhatsAppWebhookPayload
         if (mapped is null)
             return null;
 
-        var at = utcNow;
-        if (status.TryGetProperty("timestamp", out var ts)
-            && long.TryParse(ts.ValueKind == JsonValueKind.String ? ts.GetString() : ts.GetRawText(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds))
-        {
-            at = DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
-        }
+        var at = Timestamp(status, utcNow);
 
         int? code = null;
         string? title = null;

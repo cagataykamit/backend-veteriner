@@ -18,11 +18,13 @@ namespace Backend.Veteriner.Infrastructure.WhatsApp;
 /// WhatsApp hatırlatma işi (ADR-057 K5). Gönderimi açık her bağlantı için: kiracının hatırlatma ayarındaki zamanla (randevudan N saat,
 /// aşıdan N gün önce; e-postayla aynı) adaylar ortak kuraldan (<see cref="ReminderCandidates"/>) seçilir, her aday için tek ileti
 /// kaydı yazılır (Tenant + DedupeKey benzersiz: aynı hatırlatma iki kez yazılamaz), sonra vakti gelen iletiler
-/// <see cref="WhatsAppMessageSender"/> ile gönderilir. E-posta kanalı ayrı anahtardır; ikisi açıksa ikisi de gider.
+/// <see cref="WhatsAppMessageSender"/> ile gönderilir. E-posta kanalı ayrı anahtardır; ikisi açıksa ikisi de gider. Yalnız WhatsApp izni
+/// olan müşteriye gider (<see cref="Client.AcceptsWhatsAppReminders"/>, ADR-057 K7); izin bekleyen ileti gönderilmeden kapanırsa atlanır.
 /// </summary>
 public sealed class WhatsAppReminderProcessor
 {
     public const string InvalidPhoneReason = "Müşterinin geçerli bir cep telefonu yok; WhatsApp gönderilmedi.";
+    public const string NoConsentReason = "Müşterinin WhatsApp'tan hatırlatma izni yok; gönderilmedi.";
     public const string StuckReason = "Gönderim sonucu doğrulanamadı; ileti iki kez gitmesin diye yeniden gönderilmedi.";
 
     private readonly AppDbContext _db;
@@ -125,8 +127,10 @@ public sealed class WhatsAppReminderProcessor
             return;
 
         var tenantId = connection.TenantId;
+        var consentedPetIds = ConsentedPetIds(tenantId);
         var candidates = await ReminderCandidates.DueAppointments(_db, tenantId, now, hoursBefore)
             .Where(a => a.ClinicId == connection.ClinicId
+                && consentedPetIds.Contains(a.PetId)
                 && !_db.WhatsAppMessages.Any(m => m.TenantId == tenantId
                     && m.Kind == WhatsAppMessageKind.AppointmentReminder
                     && m.SourceEntityId == a.Id
@@ -155,8 +159,10 @@ public sealed class WhatsAppReminderProcessor
 
         var tenantId = connection.TenantId;
         var excluded = await ReminderCandidates.NextDueIdsWithoutReminderAsync(_db, tenantId, now, daysBefore, ct);
+        var consentedPetIds = ConsentedPetIds(tenantId);
         var candidates = await ReminderCandidates.DueVaccinations(_db, tenantId, now, daysBefore, excluded)
             .Where(v => v.ClinicId == connection.ClinicId
+                && consentedPetIds.Contains(v.PetId)
                 && !_db.WhatsAppMessages.Any(m => m.TenantId == tenantId
                     && m.Kind == WhatsAppMessageKind.VaccinationReminder
                     && m.SourceEntityId == v.Id
@@ -252,12 +258,29 @@ public sealed class WhatsAppReminderProcessor
             .OrderBy(m => m.NextAttemptAtUtc)
             .Take(batchSize)
             .ToListAsync(ct);
+        if (due.Count == 0)
+            return;
+
+        // İzin, ileti yazıldıktan sonra kapanmış olabilir (personel, portal ya da "İPTAL" yanıtı): o ileti gönderilmez.
+        var clientIds = due.Where(m => m.ClientId.HasValue).Select(m => m.ClientId!.Value).Distinct().ToArray();
+        var consented = await _db.Clients.AsNoTracking()
+            .Where(c => c.TenantId == connection.TenantId && clientIds.Contains(c.Id))
+            .Where(Client.AcceptsWhatsAppReminders)
+            .Select(c => c.Id)
+            .ToListAsync(ct);
 
         foreach (var message in due)
         {
             // Hesap düzeyinde sorun çıkınca (yetki, ödeme) kalan iletiler bu turda denenmez.
             if (!connection.CanSendReminders)
                 break;
+            if (message.ClientId is not { } clientId || !consented.Contains(clientId))
+            {
+                message.MarkSkipped(NoConsentReason, now);
+                await _db.SaveChangesAsync(ct);
+                continue;
+            }
+
             await _sender.SendAsync(connection, message, ct);
             await _db.SaveChangesAsync(ct);
         }
@@ -277,6 +300,18 @@ public sealed class WhatsAppReminderProcessor
         foreach (var message in stuck)
             message.MarkFailed("Stuck", StuckReason, now);
         await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>WhatsApp izni olan müşterilerin hayvanları; aday sorgusunun içindedir (izinsiz kayıt tur sınırına sayılmaz, ileti yazılmaz).</summary>
+    private IQueryable<Guid> ConsentedPetIds(Guid tenantId)
+    {
+        var consentedClientIds = _db.Clients
+            .Where(c => c.TenantId == tenantId)
+            .Where(Client.AcceptsWhatsAppReminders)
+            .Select(c => c.Id);
+        return _db.Pets
+            .Where(p => p.TenantId == tenantId && consentedClientIds.Contains(p.ClientId))
+            .Select(p => p.Id);
     }
 
     private DateTime Now() => _timeProvider.GetUtcNow().UtcDateTime;

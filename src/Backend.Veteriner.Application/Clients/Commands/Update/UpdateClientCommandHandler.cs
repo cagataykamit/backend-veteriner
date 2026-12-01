@@ -18,6 +18,7 @@ public sealed class UpdateClientCommandHandler : IRequestHandler<UpdateClientCom
     private readonly IRepository<Client> _clientsWrite;
     private readonly IClientIntegrationEventOutbox _eventOutbox;
     private readonly TimeProvider _timeProvider;
+    private readonly IClientContext _clientContext;
 
     public UpdateClientCommandHandler(
         ITenantContext tenantContext,
@@ -25,7 +26,8 @@ public sealed class UpdateClientCommandHandler : IRequestHandler<UpdateClientCom
         IReadRepository<Client> clientsRead,
         IRepository<Client> clientsWrite,
         IClientIntegrationEventOutbox eventOutbox,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IClientContext clientContext)
     {
         _tenantContext = tenantContext;
         _tenants = tenants;
@@ -33,6 +35,7 @@ public sealed class UpdateClientCommandHandler : IRequestHandler<UpdateClientCom
         _clientsWrite = clientsWrite;
         _eventOutbox = eventOutbox;
         _timeProvider = timeProvider;
+        _clientContext = clientContext;
     }
 
     public async ValueTask<Result> Handle(UpdateClientCommand request, CancellationToken ct)
@@ -116,6 +119,9 @@ public sealed class UpdateClientCommandHandler : IRequestHandler<UpdateClientCom
         var notes = client.ApplyNotes(request.Notes);
         if (!notes.IsSuccess)
             return notes;
+
+        if (request.WhatsAppRemindersAllowed is { } whatsAppAllowed)
+            client.SetWhatsAppConsent(whatsAppAllowed, WhatsAppConsentSource.Staff, _clientContext.UserId, utcNow);
 
         client.UpdateDetails(request.FullName, request.Email, request.Phone, request.Address, utcNow);
 

@@ -29,7 +29,7 @@ namespace Backend.IntegrationTests.WhatsApp;
 /// Bkz. docs/WHATSAPP_API_CONTRACT.md.
 /// </summary>
 [Collection("pilot-smoke-api")]
-public sealed class WhatsAppConnectionIntegrationTests : IClassFixture<CustomWebApplicationFactory>
+public sealed partial class WhatsAppConnectionIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private const string AppSecret = "uygulama-gizli-anahtari-5678";
 
@@ -113,17 +113,13 @@ public sealed class WhatsAppConnectionIntegrationTests : IClassFixture<CustomWeb
         var badName = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true, appointmentTemplateName = "Randevu Şablonu" });
         badName.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        var noDeclaration = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true });
-        noDeclaration.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await IntegrationTestProblemDetails.ReadCodeAsync(noDeclaration)).Should().Be(WhatsAppConnection.OptInDeclarationRequiredCode);
-
-        var settings = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true, optInDeclarationAccepted = true, templateLanguage = "tr" });
+        var settings = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true, templateLanguage = "tr" });
         var settingsBody = await settings.Content.ReadAsStringAsync();
         settings.StatusCode.Should().Be(HttpStatusCode.OK, settingsBody);
         var settingsDto = JsonDocument.Parse(settingsBody).RootElement;
         settingsDto.GetProperty("canSendReminders").GetBoolean().Should().BeTrue();
-        settingsDto.GetProperty("optInDeclarationCurrent").GetBoolean().Should().BeTrue();
-        settingsDto.GetProperty("optInDeclarationText").GetString().Should().Contain("onayı alıyoruz");
+        settingsDto.GetProperty("consentedClientCount").ValueKind.Should().Be(JsonValueKind.Number);
+        settingsDto.GetProperty("inboundMessageCount").GetInt32().Should().Be(0);
 
         var templates = await ctx.GetAsync($"{url}/templates");
         templates.EnumerateArray().Select(t => t.GetProperty("status").GetString()).Should().Equal("NOT_FOUND", "NOT_FOUND");

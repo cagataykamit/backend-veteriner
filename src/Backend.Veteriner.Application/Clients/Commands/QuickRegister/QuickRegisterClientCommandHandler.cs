@@ -22,7 +22,12 @@ public sealed class QuickRegisterClientCommandHandler
         QuickRegisterClientCommand request, CancellationToken ct)
     {
         var client = await _sender.Send(
-            new CreateClientCommand(request.FullName, Email: request.Email, Phone: request.Phone), ct);
+            new CreateClientCommand(
+                request.FullName,
+                Email: request.Email,
+                Phone: request.Phone,
+                WhatsAppRemindersAllowed: request.WhatsAppRemindersAllowed),
+            ct);
         if (!client.IsSuccess)
             return Result<QuickRegisterClientResultDto>.Failure(client.Error);
 

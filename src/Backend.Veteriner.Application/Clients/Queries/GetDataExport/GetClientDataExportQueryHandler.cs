@@ -154,7 +154,13 @@ public sealed class GetClientDataExportQueryHandler
                 client.PreferredContactChannel,
                 client.RemindersOptedOut,
                 ClientInvoicingSummaryDto.From(client),
-                client.Notes),
+                client.Notes,
+                new ClientWhatsAppConsentDto(
+                    client.WhatsAppRemindersAllowed,
+                    client.WhatsAppConsentChangedAtUtc,
+                    client.WhatsAppConsentChangedByUserId,
+                    null,
+                    client.WhatsAppConsentSource)),
             new ClientDataExportKvkkConsentDto(
                 client.KvkkConsentStatus,
                 client.KvkkConsentRecordedOn,

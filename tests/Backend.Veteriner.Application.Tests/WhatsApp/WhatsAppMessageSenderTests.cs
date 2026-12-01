@@ -35,7 +35,7 @@ public sealed class WhatsAppMessageSenderTests
         var c = WhatsAppConnection.Create(Guid.NewGuid(), Guid.NewGuid(), "randevu_x", "asi_x", Now);
         c.Connect(WhatsAppConnectionMethod.ClinicOwnedToken, "111", "222", "korunmus", "abcd", "gizli", Guid.NewGuid(), Now);
         c.RecordVerification(true, "ok", null, null, null, limit, Now);
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", Guid.NewGuid(), Now);
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now);
         return c;
     }
 

@@ -11,6 +11,31 @@ namespace Backend.Veteriner.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<DateTime>(
+                name: "WhatsAppConsentChangedAtUtc",
+                table: "Clients",
+                type: "datetime2",
+                nullable: true);
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "WhatsAppConsentChangedByUserId",
+                table: "Clients",
+                type: "uniqueidentifier",
+                nullable: true);
+
+            migrationBuilder.AddColumn<int>(
+                name: "WhatsAppConsentSource",
+                table: "Clients",
+                type: "int",
+                nullable: true);
+
+            migrationBuilder.AddColumn<bool>(
+                name: "WhatsAppRemindersAllowed",
+                table: "Clients",
+                type: "bit",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.CreateTable(
                 name: "WhatsAppConnections",
                 columns: table => new
@@ -33,10 +58,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     WebhookVerifyToken = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: false),
                     WebhookVerifiedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     LastWebhookAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    InboundMessageCount = table.Column<int>(type: "int", nullable: false),
+                    LastInboundAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     SendingEnabled = table.Column<bool>(type: "bit", nullable: false),
-                    OptInDeclaredAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    OptInDeclaredByUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
-                    OptInDeclarationVersion = table.Column<string>(type: "varchar(20)", unicode: false, maxLength: 20, nullable: true),
                     AppointmentTemplateName = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: false),
                     VaccinationTemplateName = table.Column<string>(type: "varchar(100)", unicode: false, maxLength: 100, nullable: false),
                     TemplateLanguage = table.Column<string>(type: "varchar(10)", unicode: false, maxLength: 10, nullable: false),
@@ -168,6 +192,22 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "WhatsAppMessages");
+
+            migrationBuilder.DropColumn(
+                name: "WhatsAppConsentChangedAtUtc",
+                table: "Clients");
+
+            migrationBuilder.DropColumn(
+                name: "WhatsAppConsentChangedByUserId",
+                table: "Clients");
+
+            migrationBuilder.DropColumn(
+                name: "WhatsAppConsentSource",
+                table: "Clients");
+
+            migrationBuilder.DropColumn(
+                name: "WhatsAppRemindersAllowed",
+                table: "Clients");
         }
     }
 }

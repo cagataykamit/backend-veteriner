@@ -44,29 +44,26 @@ public sealed class WhatsAppConnectionTests
     [Fact]
     public void Sending_Can_Be_Enabled_Only_When_Connected()
     {
-        New().UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now).Error.Code.Should().Be("WhatsApp.NotConnected");
+        New().UpdateSettings(true, "randevu_x", "asi_x", "tr", Now).Error.Code.Should().Be("WhatsApp.NotConnected");
 
         var c = Connected();
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now).IsSuccess.Should().BeTrue();
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now).IsSuccess.Should().BeTrue();
         c.CanSendReminders.Should().BeTrue();
     }
 
     [Fact]
-    public void Enabling_Sending_Requires_Current_OptIn_Declaration_Once()
+    public void Inbound_Messages_Are_Only_Counted()
     {
         var c = Connected();
 
-        c.UpdateSettings(true, false, "randevu_x", "asi_x", "tr", UserId, Now).Error.Code
-            .Should().Be(WhatsAppConnection.OptInDeclarationRequiredCode);
-        c.SendingEnabled.Should().BeFalse();
+        c.RecordInbound(0, Now);
+        c.InboundMessageCount.Should().Be(0);
+        c.LastInboundAtUtc.Should().BeNull();
 
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now).IsSuccess.Should().BeTrue();
-        c.OptInDeclaredByUserId.Should().Be(UserId);
-        c.OptInDeclarationVersion.Should().Be(WhatsAppConnection.CurrentOptInDeclarationVersion);
-
-        c.UpdateSettings(false, false, "randevu_x", "asi_x", "tr", UserId, Now).IsSuccess.Should().BeTrue();
-        c.UpdateSettings(true, false, "randevu_x", "asi_x", "tr", UserId, Now).IsSuccess.Should().BeTrue("geçerli sürümdeki beyan yeniden istenmez");
-        c.CanSendReminders.Should().BeTrue();
+        c.RecordInbound(2, Now);
+        c.RecordInbound(1, Now.AddMinutes(5));
+        c.InboundMessageCount.Should().Be(3);
+        c.LastInboundAtUtc.Should().Be(Now.AddMinutes(5));
     }
 
     [Theory]
@@ -75,13 +72,13 @@ public sealed class WhatsAppConnectionTests
     [InlineData("randevu hatirlatma")]
     [InlineData("")]
     public void Template_Name_Must_Follow_Meta_Rule(string name)
-        => Connected().UpdateSettings(false, true, name, "asi_x", "tr", UserId, Now).Error.Code.Should().Be("WhatsApp.Validation");
+        => Connected().UpdateSettings(false, name, "asi_x", "tr", Now).Error.Code.Should().Be("WhatsApp.Validation");
 
     [Fact]
     public void Changing_Number_Turns_Sending_Off_And_Resets_Webhook()
     {
         var c = Connected();
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now);
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now);
         c.MarkWebhookVerified(Now);
 
         c.Connect(WhatsAppConnectionMethod.ClinicOwnedToken, "999", "222", "yeni", "wxyz", null, UserId, Now);
@@ -95,7 +92,7 @@ public sealed class WhatsAppConnectionTests
     public void Same_Number_Keeps_Sending_On_When_Token_Is_Renewed()
     {
         var c = Connected();
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now);
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now);
 
         c.Connect(WhatsAppConnectionMethod.ClinicOwnedToken, "111", "222", "yeni", "wxyz", null, UserId, Now);
 
@@ -107,7 +104,7 @@ public sealed class WhatsAppConnectionTests
     public void Reauthorization_Removes_Token_And_Stops_Sending()
     {
         var c = Connected();
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now);
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now);
 
         c.RequireReauthorization("belirteç geçersiz", Now);
 
@@ -121,7 +118,7 @@ public sealed class WhatsAppConnectionTests
     public void Account_Block_Stops_Sending_Until_Successful_Verification()
     {
         var c = Connected();
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now);
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now);
 
         c.BlockSending("ödeme yöntemi", Now);
         c.CanSendReminders.Should().BeFalse();
@@ -135,7 +132,7 @@ public sealed class WhatsAppConnectionTests
     public void Disconnect_Removes_Secrets_And_Turns_Sending_Off()
     {
         var c = Connected();
-        c.UpdateSettings(true, true, "randevu_x", "asi_x", "tr", UserId, Now);
+        c.UpdateSettings(true, "randevu_x", "asi_x", "tr", Now);
 
         c.Disconnect(Now);
 

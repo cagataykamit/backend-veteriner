@@ -32,7 +32,6 @@ public sealed class WhatsAppConnectionConfiguration : IEntityTypeConfiguration<W
         b.Property(x => x.AppointmentTemplateName).IsRequired().IsUnicode(false).HasMaxLength(WhatsAppConnection.MaxTemplateNameLength);
         b.Property(x => x.VaccinationTemplateName).IsRequired().IsUnicode(false).HasMaxLength(WhatsAppConnection.MaxTemplateNameLength);
         b.Property(x => x.TemplateLanguage).IsRequired().IsUnicode(false).HasMaxLength(WhatsAppConnection.MaxLanguageLength);
-        b.Property(x => x.OptInDeclarationVersion).IsUnicode(false).HasMaxLength(20);
         b.Property(x => x.SendingBlockedReason).HasMaxLength(WhatsAppConnection.MaxMessageLength);
         b.Property(x => x.LastVerificationMessage).HasMaxLength(WhatsAppConnection.MaxMessageLength);
         b.Property(x => x.CreatedAtUtc).IsRequired();

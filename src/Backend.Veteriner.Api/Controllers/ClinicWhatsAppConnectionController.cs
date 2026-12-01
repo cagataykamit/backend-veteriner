@@ -92,7 +92,7 @@ public sealed class ClinicWhatsAppConnectionController : ControllerBase
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
         var command = new UpdateWhatsAppSettingsCommand(
-            clinicId, body.SendingEnabled, body.OptInDeclarationAccepted, body.AppointmentTemplateName, body.VaccinationTemplateName, body.TemplateLanguage);
+            clinicId, body.SendingEnabled, body.AppointmentTemplateName, body.VaccinationTemplateName, body.TemplateLanguage);
         return (await _mediator.Send(command, ct)).ToActionResult(this);
     }
 
@@ -163,9 +163,6 @@ public sealed class WhatsAppCredentialsBody
 public sealed class WhatsAppSettingsBody
 {
     public bool SendingEnabled { get; init; }
-
-    /// <summary>Gönderimi açarken Meta opt-in beyanı (ADR-057 K7).</summary>
-    public bool OptInDeclarationAccepted { get; init; }
     public string? AppointmentTemplateName { get; init; }
     public string? VaccinationTemplateName { get; init; }
     public string? TemplateLanguage { get; init; }

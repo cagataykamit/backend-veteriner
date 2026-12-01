@@ -2711,6 +2711,20 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("WhatsAppConsentChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("WhatsAppConsentChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("WhatsAppConsentSource")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("WhatsAppRemindersAllowed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
@@ -9076,6 +9090,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int>("InboundMessageCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastInboundAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("LastVerificationMessage")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -9091,17 +9111,6 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
                     b.Property<int>("Method")
                         .HasColumnType("int");
-
-                    b.Property<string>("OptInDeclarationVersion")
-                        .HasMaxLength(20)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(20)");
-
-                    b.Property<DateTime?>("OptInDeclaredAtUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid?>("OptInDeclaredByUserId")
-                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PhoneNumberId")
                         .HasMaxLength(50)

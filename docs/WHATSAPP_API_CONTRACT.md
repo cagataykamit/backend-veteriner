@@ -4,8 +4,9 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `decisions/ADR-057-wh
 (hatırlatma zamanı), `PORTAL_API_CONTRACT.md` §10 ve §13 (bildirim türü × kanal), `E_DOCUMENTS_API_CONTRACT.md` §3 (bağlantı kartı deseni),
 `CLIENT_PET_DELETION_API_CONTRACT.md` (KVKK anonimleştirme). Uçlar `api/v1` altında; hata zarfı standart `ProblemDetails` + `extensions.code`.
 
-> **Durum:** Uygulandı (kod + test), dal `feature/whatsapp-cloud-api`. Migration **`AddWhatsAppCloudApi`** (iki tablo; yalnız yerel geliştirme
-> DB'si). Yeni izin yok: okuma `Clinics.Read`, yazma `Clinics.Update` (e-belge bağlantısıyla aynı). Gerçek Meta hesabıyla uçtan uca
+> **Durum:** Uygulandı (kod + test), dal `feature/whatsapp-cloud-api`. Migration **`AddWhatsAppCloudApi`** (iki tablo + `Clients` üzerinde dört
+> izin sütunu; yalnız yerel geliştirme DB'si). Yeni izin yok: bağlantı okuma `Clinics.Read`, yazma `Clinics.Update` (e-belge bağlantısıyla aynı);
+> müşteri izni `Clients.Read` / `Clients.Update`. Gerçek Meta hesabıyla uçtan uca
 > denenmedi: Graph istemcisi sahte HTTP sunucusuna karşı (istek biçimi, hata gövdesi), uçlar ve iş sahte `IWhatsAppCloudApi` ile test edildi.
 
 ---
@@ -26,6 +27,10 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `decisions/ADR-057-wh
   da oradadır). E-posta kanalı (`emailChannelEnabled`) ve WhatsApp gönderimi (`sendingEnabled`, klinik başına) ayrı anahtarlardır: ikisi açıksa
   ikisi de gider; klinik yalnız WhatsApp isterse e-posta kanalını kapatır. Aday kuralı e-postayla ortaktır (`ReminderCandidates`): hatırlatma
   istemeyen müşteri, vefat eden hayvan ve serbest bırakılmamış içe aktarma hariç.
+- **Müşteri izni (K7, 2026-12-01 kararı).** WhatsApp hatırlatması yalnız **WhatsApp'tan hatırlatma izni** olan müşteriye gider
+  (`Client.AcceptsWhatsAppReminders`: izin açık + "Hatırlatma istemiyor" değil + silinmemiş). Kliniğin genel beyanı yeterli değildir. İzin
+  kim, ne zaman ve hangi kaynakla değiştiği tutulur (§8). Mevcut müşteriler izinsiz başlar. "Hatırlatma istemiyor" her kanalda önce gelir.
+- **Gelen iletiler (K8).** Saklanmaz, gelen kutusu yok; sayılır ve "İPTAL" / "DUR" yanıtı izni kapatır (§9).
 
 ## 2) Bağlantı — `/clinics/{clinicId}/whatsapp-connection`
 
@@ -50,10 +55,7 @@ Kayıt yoksa `NotConnected` ve varsayılan şablon adlarıyla döner.
   "hasAppSecret": true,
   "sendingEnabled": true,
   "canSendReminders": true,
-  "optInDeclarationText": "Hasta sahiplerimizden, kliniğimizin adıyla WhatsApp'tan randevu ve aşı hatırlatması alma onayı alıyoruz. …",
-  "optInDeclarationVersion": "2026-12-01",
-  "optInDeclarationCurrent": true,
-  "optInDeclaredAtUtc": "…",
+  "consentedClientCount": 42,
   "sendingBlockedReason": null,
   "sendingBlockedAtUtc": null,
   "appointmentTemplateName": "vetinity_randevu_hatirlatma",
@@ -63,6 +65,8 @@ Kayıt yoksa `NotConnected` ve varsayılan şablon adlarıyla döner.
   "webhookVerifyToken": "4b7e…",
   "webhookVerifiedAtUtc": "…",
   "lastWebhookAtUtc": "…",
+  "inboundMessageCount": 3,
+  "lastInboundAtUtc": "…",
   "connectedAtUtc": "…",
   "lastVerifiedAtUtc": "…",
   "lastVerificationOk": true,
@@ -74,8 +78,12 @@ Kayıt yoksa `NotConnected` ve varsayılan şablon adlarıyla döner.
 - `status`: `NotConnected` | `Connected` | `ReauthorizationRequired` (Meta belirteci reddetti; belirteç silindi, gönderim durdu).
 - **Belirteç ve gizli anahtar hiçbir yanıtta dönmez**, günlüğe yazılmaz, denetim kaydında maskelenir (`AccessToken`, `AppSecret`). Panelde
   yalnız son dört karakter (`accessTokenMasked`).
-- `canSendReminders`: bağlı + `sendingEnabled` + geçerli sürümde opt-in beyanı + hesap düzeyinde engel yok. Panel ayrıca `clinicPhoneMissing` true ise gönderimin durduğunu
-  söyler (şablon klinik telefonunu taşır; telefon girilince adaylar gelir).
+- `canSendReminders`: bağlı + `sendingEnabled` + hesap düzeyinde engel yok. Alıcının izni ayrıca müşteri kaydındadır (§8). Panel ayrıca
+  `clinicPhoneMissing` true ise gönderimin durduğunu söyler (şablon klinik telefonunu taşır; telefon girilince adaylar gelir).
+- `consentedClientCount`: kiracıda WhatsApp hatırlatması alabilecek müşteri sayısı (izin açık, "Hatırlatma istemiyor" değil, silinmemiş).
+  Sıfırsa panel toplu işaretleme ekranına yönlendirir.
+- `inboundMessageCount` / `lastInboundAtUtc`: imzası geçen gelen ileti sayısı ve sonuncusunun zamanı (§9). Meta aynı bildirimi yeniden
+  gönderirse iki kez sayılabilir (ileti kimliği saklanmaz).
 - `sendingBlockedReason`: hesap genelinde kalıcı sorun (ödeme yöntemi, hesap kilidi, numara kaydı, politika engeli, yetki) Türkçe metniyle;
   başarılı sınama (`verify`) ya da yeniden bağlanma kaldırır.
 - `dailyRecipientLimit`: Meta'nın numara için bildirdiği 24 saatlik farklı alıcı sınırı (`messaging_limit_tier`); okunamazsa `null` (250 varsayılır).
@@ -106,15 +114,10 @@ Belirteç ve gizli anahtar silinir, gönderim kapanır, `NotConnected`. İleti g
 
 ### 2.5 `PUT /settings` — `Clinics.Update`
 
-Gövde `{ "sendingEnabled": true, "optInDeclarationAccepted": true, "appointmentTemplateName": "…", "vaccinationTemplateName": "…",
-"templateLanguage": "tr" }`; boş geçilen ad ve dil değişmez.
+Gövde `{ "sendingEnabled": true, "appointmentTemplateName": "…", "vaccinationTemplateName": "…", "templateLanguage": "tr" }`; boş geçilen
+ad ve dil değişmez. Klinik düzeyinde beyan yoktur: Meta opt-in kuralı müşteri başına izinle karşılanır (§8).
 
-- **Opt-in beyanı (ADR-057 K7, Meta kuralı):** gönderimi açmak, geçerli sürümde beyan yoksa `optInDeclarationAccepted: true` ister; aksi
-  `WhatsApp.Validation.OptInDeclarationRequired` (400). Onaylanan beyan kim (`optInDeclaredByUserId`, yanıtta yok), ne zaman ve hangi metin
-  sürümüyle tutulur; metin değişince sürüm artar ve yeniden istenir. Müşteri düzeyinde ayrı WhatsApp izni yoktur: "Hatırlatma istemiyor"
-  (`RemindersOptedOut`) her kanalda geçerlidir.
-
- Şablon adı Meta kuralı (küçük harf, rakam, `_`, en çok 100) → aksi `WhatsApp.Validation` (400). Bağlı değilken gönderimi açmak
+Şablon adı Meta kuralı (küçük harf, rakam, `_`, en çok 100) → aksi `WhatsApp.Validation` (400). Bağlı değilken gönderimi açmak
 `WhatsApp.NotConnected` (409). Yanıt §2.1. Denetim: `Clinic.WhatsAppSettings.Update`.
 
 ## 3) Şablonlar — `GET /templates` (`Clinics.Read`), `POST /templates/submit` (`Clinics.Update`)
@@ -124,14 +127,16 @@ Yanıt (iki satır, randevu ve aşı):
 ```json
 [ { "kind": "AppointmentReminder", "name": "vetinity_randevu_hatirlatma", "language": "tr", "status": "APPROVED",
     "rejectedReason": null, "category": "UTILITY",
-    "bodyText": "Merhaba, {{1}} için {{2}} tarihindeki randevunuzu hatırlatırız.\n\n{{3}}\nTelefon: {{4}}\nDeğişiklik için lütfen bizi arayın.",
+    "bodyText": "Merhaba, {{1}} için {{2}} tarihindeki randevunuzu hatırlatırız.\n\n{{3}}\nDeğişiklik için kliniği arayın: {{4}}\n\nAlmak istemiyorsanız İPTAL yazın.",
     "exampleParameters": ["Pamuk", "02.12.2026 10:30", "Örnek Veteriner Kliniği", "0212 000 00 00"] } ]
 ```
 
 - `status`: Meta durumu (`APPROVED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`) ya da Meta'da yoksa `NOT_FOUND`. Ad + dil eşleşir.
 - `submit`: Meta'da olmayan şablonları `POST /{waba-id}/message_templates` ile **UTILITY** kategorisinde, örnek değerlerle onaya gönderir;
   var olana dokunmaz. Denetim: `Clinic.WhatsAppTemplates.Submit`.
-- Aşı gövdesi: `Merhaba, {{1}} için aşı tarihi yaklaşıyor: {{2}}.\n\n{{3}}\nTelefon: {{4}}\nRandevu için lütfen bizi arayın.`
+- Aşı gövdesi: `Merhaba, {{1}} için aşı tarihi yaklaşıyor: {{2}}.\n\n{{3}}\nRandevu için kliniği arayın: {{4}}\n\nAlmak istemiyorsanız İPTAL yazın.`
+- Son satır ("Almak istemiyorsanız İPTAL yazın.") iki şablonda ortaktır (`WhatsAppTemplateCatalog.OptOutLine`); yanıt §9'daki kuralla izni kapatır.
+  Şablon metni değiştiği için önceki metinle Meta'ya gönderilmiş şablon varsa yeni adla ya da Meta'da düzenlenerek yeniden onaya gider.
 - Parametreler: `{{1}}` hayvan adı, `{{2}}` tarih (randevuda `GG.AA.YYYY SS:dd`, aşıda `GG.AA.YYYY`, İstanbul saati), `{{3}}` klinik adı,
   `{{4}}` klinik telefonu. Yeni satır ve fazla boşluk tek boşluğa iner, boş değer `-` olur (Meta kuralı).
 - Meta kuralı (testle korunur): gövde değişkenle başlamaz ve bitmez, iki değişken yan yana olmaz. Elle oluşturmak için `bodyText` ve
@@ -175,7 +180,7 @@ En yeni önce; `pageSize` en çok 100; `status` filtresi (`Pending`, `Sending`, 
   yazılmaz. Geçerse 200; `entry[].changes[].value.statuses[]` içindeki `sent`, `delivered`, `read`, `failed` iletiye Meta kimliğiyle (wamid)
   yazılır. Başka numaranın (`metadata.phone_number_id`) bildirimi atlanır. Durum yalnız ileri gider (gönderildi → teslim → okundu); `failed`
   teslim edilmiş iletiyi geri almaz. Hesap düzeyindeki teslim hatası (§6 `AccountBlocked`) otomatik gönderimi durdurur.
-- Gelen iletiler (`messages`) ve şablon bildirimleri işlenmez (ADR-057 K8); yalnız `lastWebhookAtUtc` güncellenir.
+- Gelen iletiler (`value.messages[]`) §9'daki gibi işlenir; şablon bildirimleri işlenmez. Her imzalı bildirim `lastWebhookAtUtc` yazar.
 
 ## 6) Gönderim işi ve hata sınıfları
 
@@ -183,6 +188,9 @@ En yeni önce; `pageSize` en çok 100; `status` filtresi (`Pending`, `Sending`, 
 (`WhatsAppMessages`, Tenant + DedupeKey benzersiz: `wa:appointment:{id}:at:{saat}` / `wa:vaccination:{id}:due:{vade}`) → vakti gelenleri gönder.
 
 - **Tekrar engeli:** aynı randevu saati / aşı vadesi için bir ileti. Yeniden zamanlanan randevuya yeni saat için yeni ileti.
+- **İzin:** yalnız WhatsApp izni olan müşterinin randevu / aşısı aday olur (aday sorgusunun içinde; izinsiz müşteri için ileti satırı yazılmaz).
+  İleti yazıldıktan sonra izin kapanırsa (personel, portal, "İPTAL" yanıtı) gönderim anında satır `Skipped` ("Müşterinin WhatsApp'tan
+  hatırlatma izni yok; gönderilmedi.").
 - **Geçersiz numara:** müşterinin geçerli Türkiye cep telefonu yoksa satır `Skipped` ("Müşterinin geçerli bir cep telefonu yok…"), yeniden denenmez.
 - **Süre:** ileti hatırlatılan anda (randevu saati / aşı vadesi) geçersizdir; o andan sonra `Skipped`.
 - **Günlük sınır:** son 24 saatte Meta'nın kabul ettiği farklı alıcı sayısı sınıra ulaştıysa yeni alıcının iletisi en eski kabulün 24 saat
@@ -207,8 +215,63 @@ sunucu tarafında sayılır.
 ## 7) Veri ve KVKK
 
 - **Anonimleştirme (ADR-055):** müşteriye bağlı ya da numarasına giden iletilerde numara ve parametreler silinir; durum ve tarihler kalır.
-- **Tam veri dışa aktarma:** `whatsapp_iletileri.csv` (numara ve içerik olmadan: tür, kaynak, durum, zamanlar, hata kodu). Bağlantı ve gizli
-  bilgiler dışa aktarılmaz.
+- **Anonimleştirme** müşterinin WhatsApp iznini de kapatır; anonim ya da silinmiş müşteriye izin açılamaz.
+- **Tam veri dışa aktarma:** `whatsapp_iletileri.csv` (numara ve içerik olmadan: tür, kaynak, durum, zamanlar, hata kodu); `musteriler.csv`
+  izin sütunları `WhatsAppIzni`, `WhatsAppIzinDegisiklik`, `WhatsAppIzinKaynagi`. Müşteri veri kopyası (`GET /clients/{id}/data-export`)
+  `client.whatsAppConsent` taşır. Bağlantı ve gizli bilgiler dışa aktarılmaz.
 - **Ayarlar (`WhatsApp`):** `GraphBaseUrl` (`https://graph.facebook.com`), `GraphApiVersion` (`v23.0`; Meta eski sürümleri kaldırdıkça
   yükseltilir), `TimeoutSeconds`, `WebhookBaseUrl` (canlı `https://api.vetinity.com`), `Processor:Enabled|IntervalSeconds|BatchSize|StuckSendingMinutes`.
   Sunucuda gizli değer yok; Data Protection anahtar halkası (`DataProtection:KeysPath`) kaybolursa klinikler belirteci yeniden girer.
+
+## 8) Müşteri WhatsApp izni (K7)
+
+Müşteri kaydında: `whatsAppRemindersAllowed`, `whatsAppConsentChangedAtUtc`, `whatsAppConsentChangedByUserId` (personel; portal ve yanıtta
+`null`), `whatsAppConsentSource`: `Staff` (müşteri formu / kartı) | `BulkDeclaration` (toplu işaretleme) | `Portal` | `Reply` ("İPTAL").
+Değer değişmiyorsa hiçbir şey yazılmaz. Peşin, silinmiş ya da anonim müşteriye izin açılamaz.
+
+### 8.1 Müşteri formu ve kartı
+- `POST /clients` ve `POST /clients/quick-register`: `whatsAppRemindersAllowed` (isteğe bağlı; verilmezse kapalı). Açılırsa kaynak `Staff`.
+- `PUT /clients/{id}`: `whatsAppRemindersAllowed` — `null` dokunma, `true` / `false` değiştir (kaynak `Staff`). Denetim mevcut
+  `Client.Create` / `Client.Update` kaydındadır (gövdede alan görünür).
+- `GET /clients/{id}`: `whatsAppConsent: { allowed, changedAtUtc, changedByUserId, changedByName, source }`.
+
+### 8.2 `GET /clients/whatsapp-consent?page=&pageSize=&search=&allowed=&preferredWhatsAppOnly=` — `Clients.Read`
+Toplu işaretleme ekranının listesi (peşin ve silinmiş müşteri yok). Tercih ettiği kanal WhatsApp olanlar **her zaman önce** gelir, sonra ada
+göre; `preferredWhatsAppOnly=true` yalnız onları getirir (otomatik izin verilmez). `allowed` true/false filtreler. `search` müşteri listesiyle
+aynı kural. `pageSize` en çok 200.
+
+```json
+{ "items": [ { "id": "…", "fullName": "Ayşe Yılmaz", "phone": "0532 111 22 33", "hasMobilePhone": true, "preferredContactChannel": "WhatsApp",
+    "remindersOptedOut": false, "whatsAppRemindersAllowed": false, "whatsAppConsentChangedAtUtc": null, "whatsAppConsentSource": null } ],
+  "page": 1, "pageSize": 50, "totalItems": 1, "totalPages": 1 }
+```
+
+### 8.3 `POST /clients/whatsapp-consent/bulk` — `Clients.Update`
+Gövde `{ "clientIds": ["…"], "declarationAccepted": true }` (1–200 kimlik). Panel beyanı gösterir: **"Bu müşterilerden WhatsApp ile hatırlatma
+izni aldığımızı beyan ederiz."** (`ClientWhatsAppConsentDeclaration.Text`). `declarationAccepted` false → 400
+`Clients.WhatsAppConsent.DeclarationRequired`; boş liste ya da 200'den fazla → 400 `Validation`.
+
+- Yalnız izni kapalı ve "Hatırlatma istemiyor" olmayan müşteride açılır (kaynak `BulkDeclaration`, değiştiren kullanıcı). Zaten izinli,
+  "Hatırlatma istemiyor", peşin, silinmiş ya da bulunamayan atlanır.
+- Yanıt `{ "requested": 4, "changed": 2, "skipped": 2 }`.
+- Denetim: `Client.WhatsAppConsent.BulkGrant`, kim (`ActorUserId`), ne zaman, `TargetId = "Count={changed}"`, yük
+  `{ declaration, requested, changed, clientIds }` (yalnız gerçekten değişenler).
+- Toplu kapatma yoktur; izin müşteri kartından, portaldan ya da "İPTAL" yanıtıyla kapanır.
+
+### 8.4 Portal — `/api/portal/v1/links/{linkId}/notification-preferences`
+`GET` / `PUT` yanıtına `whatsAppRemindersAllowed` ve `whatsAppSendingEnabled` (bağın kliniği WhatsApp'tan otomatik hatırlatma gönderiyor mu;
+kapalıysa istemci seçeneği göstermez) eklendi. `PUT` gövdesi `whatsAppRemindersAllowed` (isteğe bağlı); değişirse kaynak `Portal`. Denetim
+mevcut `Portal.NotificationPreferences.Update` kaydıdır.
+
+## 9) Gelen iletiler (K8)
+
+Gelen ileti içeriği **saklanmaz**, gelen kutusu yoktur. İmzası geçen her `value.messages[]` ögesi bağlantının `inboundMessageCount`
+sayacını artırır ve kayıtlı `IWhatsAppInboundMessageHandler` adımlarından geçer; gelen kutusu ya da ileti saklama gelecekte yeni bir adım
+olarak eklenir (webhook, imza ve ayrıştırma değişmez).
+
+- **"İPTAL" / "DUR" (`WhatsAppStopWords`):** iletinin **tamamı** bu kelimelerden biriyse (büyük/küçük harf, Türkçe İ/ı, noktalama, boşluk ve
+  emoji fark etmez; metin, şablon düğmesi ya da etkileşimli yanıt) gönderen numarayla (`905XXXXXXXXX`) kayıtlı, silinmemiş tüm müşterilerin
+  WhatsApp izni kapanır (kaynak `Reply`). "Randevuyu iptal edin" gibi cümle izni kapatmaz (randevu iptal isteği izin geri alma sayılmaz).
+- Her kapanan müşteri için denetim `Client.WhatsAppConsent.RevokedByReply` (`TargetId = "ClientId={id}"`, kullanıcı yok); numara ve ileti
+  metni denetime yazılmaz.
+- Yalnız WhatsApp izni kapanır; "Hatırlatma istemiyor" ve e-posta değişmez. Bekleyen iletiler gönderim anında atlanır (§6).

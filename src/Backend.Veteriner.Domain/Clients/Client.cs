@@ -49,6 +49,43 @@ public sealed class Client : AggregateRoot, ITenantOwned, IChangeTracked
     /// <summary>Bellekteki kayıt için <see cref="AcceptsReminders"/> (bekleme listesi teklifi, TIER-018).</summary>
     public bool IsAcceptingReminders => AcceptsRemindersCompiled(this);
 
+    /// <summary>
+    /// WhatsApp'tan hatırlatma izni (ADR-057 K7; Meta opt-in). Varsayılan kapalı; mevcut müşteriler kapalı başlar. Yalnız
+    /// <see cref="SetWhatsAppConsent"/> ile değişir; son değişikliğin zamanı, kişisi ve kaynağı tutulur.
+    /// </summary>
+    public bool WhatsAppRemindersAllowed { get; private set; }
+    public DateTime? WhatsAppConsentChangedAtUtc { get; private set; }
+
+    /// <summary>Değiştiren personel; portal ve yanıtla değişince <c>null</c>.</summary>
+    public Guid? WhatsAppConsentChangedByUserId { get; private set; }
+    public WhatsAppConsentSource? WhatsAppConsentSource { get; private set; }
+
+    /// <summary>
+    /// WhatsApp hatırlatması alabilen müşteri (tek kural): izin açık ve <see cref="AcceptsReminders"/> ("Hatırlatma istemiyor" her
+    /// kanalda geçerlidir).
+    /// </summary>
+    public static readonly Expression<Func<Client, bool>> AcceptsWhatsAppReminders =
+        c => c.WhatsAppRemindersAllowed && !c.RemindersOptedOut && c.DeletedAtUtc == null;
+
+    /// <summary>
+    /// WhatsApp iznini açar ya da kapatır; değer değişmiyorsa hiçbir şey yazılmaz ve <c>false</c> döner (denetim yalnız değişene).
+    /// Peşin, silinmiş ya da anonimleştirilmiş müşteride izin açılamaz.
+    /// </summary>
+    public bool SetWhatsAppConsent(bool allowed, WhatsAppConsentSource source, Guid? userId, DateTime utcNow)
+    {
+        if (allowed && (IsWalkIn || DeletedAtUtc is not null || AnonymizedAtUtc is not null))
+            return false;
+        if (WhatsAppRemindersAllowed == allowed)
+            return false;
+
+        WhatsAppRemindersAllowed = allowed;
+        WhatsAppConsentChangedAtUtc = utcNow;
+        WhatsAppConsentChangedByUserId = userId;
+        WhatsAppConsentSource = source;
+        UpdatedAtUtc = utcNow;
+        return true;
+    }
+
     /// <summary>KVKK açık rıza formu sonucu (ADR-021); varsayılan <see cref="KvkkConsentStatus.None"/>. Yalnız <see cref="RecordKvkkConsent"/> ile değişir.</summary>
     public KvkkConsentStatus KvkkConsentStatus { get; private set; } = KvkkConsentStatus.None;
 
@@ -406,6 +443,7 @@ public sealed class Client : AggregateRoot, ITenantOwned, IChangeTracked
         BillingAddressLine = null;
         PreferredContactChannel = ContactChannel.None;
         RemindersOptedOut = true;
+        WhatsAppRemindersAllowed = false;
         if (!IsDeleted)
         {
             DeletedAtUtc = utcNow;

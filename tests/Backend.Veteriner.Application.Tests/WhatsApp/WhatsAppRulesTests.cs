@@ -119,4 +119,59 @@ public sealed class WhatsAppRulesTests
         WhatsAppTemplateCatalog.AppointmentExample.Should().HaveCount(4);
         WhatsAppTemplateCatalog.VaccinationExample.Should().HaveCount(4);
     }
+
+    [Fact]
+    public void Template_Bodies_Give_Clinic_Phone_And_End_With_Opt_Out_Line()
+    {
+        WhatsAppTemplateCatalog.AppointmentBody.Should().Contain("Değişiklik için kliniği arayın: {{4}}");
+        WhatsAppTemplateCatalog.AppointmentBody.Should().EndWith("Almak istemiyorsanız İPTAL yazın.");
+        WhatsAppTemplateCatalog.VaccinationBody.Should().EndWith("Almak istemiyorsanız İPTAL yazın.");
+        WhatsAppStopWords.IsStopRequest("İPTAL").Should().BeTrue("şablonun söylediği kelime kuralı karşılamalı");
+    }
+
+    [Theory]
+    [InlineData("İPTAL", true)]
+    [InlineData("iptal", true)]
+    [InlineData("IPTAL", true)]
+    [InlineData("ıptal", true)]
+    [InlineData("İptal.", true)]
+    [InlineData("  iptal!! ", true)]
+    [InlineData("İPTAL", true)]
+    [InlineData("DUR", true)]
+    [InlineData("Dur 🙏", true)]
+    [InlineData("dur.", true)]
+    [InlineData("Randevuyu iptal edin", false)]
+    [InlineData("durum nedir", false)]
+    [InlineData("iptal iptal", false)]
+    [InlineData("Tamam", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Stop_Request_Is_The_Whole_Message_Ignoring_Case_Turkish_I_And_Punctuation(string? text, bool expected)
+        => WhatsAppStopWords.IsStopRequest(text).Should().Be(expected);
+
+    [Fact]
+    public void Webhook_Payload_Yields_Inbound_Messages_With_Text_Of_This_Number_Only()
+    {
+        const string json = """
+            {"object":"whatsapp_business_account","entry":[{"id":"222","changes":[
+              {"field":"messages","value":{"metadata":{"phone_number_id":"111"},
+                "messages":[
+                  {"from":"905321112233","id":"wamid.in1","timestamp":"1764579600","type":"text","text":{"body":"İPTAL"}},
+                  {"from":"905321112233","id":"wamid.in2","timestamp":"1764579601","type":"button","button":{"text":"Dur","payload":"x"}},
+                  {"from":"905321112233","id":"wamid.in3","timestamp":"1764579602","type":"image","image":{"id":"m1"}},
+                  {"id":"wamid.nofrom","type":"text","text":{"body":"İPTAL"}}]}},
+              {"field":"messages","value":{"metadata":{"phone_number_id":"999"},
+                "messages":[{"from":"905329999999","id":"wamid.other","type":"text","text":{"body":"İPTAL"}}]}}]}]}
+            """;
+
+        var content = WhatsAppWebhookPayload.Parse(Encoding.UTF8.GetBytes(json), "111", Now);
+
+        content.Statuses.Should().BeEmpty();
+        content.Messages.Select(m => (m.ProviderMessageId, m.Type, m.Text)).Should().Equal(
+            ("wamid.in1", "text", "İPTAL"),
+            ("wamid.in2", "button", "Dur"),
+            ("wamid.in3", "image", (string?)null));
+        content.Messages[0].From.Should().Be("905321112233");
+        content.Messages[0].AtUtc.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1764579600).UtcDateTime);
+    }
 }

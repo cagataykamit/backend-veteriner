@@ -18,13 +18,16 @@ public static class WhatsAppTemplateCatalog
     public const string HelloWorldTemplateName = "hello_world";
     public const string HelloWorldLanguage = "en_US";
 
+    /// <summary>Son satır: hasta sahibi "İPTAL" yazınca WhatsApp izni kapanır (<see cref="WhatsAppStopWords"/>, ADR-057 K8).</summary>
+    public const string OptOutLine = "Almak istemiyorsanız İPTAL yazın.";
+
     /// <summary>{{1}} hayvan adı, {{2}} tarih ve saat, {{3}} klinik adı, {{4}} klinik telefonu.</summary>
     public const string AppointmentBody =
-        "Merhaba, {{1}} için {{2}} tarihindeki randevunuzu hatırlatırız.\n\n{{3}}\nTelefon: {{4}}\nDeğişiklik için lütfen bizi arayın.";
+        "Merhaba, {{1}} için {{2}} tarihindeki randevunuzu hatırlatırız.\n\n{{3}}\nDeğişiklik için kliniği arayın: {{4}}\n\n" + OptOutLine;
 
     /// <summary>{{1}} hayvan adı, {{2}} tarih, {{3}} klinik adı, {{4}} klinik telefonu.</summary>
     public const string VaccinationBody =
-        "Merhaba, {{1}} için aşı tarihi yaklaşıyor: {{2}}.\n\n{{3}}\nTelefon: {{4}}\nRandevu için lütfen bizi arayın.";
+        "Merhaba, {{1}} için aşı tarihi yaklaşıyor: {{2}}.\n\n{{3}}\nRandevu için kliniği arayın: {{4}}\n\n" + OptOutLine;
 
     public static readonly IReadOnlyList<string> AppointmentExample = ["Pamuk", "02.12.2026 10:30", "Örnek Veteriner Kliniği", "0212 000 00 00"];
     public static readonly IReadOnlyList<string> VaccinationExample = ["Pamuk", "02.12.2026", "Örnek Veteriner Kliniği", "0212 000 00 00"];

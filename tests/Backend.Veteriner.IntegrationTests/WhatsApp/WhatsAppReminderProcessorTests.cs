@@ -24,7 +24,7 @@ namespace Backend.Veteriner.IntegrationTests.WhatsApp;
 /// <summary>
 /// ADR-057 K5: WhatsApp hatırlatma işi (LocalDB, sahte Meta). Aday kuralı e-postayla ortak; ileti bir kez yazılır, geçersiz numara
 /// atlanır, hatırlatma istemeyen ve vefat eden hariç, yeniden zamanlanan randevuya yeni ileti, kapalı gönderim ve eksik klinik telefonu,
-/// yetki kaybı ve takılan gönderim.
+/// yetki kaybı ve takılan gönderim. K7: yalnız WhatsApp izni olan müşteriye gider; izin sonradan kapanırsa bekleyen ileti atlanır.
 /// </summary>
 public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
 {
@@ -47,7 +47,7 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         await using var db = await CreateDbContextAsync();
         var now = DateTime.UtcNow;
         var seed = await SeedAsync(db, emailChannel: false);
-        var client = new Client(seed.TenantId, "Ali Veli", now, "905321112233", "ali@example.com");
+        var client = Consented(seed.TenantId, "Ali Veli", now, "905321112233", "ali@example.com");
         var pet = new Pet(seed.TenantId, client.Id, "Pamuk", await SpeciesAsync(db));
         var appointment = new Appointment(seed.TenantId, seed.ClinicId, pet.Id, now.AddHours(20), 30, AppointmentType.Checkup, AppointmentStatus.Scheduled);
         db.AddRange(client, pet, appointment);
@@ -74,7 +74,7 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         await using var db = await CreateDbContextAsync();
         var now = DateTime.UtcNow;
         var seed = await SeedAsync(db);
-        var client = new Client(seed.TenantId, "Ali Veli", now, "905321112233");
+        var client = Consented(seed.TenantId, "Ali Veli", now, "905321112233");
         var pet = new Pet(seed.TenantId, client.Id, "Pamuk", await SpeciesAsync(db));
         var rabies = await db.VaccineDefinitions.AsNoTracking().FirstAsync(v => v.TenantId == null && v.Code == "RABIES");
         var vaccination = new Vaccination(seed.TenantId, pet.Id, seed.ClinicId, null, rabies.Id, rabies.Name, VaccinationStatus.Scheduled, null, now.AddDays(2), null, now);
@@ -98,13 +98,13 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         var seed = await SeedAsync(db);
         var speciesId = await SpeciesAsync(db);
 
-        var optedOut = new Client(seed.TenantId, "İstemez", now, "905555555502");
+        var optedOut = Consented(seed.TenantId, "İstemez", now, "905555555502");
         optedOut.ApplyContactPreferences(ContactChannel.Phone, remindersOptedOut: true).IsSuccess.Should().BeTrue();
         var optedOutPet = new Pet(seed.TenantId, optedOut.Id, "Tarçın", speciesId);
-        var deceasedOwner = new Client(seed.TenantId, "Vefat", now, "905555555501");
+        var deceasedOwner = Consented(seed.TenantId, "Vefat", now, "905555555501");
         var deceasedPet = new Pet(seed.TenantId, deceasedOwner.Id, "Boncuk", speciesId);
         deceasedPet.SetStatus(PetStatus.Deceased, today, today).IsSuccess.Should().BeTrue();
-        var noPhone = new Client(seed.TenantId, "Telefonsuz", now);
+        var noPhone = Consented(seed.TenantId, "Telefonsuz", now);
         var noPhonePet = new Pet(seed.TenantId, noPhone.Id, "Duman", speciesId);
         db.AddRange(optedOut, optedOutPet, deceasedOwner, deceasedPet, noPhone, noPhonePet);
         db.AddRange(
@@ -129,7 +129,7 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         await using var db = await CreateDbContextAsync();
         var now = DateTime.UtcNow;
         var seed = await SeedAsync(db);
-        var client = new Client(seed.TenantId, "Ali Veli", now, "905321112233");
+        var client = Consented(seed.TenantId, "Ali Veli", now, "905321112233");
         var pet = new Pet(seed.TenantId, client.Id, "Pamuk", await SpeciesAsync(db));
         var appointment = new Appointment(seed.TenantId, seed.ClinicId, pet.Id, now.AddHours(20), 30, AppointmentType.Checkup, AppointmentStatus.Scheduled);
         db.AddRange(client, pet, appointment);
@@ -154,7 +154,7 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         var noPhone = await SeedAsync(db, clinicPhone: null);
         foreach (var seed in new[] { off, noPhone })
         {
-            var client = new Client(seed.TenantId, "Ali Veli", now, "905321112233");
+            var client = Consented(seed.TenantId, "Ali Veli", now, "905321112233");
             var pet = new Pet(seed.TenantId, client.Id, "Pamuk", await SpeciesAsync(db));
             db.AddRange(client, pet, new Appointment(seed.TenantId, seed.ClinicId, pet.Id, now.AddHours(5), 30, AppointmentType.Checkup, AppointmentStatus.Scheduled));
         }
@@ -175,7 +175,7 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         var speciesId = await SpeciesAsync(db);
         for (var i = 0; i < 2; i++)
         {
-            var client = new Client(seed.TenantId, $"Sahip {i}", now, $"90532111223{i}");
+            var client = Consented(seed.TenantId, $"Sahip {i}", now, $"90532111223{i}");
             var pet = new Pet(seed.TenantId, client.Id, $"Hayvan {i}", speciesId);
             db.AddRange(client, pet, new Appointment(seed.TenantId, seed.ClinicId, pet.Id, now.AddHours(5 + i), 30, AppointmentType.Checkup, AppointmentStatus.Scheduled));
         }
@@ -191,6 +191,47 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         var messages = await db.WhatsAppMessages.AsNoTracking().ToListAsync();
         messages.Should().HaveCount(2).And.AllSatisfy(m => m.Status.Should().Be(WhatsAppMessageStatus.Pending));
         _api.Sent.Should().BeEmpty("yetki kaybından sonra kalan iletiler denenmez");
+    }
+
+    [Fact]
+    public async Task Client_Without_WhatsApp_Consent_Gets_No_Message()
+    {
+        await using var db = await CreateDbContextAsync();
+        var now = DateTime.UtcNow;
+        var seed = await SeedAsync(db);
+        var client = new Client(seed.TenantId, "İzinsiz", now, "905321112233");
+        var pet = new Pet(seed.TenantId, client.Id, "Pamuk", await SpeciesAsync(db));
+        db.AddRange(client, pet,
+            new Appointment(seed.TenantId, seed.ClinicId, pet.Id, now.AddHours(10), 30, AppointmentType.Checkup, AppointmentStatus.Scheduled));
+        await db.SaveChangesAsync();
+
+        await Processor(db).ProcessOnceAsync(CancellationToken.None);
+
+        (await db.WhatsAppMessages.CountAsync()).Should().Be(0, "izinsiz müşteri aday değildir; ileti kaydı da yazılmaz");
+        _api.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Pending_Message_Is_Skipped_When_Consent_Is_Revoked_Before_Sending()
+    {
+        await using var db = await CreateDbContextAsync();
+        var now = DateTime.UtcNow;
+        var seed = await SeedAsync(db);
+        var client = Consented(seed.TenantId, "Vazgeçen", now, "905321112233");
+        client.SetWhatsAppConsent(false, WhatsAppConsentSource.Reply, null, now).Should().BeTrue();
+        db.Clients.Add(client);
+        var message = WhatsAppMessage.Create(
+            seed.TenantId, seed.ClinicId, WhatsAppMessageKind.AppointmentReminder, Guid.NewGuid(), client.Id, "905321112233",
+            "randevu", "tr", "[]", "wa:revoked", now.AddDays(1), null, now.AddMinutes(-5));
+        db.WhatsAppMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        await Processor(db).ProcessOnceAsync(CancellationToken.None);
+
+        var stored = await db.WhatsAppMessages.AsNoTracking().SingleAsync();
+        stored.Status.Should().Be(WhatsAppMessageStatus.Skipped);
+        stored.LastErrorMessage.Should().Be(WhatsAppReminderProcessor.NoConsentReason);
+        _api.Sent.Should().BeEmpty();
     }
 
     [Fact]
@@ -239,11 +280,19 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         connection.Connect(
             WhatsAppConnectionMethod.ClinicOwnedToken, FakeWhatsAppCloudApi.PhoneNumberId, FakeWhatsAppCloudApi.BusinessAccountId,
             "korunmus-belirtec", "1234", "korunmus-gizli", Guid.NewGuid(), now);
-        connection.UpdateSettings(sendingEnabled, true, connection.AppointmentTemplateName, connection.VaccinationTemplateName, "tr", Guid.NewGuid(), now).IsSuccess.Should().BeTrue();
+        connection.UpdateSettings(sendingEnabled, connection.AppointmentTemplateName, connection.VaccinationTemplateName, "tr", now).IsSuccess.Should().BeTrue();
         db.AddRange(tenant, clinic, settings, connection);
         db.TenantSubscriptions.Add(TenantSubscription.StartTrial(tenant.Id, SubscriptionPlanCode.Basic, now, 14));
         await db.SaveChangesAsync();
         return (tenant.Id, clinic.Id);
+    }
+
+    /// <summary>WhatsApp izni personelce işaretlenmiş müşteri (K7).</summary>
+    private static Client Consented(Guid tenantId, string fullName, DateTime now, string? phone = null, string? email = null)
+    {
+        var client = new Client(tenantId, fullName, now, phone, email);
+        client.SetWhatsAppConsent(true, WhatsAppConsentSource.Staff, null, now).Should().BeTrue();
+        return client;
     }
 
     private static Task<Guid> SpeciesAsync(AppDbContext db)

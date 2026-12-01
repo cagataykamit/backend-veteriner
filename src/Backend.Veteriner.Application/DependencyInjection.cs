@@ -156,6 +156,8 @@ public static class DependencyInjection
         services.AddScoped<WhatsApp.WhatsAppCredentials>();
         services.AddScoped<WhatsApp.WhatsAppConnectionService>();
         services.AddScoped<WhatsApp.WhatsAppMessageSender>();
+        // Gelen ileti adımları (K8): bugün yalnız "İPTAL" / "DUR"; gelen kutusu gelirse ikinci adım olarak eklenir.
+        services.AddScoped<WhatsApp.IWhatsAppInboundMessageHandler, WhatsApp.WhatsAppStopWordConsentHandler>();
 
         // AI (ADR-008, ADR-044): kredi hesabı (AI-007), sınır denetimi ve hasta geçmişi özeti girdisi; sağlayıcı istemcisi Infrastructure'da.
         services.AddScoped<Ai.AiCreditAccount>();

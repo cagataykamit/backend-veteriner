@@ -55,6 +55,15 @@ public sealed class ClientConfiguration : IEntityTypeConfiguration<Client>
             .IsRequired()
             .HasDefaultValue(false);
 
+        // WhatsApp'tan hatırlatma izni (ADR-057 K7): mevcut satırlar kapalı başlar; geriye dönük doldurulmaz.
+        b.Property(x => x.WhatsAppRemindersAllowed)
+            .IsRequired()
+            .HasDefaultValue(false);
+        b.Property(x => x.WhatsAppConsentChangedAtUtc);
+        b.Property(x => x.WhatsAppConsentChangedByUserId);
+        b.Property(x => x.WhatsAppConsentSource)
+            .HasConversion<int?>();
+
         // Mevcut satırlar "Yok" (form alınmadı) olarak kalır (ADR-021).
         b.Property(x => x.KvkkConsentStatus)
             .IsRequired()
