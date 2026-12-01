@@ -1173,7 +1173,7 @@ FluentValidation (validator’lar) → `400` `ValidationProblemDetails` (Mediato
 - Durum: `status` (**effective** status: trial bitişi sonrası `Trialing` bile olsa effective `ReadOnly` olabilir), `trialStartsAtUtc`, `trialEndsAtUtc`, `daysRemaining`, `isReadOnly`.
 - Dönem: `currentPeriodStartUtc`, `currentPeriodEndUtc`, `billingCycleAnchorUtc`, `nextBillingAtUtc`.
 - UI bayrakları: `canManageSubscription` (**yukarıdaki tablo**).
-- `pendingPlanChange` (`PendingSubscriptionPlanChangeDto` veya null), `rejectedPlanChange` (dönem sonunda sığmadığı için uygulanmayan son düşürme ve bugünkü `fit`; yoksa null, `PLAN_FEATURES_API_CONTRACT.md` §4), `availablePlans[]` (`SubscriptionPlanOptionDto`: `code`, `name`, `description`, `maxUsers`, `monthlyPriceMinor`, `yearlyPriceMinor`; fiyat kilidi varsa kilitli fiyat), `complimentaryUntilUtc`, `priceLockedUntilUtc` ve `paidPeriodStartsAtUtc` (kurucu klinik, 2026-11-30; `SALES_PARTNER_DISCOUNT_API_CONTRACT.md` §9).
+- `pendingPlanChange` (`PendingSubscriptionPlanChangeDto` veya null), `rejectedPlanChange` (dönem sonunda sığmadığı için uygulanmayan son düşürme ve bugünkü `fit`; yoksa null, `PLAN_FEATURES_API_CONTRACT.md` §4), `availablePlans[]` (`SubscriptionPlanOptionDto`: `code`, `name`, `description`, `maxUsers`, `monthlyPriceMinor`, `yearlyPriceMinor`; fiyat kilidi varsa kilitli fiyat; `discountedMonthlyPriceMinor`, `discountedYearlyPriceMinor`: kiracının indirim kodu bir sonraki ödemeye uygulanacaksa indirimli tutar, yoksa `null`, 2026-12-01, `SALES_PARTNER_DISCOUNT_API_CONTRACT.md` §10), `complimentaryUntilUtc`, `priceLockedUntilUtc` ve `paidPeriodStartsAtUtc` (kurucu klinik, 2026-11-30; `SALES_PARTNER_DISCOUNT_API_CONTRACT.md` §9).
 
 #### `SubscriptionCheckoutSessionDto` (checkout oturumu)
 

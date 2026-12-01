@@ -61,7 +61,8 @@ Kod aktif **ve** ortak aktif **ve** `validFromUtc ≤ şimdi` (doluysa) **ve** `
 - "Brüt" (`grossAmountMinor`) = kod indirimi öncesi tutar (yıllıkta yıllık indirim sonrası); yükseltme farkı gibi plan fiyatından türemeyen tutarda dönem indirimi yoktur.
 - `indirim = round(brüt × indirim% / 100)` (uzaklaşarak yuvarlama), çekilen `net = max(1, brüt − indirim)`.
 - `komisyon = round(net × komisyon% / 100)`.
-- Uygunluk (fiyatlandırma anı `t`): pencere başlamamışsa uygun; aylıkta `t < windowEndsAtUtc`; yıllıkta etkin tahsilat yok ve (pencere yoksa ya da `t < windowEndsAtUtc`).
+- Pencere süresi koda özeldir (`discountMonths`, varsayılan 12, 1–36; 2026-12-01, §10) ve kullanımda kopyalanır. Pencere ilk tahsilatta, tahsil edilen **ücretli dönemin başlangıcında** açılır: `windowStartsAtUtc` = dönem başı, `windowEndsAtUtc` = dönem başı + `discountMonths` ay.
+- Uygunluk tahsil edilen süreye bakar (`ChargeSpan`: başlangıç, bitiş, dönem türü; tek yer `DiscountRedemption.DiscountShare`): pencere açılmamışsa tam indirim; **aylıkta** dönem başı `< windowEndsAtUtc` ise tam indirim, değilse yok; **yıllıkta ve yükseltme farkında** indirim, sürenin pencere içinde kalan payı oranında (`indirim = round(brüt × indirim% / 100 × pay)`). 12 aylık kodda ikinci yıllık dönem pencerenin tamamen dışında kaldığından "yıllıkta tek indirimli ödeme" korunur.
 - Aynı checkout oturumu iki kez yazılmaz (idempotent).
 
 ---
@@ -162,16 +163,17 @@ Detay (`GET …/{id}`): `{ "partner": { …yukarıdaki ortak yanıtı… }, "cod
 
 ### Kod gövdesi ve yanıtı
 
-POST: `{ "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20, "validFromUtc": null, "validUntilUtc": null, "maxRedemptions": null }`. PUT: aynı alanlar, `code` hariç (kod metni değişmez).
+POST: `{ "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20, "validFromUtc": null, "validUntilUtc": null, "maxRedemptions": null, "freeMonths": 0, "priceLockMonths": 0, "discountMonths": 12 }`. PUT: aynı alanlar, `code` hariç (kod metni değişmez).
 
-- `discountPercent` 0 ≤ x < 100, `commissionPercent` 0 ≤ x ≤ 100 (en çok 2 ondalık); `validUntilUtc > validFromUtc`; `maxRedemptions ≥ 1`.
+- `discountPercent` 0 ≤ x < 100, `commissionPercent` 0 ≤ x ≤ 100 (en çok 2 ondalık); `validUntilUtc > validFromUtc`; `maxRedemptions ≥ 1`; `discountMonths` 1–36 (verilmezse 12).
 - Kod biçimi geçersizse **400 `DiscountCodes.Validation`**, aynı normalize kod varsa **409 `DiscountCodes.DuplicateCode`**. Var olan kullanımlar kullanım anındaki yüzdeleri korur.
 
 ```json
 {
   "id": "guid", "salesPartnerId": "guid", "code": "ISIK10", "discountPercent": 10, "commissionPercent": 20,
   "validFromUtc": null, "validUntilUtc": null, "maxRedemptions": null, "redemptionCount": 3,
-  "isActive": true, "createdAtUtc": "…", "deactivatedAtUtc": null
+  "isActive": true, "createdAtUtc": "…", "deactivatedAtUtc": null,
+  "freeMonths": 0, "priceLockMonths": 0, "discountMonths": 12
 }
 ```
 
@@ -228,7 +230,7 @@ Tablolar: `SalesPartners`, `DiscountCodes` (benzersiz `NormalizedCode`), `Discou
 
 Kaynak: ürün deposu ADR-035 ve ADR-037 2026-11-30 ekleri (kullanıcı kararı: ilk 10 klinik, 14 günlük denemeye ek 3 ay ücretsiz, 2 yıl fiyat kilidi). Migration `AddFounderClinicOffer` (yalnız sütun ekler; yalnız yerel DB'ye uygulandı). Yeni izin ve yeni uç yok.
 
-**Kod koşulları.** `DiscountCode` iki koşul kazandı (varsayılan 0, eski kodlar etkilenmez): `freeMonths` (0–12, denemeye ek ödemesiz ay) ve `priceLockMonths` (0–60, kullanım anındaki paket fiyatlarının sabit kalacağı ay). Kod kullanımı (`DiscountRedemption`) ikisini yüzdeler gibi kullanım anında kopyalar. "İlk 10 klinik" mevcut `maxRedemptions` (kullanım limiti) ile uygulanır; limit dolunca kod tek tip `DiscountCodes.Invalid` döner. Örnek tanım: `code = "KURUCU10"`, `discountPercent = 0`, `commissionPercent = 0`, `maxRedemptions = 10`, `freeMonths = 3`, `priceLockMonths = 24`; ortak olarak Vetinity'nin kendisi (komisyon 0).
+**Kod koşulları.** `DiscountCode` iki koşul kazandı (varsayılan 0, eski kodlar etkilenmez): `freeMonths` (0–12, denemeye ek ödemesiz ay) ve `priceLockMonths` (0–60, kullanım anındaki paket fiyatlarının sabit kalacağı ay). Kod kullanımı (`DiscountRedemption`) ikisini yüzdeler gibi kullanım anında kopyalar. "İlk 10 klinik" mevcut `maxRedemptions` (kullanım limiti) ile uygulanır; limit dolunca kod tek tip `DiscountCodes.Invalid` döner. İlk tanım (`priceLockMonths = 24`, indirim %0) 2026-12-01'de §10 ile değişti: kurucu kodda fiyat kilidi yok, 24 ay %20 indirim var. Fiyat kilidi genel özellik olarak kalır.
 
 | Alan | Nerede |
 |---|---|
@@ -247,6 +249,23 @@ Kaynak: ürün deposu ADR-035 ve ADR-037 2026-11-30 ekleri (kullanıcı kararı:
 
 **`subscription-summary` (BACKEND-CONTRACT-STANDARD §20) yeni alanlar.** `complimentaryUntilUtc` (ücretsiz dönem sürüyorsa bitişi, yoksa `null`), `priceLockedUntilUtc` (kilit geçerliyse bitişi, yoksa ya da düştüyse `null`), `paidPeriodStartsAtUtc` (ücretsiz dönemde ödeme alındıysa ödenen dönemin başlangıcı = `complimentaryUntilUtc`, yoksa `null`). Ücretsiz dönemde `status = Active`; ödeme yoksa `currentPeriodEndUtc` = `complimentaryUntilUtc`, ödeme varsa `currentPeriodStartUtc`/`currentPeriodEndUtc` ödenen dönemdir.
 
-**Canlıda tanımlama.** Yönetici ekranı yeterli (Platform → Satış ortakları): ortak "Vetinity" (e-posta Vetinity adresi) → Yeni kod: `KURUCU10`, indirim %0, komisyon %0, kullanım limiti 10, Ücretsiz ay 3, Fiyat kilidi 24. Önce migration `AddFounderClinicOffer` canlı veritabanına uygulanmalı. Komut ya da seed gerekmez.
+**Canlıda tanımlama.** §10'daki güncel tanıma bakın.
 
-**Testler.** Domain: `FounderClinicOfferTests` (kod koşulları ve aralık, limit, ücretsiz dönemin `Active` ve süresi, deneme bittikten sonra kullanım, ücretsiz dönemde ödemesiz paket değişimi, ilk ödemede yeni dönem, kilitli fiyat ve 24 ay sonu, pay içinde yenilemede kilidin sürmesi, kesintide düşmesi). Application: `PublicOwnerSignupCommandHandlerTests` (kurucu kodla kayıt), `ApplySubscriptionDiscountCodeCommandHandlerTests` (panelde kod), `StartSubscriptionCheckoutCommandHandlerTests` (ücretsiz dönemde ödemesiz yükseltme, ücretsiz dönemde aylık ve yıllık ödeme, ödeme sonrası yükseltme farkı, kilitli fiyatla yenileme, kesintide katalog fiyatı, katalog düşerse düşük fiyat), `GetTenantSubscriptionSummaryQueryHandlerTests` (özet alanları ve kilitli fiyatlar). Entegrasyon: `SalesPartnerIntegrationTests.Founder_Code_Should_Start_Free_Period_Lock_Prices_And_Stop_At_Limit`.
+**Testler.** Domain: `FounderClinicOfferTests` (kod koşulları ve aralık, limit, ücretsiz dönemin `Active` ve süresi, deneme bittikten sonra kullanım, ücretsiz dönemde ödemesiz paket değişimi, ilk ödemede yeni dönem, kilitli fiyat ve 24 ay sonu, pay içinde yenilemede kilidin sürmesi, kesintide düşmesi). Application: `PublicOwnerSignupCommandHandlerTests` (kurucu kodla kayıt), `ApplySubscriptionDiscountCodeCommandHandlerTests` (panelde kod), `StartSubscriptionCheckoutCommandHandlerTests` (ücretsiz dönemde ödemesiz yükseltme, ücretsiz dönemde aylık ve yıllık ödeme, ödeme sonrası yükseltme farkı, kilitli fiyatla yenileme, kesintide katalog fiyatı, katalog düşerse düşük fiyat), `GetTenantSubscriptionSummaryQueryHandlerTests` (özet alanları ve kilitli fiyatlar). Entegrasyon: `SalesPartnerIntegrationTests.Founder_Code_Should_Start_Free_Period_With_24_Month_Discount_And_Stop_At_Limit` (§10 ile güncellendi).
+
+## 10. İndirim süresi koda özel; kurucu klinik 24 ay %20 (2026-12-01, dal `feature/kurucu-indirim-24-ay`)
+
+Kaynak: ürün deposu ADR-037 ve ADR-035 2026-12-01 ekleri (kullanıcı kararı: kurucu klinikte fiyat kilidi yok; ilk ödemeden itibaren 24 ay liste fiyatından %20 indirim; zam olursa onların fiyatı da artar, hep %20 altında öderler). Migration `AddDiscountCodeDurationMonths` (`DiscountCodes.DiscountMonths` ve `DiscountRedemptions.DiscountMonths`, int, varsayılan 12; eski kod ve kullanımlar 12 ayla aynı davranır). Yeni izin ve yeni uç yok.
+
+| Alan | Nerede |
+|---|---|
+| `discountMonths` | §5 kod gövdesi (`POST/PUT …/codes`, isteğe bağlı, 1–36, varsayılan 12) ve kod yanıtı; §2 doğrulama yanıtı; §3 kayıt yanıtı `discount`; §4 `subscription-discount` (önceden sabit 12 dönüyordu, artık koddan) |
+| `availablePlans[].discountedMonthlyPriceMinor`, `discountedYearlyPriceMinor` | `subscription-summary` (BACKEND-CONTRACT-STANDARD §20): kiracının kodu bir sonraki ödemeye indirim uygulayacaksa indirimli tutar, yoksa `null` |
+
+**Pencere ve yıllık ödeme** (§1 "Hesap"): pencere ilk tahsilatın ücretli dönem başlangıcında açılır; ücretsiz dönemde ödeyen klinikte bu ücretsiz dönemin sonudur, böylece 24 ay ilk ücretli günden sayılır. Aylıkta dönem başı pencere içindeyse tam indirim; yıllık ödeme ve yükseltme farkı pencere içinde kalan süre oranında indirimlidir. Kurucu kodla iki yıllık ödemenin ikisi de tam indirimli, üçüncüsü indirimsizdir. Pencere bitişini aşan yıllık ödemede (ör. 12 aylık kodla birkaç aylıktan sonra yıllığa geçiş) indirim kısmidir; önceki kuralda bu ödeme indirimsizdi (bilinçli küçük değişiklik, ADR-037 eki). Komisyon aynı pencereyle ve indirimli net üzerinden hesaplanır (kurucu kodda komisyon 0).
+
+**İndirimli tutarın hesabı (tek yer: `SubscriptionPricing.ForAmount`).** `subscription-summary` bir sonraki ödenecek dönemin başlangıcını alır (ücretsiz dönemde ve ödeme yoksa ücretsiz dönemin sonu; etkin dönem sürüyorsa dönem sonu; yoksa şimdi) ve paketin aylık/yıllık tutarına aynı kuralı uygular. Liste fiyatı zamlanırsa indirimli tutar yeni liste fiyatından hesaplanır.
+
+**Canlıda tanımlama.** Önce migration `AddDiscountCodeDurationMonths` canlı veritabanına uygulanmalı. Yönetici ekranı (Platform → Satış ortakları) → ortak "Vetinity" → Yeni kod: indirim %20, komisyon %0, kullanım limiti 10, Ücretsiz ay 3, Fiyat kilidi 0, İndirim süresi 24. Kod adı henüz seçilmedi (ürün kararı). Komut ya da seed gerekmez.
+
+**Testler.** Domain: `DiscountDurationTests` (varsayılan ve aralık, kopyalama, 24 aylık aylık indirim, iki yıllık indirimli + üçüncüsü indirimsiz, 12 aylık kodda tek yıllık, pencereyi aşan yıllıkta kısmi indirim, ücretsiz dönemde ödemede pencerenin dönem başında açılması, yükseltme farkı payı), `DiscountRedemptionTests`. Application: `StartSubscriptionCheckoutCommandHandlerTests` (ücretsiz dönemde kurucu indirimi aylık/yıllık, zamlı liste fiyatına %20), `GetTenantSubscriptionSummaryQueryHandlerTests` (indirimli tutarlar, kodsuz `null`), `SalesPartnerSummaryDtoTests`. Entegrasyon: `SalesPartnerIntegrationTests.Founder_Code_Should_Start_Free_Period_With_24_Month_Discount_And_Stop_At_Limit`.
