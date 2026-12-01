@@ -126,6 +126,7 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<LabTestDefinition> LabTestDefinitions => Set<LabTestDefinition>();
     public DbSet<StockCount> StockCounts => Set<StockCount>();
     public DbSet<ClinicReminderRule> ClinicReminderRules => Set<ClinicReminderRule>();
+    public DbSet<WhatsAppReminderSend> WhatsAppReminderSends => Set<WhatsAppReminderSend>();
     public DbSet<ClinicKvkkFormTemplate> ClinicKvkkFormTemplates => Set<ClinicKvkkFormTemplate>();
     public DbSet<ClinicTaxpayerSettings> ClinicTaxpayerSettings => Set<ClinicTaxpayerSettings>();
     public DbSet<Client> Clients => Set<Client>();
