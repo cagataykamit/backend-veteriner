@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Common.Billing;
 using Backend.Veteriner.Application.SalesPartners;
 using Backend.Veteriner.Application.Tenants.Contracts.Dtos;
 using Backend.Veteriner.Application.Tenants.Specs;
+using Backend.Veteriner.Domain.SalesPartners;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
 using Microsoft.Extensions.Logging;
@@ -172,8 +173,14 @@ public sealed class SubscriptionCheckoutActivationService : ISubscriptionCheckou
         // Satış ortağı komisyonu yalnız gerçek tahsilatta (ADR-037 madde 4): imzası doğrulanan sağlayıcı olayı ya da backend'in
         // sağlayıcıdan doğruladığı ödeme. Panel finalize ödemeyi doğrulamadığı için (Manual) komisyon üretmez. Aynı iş biriminde
         // kaydedilir; ikinci yol oturumu tamamlanmış bulduğundan komisyon iki kez yazılmaz.
+        // Ödenen süre: etkinleşen dönem (ücretsiz dönemde ödenmişse ücretsiz dönemin sonunda başlar); indirim penceresi ilk
+        // tahsilatta bu dönemin başlangıcında açılır (ADR-037 2026-12-01 eki).
         if (source is BillingActivationSource.Webhook or BillingActivationSource.ProviderVerified)
-            await _partnerDiscounts.RecordCollectionAsync(session, utcNow, ct);
+        {
+            var periodStart = sub.ActivatedAtUtc ?? utcNow;
+            var span = new ChargeSpan(periodStart, sub.PaidPeriodEndUtc ?? BillingPeriods.EndOf(periodStart, session.BillingPeriod), session.BillingPeriod);
+            await _partnerDiscounts.RecordCollectionAsync(session, span, utcNow, ct);
+        }
 
         // Paket açıldı: kiracının başka açık oturumu kapanır. "Ödemeye devam et" o sayfaya dönmez; sağlayıcıda hâlâ ödenirse
         // yukarıdaki kural onu çift ödeme sayar. Bundan sonra açılan oturum yeni bir satın almadır.

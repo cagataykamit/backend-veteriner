@@ -9,7 +9,7 @@ namespace Backend.Veteriner.Application.SalesPartners.Contracts;
 public sealed record DiscountCodeSummaryDto(string Code, decimal DiscountPercent, int DiscountMonths, int FreeMonths, int PriceLockMonths)
 {
     public static DiscountCodeSummaryDto From(DiscountRedemption redemption)
-        => new(redemption.Code, redemption.DiscountPercent, DiscountRedemption.WindowMonths, redemption.FreeMonths, redemption.PriceLockMonths);
+        => new(redemption.Code, redemption.DiscountPercent, redemption.DiscountMonths, redemption.FreeMonths, redemption.PriceLockMonths);
 }
 
 /// <summary>Anonim doğrulama yanıtı: geçersiz her durumda aynı gövde (numaralandırmaya karşı).</summary>
@@ -24,7 +24,7 @@ public sealed record DiscountCodeValidationDto(
     public static DiscountCodeValidationDto Invalid { get; } = new(false, null, null, null, null, null);
 
     public static DiscountCodeValidationDto From(DiscountCode code)
-        => new(true, code.Code, code.DiscountPercent, DiscountRedemption.WindowMonths, code.FreeMonths, code.PriceLockMonths);
+        => new(true, code.Code, code.DiscountPercent, code.DiscountMonths, code.FreeMonths, code.PriceLockMonths);
 }
 
 /// <summary>Kiracının abonelik sayfasındaki kod durumu; ortak adı/kimliği ve komisyon dönmez.</summary>
@@ -42,7 +42,7 @@ public sealed record SubscriptionDiscountDto(
     public static SubscriptionDiscountDto From(DiscountRedemption? redemption, bool canApply)
         => redemption is null
             ? new(false, null, null, null, null, null, canApply, null, null)
-            : new(true, redemption.Code, redemption.DiscountPercent, DiscountRedemption.WindowMonths,
+            : new(true, redemption.Code, redemption.DiscountPercent, redemption.DiscountMonths,
                 redemption.WindowStartsAtUtc, redemption.WindowEndsAtUtc, false, redemption.FreeMonths, redemption.PriceLockMonths);
 }
 
@@ -105,12 +105,13 @@ public sealed record DiscountCodeDto(
     DateTime CreatedAtUtc,
     DateTime? DeactivatedAtUtc,
     int FreeMonths,
-    int PriceLockMonths)
+    int PriceLockMonths,
+    int DiscountMonths)
 {
     public static DiscountCodeDto From(DiscountCode code, int redemptionCount)
         => new(code.Id, code.SalesPartnerId, code.Code, code.DiscountPercent, code.CommissionPercent, code.ValidFromUtc,
             code.ValidUntilUtc, code.MaxRedemptions, redemptionCount, code.IsActive, code.CreatedAtUtc, code.DeactivatedAtUtc,
-            code.FreeMonths, code.PriceLockMonths);
+            code.FreeMonths, code.PriceLockMonths, code.DiscountMonths);
 }
 
 public sealed record SalesPartnerDetailDto(SalesPartnerDto Partner, IReadOnlyList<DiscountCodeDto> Codes);

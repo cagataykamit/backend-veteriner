@@ -34,7 +34,8 @@ public sealed class UpdateDiscountCodeCommandHandler : IRequestHandler<UpdateDis
             request.MaxRedemptions,
             _timeProvider.GetUtcNow().UtcDateTime,
             request.FreeMonths,
-            request.PriceLockMonths);
+            request.PriceLockMonths,
+            request.DiscountMonths);
         if (!updated.IsSuccess)
             return Result<DiscountCodeDto>.Failure(updated.Error);
 

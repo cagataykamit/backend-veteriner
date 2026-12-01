@@ -39,7 +39,8 @@ public sealed class CreateDiscountCodeCommandHandler : IRequestHandler<CreateDis
             request.MaxRedemptions,
             _timeProvider.GetUtcNow().UtcDateTime,
             request.FreeMonths,
-            request.PriceLockMonths);
+            request.PriceLockMonths,
+            request.DiscountMonths);
         if (!created.IsSuccess)
             return Result<DiscountCodeDto>.Failure(created.Error);
 

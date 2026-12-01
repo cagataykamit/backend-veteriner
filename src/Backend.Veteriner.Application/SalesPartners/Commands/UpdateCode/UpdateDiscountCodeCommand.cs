@@ -1,6 +1,7 @@
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.SalesPartners.Contracts;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.SalesPartners;
 using FluentValidation;
 using Mediator;
 
@@ -16,7 +17,8 @@ public sealed record UpdateDiscountCodeCommand(
     DateTime? ValidUntilUtc,
     int? MaxRedemptions,
     int FreeMonths = 0,
-    int PriceLockMonths = 0)
+    int PriceLockMonths = 0,
+    int DiscountMonths = DiscountCode.DefaultDiscountMonths)
     : IRequest<Result<DiscountCodeDto>>, IAuditableRequest, IIgnoreTenantWriteSubscriptionGuard
 {
     public string AuditAction => "DiscountCode.Update";

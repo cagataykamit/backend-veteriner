@@ -7528,6 +7528,11 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<DateTime?>("DeactivatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("DiscountMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(12);
+
                     b.Property<decimal>("DiscountPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
@@ -7592,6 +7597,11 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
                     b.Property<Guid>("DiscountCodeId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DiscountMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(12);
 
                     b.Property<decimal>("DiscountPercent")
                         .HasPrecision(5, 2)

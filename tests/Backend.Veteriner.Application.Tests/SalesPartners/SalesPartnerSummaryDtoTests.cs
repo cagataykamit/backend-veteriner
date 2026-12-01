@@ -18,15 +18,15 @@ public sealed class SalesPartnerSummaryDtoTests
 
         var trial = Redeem();
         var paying = Redeem();
-        var accrued = paying.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, Now, Now)!;
-        var paid = paying.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, Now.AddMonths(1), Now.AddMonths(1))!;
-        var refundedAfterPay = paying.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, Now.AddMonths(2), Now.AddMonths(2))!;
+        var accrued = paying.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now)!;
+        var paid = paying.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, ChargeSpan.For(Now.AddMonths(1), BillingPeriodKind.Monthly), Now.AddMonths(1))!;
+        var refundedAfterPay = paying.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, ChargeSpan.For(Now.AddMonths(2), BillingPeriodKind.Monthly), Now.AddMonths(2))!;
         paying.MarkCommissionPaid(paid.Id, Now, null);
         paying.MarkCommissionPaid(refundedAfterPay.Id, Now, null);
         paying.CancelCollection(refundedAfterPay.Id, "iade", Now);
 
         var refundedOnly = Redeem();
-        var onlyCollection = refundedOnly.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, Now, Now)!;
+        var onlyCollection = refundedOnly.RecordCollection(Guid.NewGuid(), BillingPeriodKind.Monthly, 100_000, 10_000, ChargeSpan.For(Now, BillingPeriodKind.Monthly), Now)!;
         refundedOnly.CancelCollection(onlyCollection.Id, "iade", Now);
 
         var summary = SalesPartnerSummaryDto.From([trial, paying, refundedOnly]);

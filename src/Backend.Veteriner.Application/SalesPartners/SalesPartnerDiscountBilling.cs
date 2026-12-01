@@ -11,15 +11,16 @@ public interface ISalesPartnerDiscountBilling
 {
     /// <summary>
     /// Checkout tutarına kiracının kod indirimini uygular. Tutar zaten dönem tutarıdır (yenileme fiyatı, yükseltme farkı ya da
-    /// dönem değişimi; yıllık indirim dahil), bu yüzden yalnız kod indirimi eklenir; uygunluk dönem türüne göredir (ADR-037).
+    /// dönem değişimi; yıllık indirim dahil), bu yüzden yalnız kod indirimi eklenir; indirim payı tutarın karşılık geldiği süreden
+    /// (<paramref name="span"/>, ADR-037 2026-12-01 eki).
     /// </summary>
-    Task<SubscriptionPriceBreakdown> PriceAsync(Guid tenantId, long amountMinor, BillingPeriodKind period, DateTime pricedAtUtc, CancellationToken ct);
+    Task<SubscriptionPriceBreakdown> PriceAsync(Guid tenantId, long amountMinor, ChargeSpan span, CancellationToken ct);
 
     /// <summary>
     /// Ödeme sağlayıcısının doğruladığı tahsilatı kiracının kod kullanımına yazar (kaydetmez; çağıran aynı iş biriminde kaydeder).
     /// Kodu olmayan kiracıda, fiyat kaydı olmayan oturumda ya da pencere dışında hiçbir şey yazmaz.
     /// </summary>
-    Task RecordCollectionAsync(BillingCheckoutSession session, DateTime collectedAtUtc, CancellationToken ct);
+    Task RecordCollectionAsync(BillingCheckoutSession session, ChargeSpan span, DateTime collectedAtUtc, CancellationToken ct);
 }
 
 public sealed class SalesPartnerDiscountBilling : ISalesPartnerDiscountBilling
@@ -33,13 +34,13 @@ public sealed class SalesPartnerDiscountBilling : ISalesPartnerDiscountBilling
         _logger = logger;
     }
 
-    public async Task<SubscriptionPriceBreakdown> PriceAsync(Guid tenantId, long amountMinor, BillingPeriodKind period, DateTime pricedAtUtc, CancellationToken ct)
+    public async Task<SubscriptionPriceBreakdown> PriceAsync(Guid tenantId, long amountMinor, ChargeSpan span, CancellationToken ct)
     {
         var redemption = await _redemptions.FirstOrDefaultAsync(new DiscountRedemptionByTenantSpec(tenantId), ct);
-        return SubscriptionPricing.ForAmount(amountMinor, period, redemption, pricedAtUtc);
+        return SubscriptionPricing.ForAmount(amountMinor, redemption, span);
     }
 
-    public async Task RecordCollectionAsync(BillingCheckoutSession session, DateTime collectedAtUtc, CancellationToken ct)
+    public async Task RecordCollectionAsync(BillingCheckoutSession session, ChargeSpan span, DateTime collectedAtUtc, CancellationToken ct)
     {
         if (session.GrossAmountMinor is not { } gross || gross <= 0)
             return;
@@ -53,7 +54,7 @@ public sealed class SalesPartnerDiscountBilling : ISalesPartnerDiscountBilling
             session.BillingPeriod,
             gross,
             session.DiscountAmountMinor ?? 0,
-            session.CreatedAtUtc,
+            span,
             collectedAtUtc);
 
         if (collection is not null)

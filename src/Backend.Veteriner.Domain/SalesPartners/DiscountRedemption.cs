@@ -6,16 +6,16 @@ namespace Backend.Veteriner.Domain.SalesPartners;
 /// Bir kiracının indirim kodu kullanımı (ADR-037). Kiracı başına tek kayıt (tek kod). Yüzdeler kullanım anında koddan kopyalanır.
 /// İndirim ve komisyonun ne zaman uygulanacağı kuralı yalnız burada yaşar:
 /// <list type="bullet">
-/// <item>12 ay penceresi ilk gerçek tahsilatla başlar (deneme süresi sayılmaz).</item>
-/// <item>Aylık: fiyatlandırma anı pencere içindeyse indirim ve komisyon (aylık yenilemede en çok 12 tahsilat).</item>
-/// <item>Yıllık: yalnız etkin tahsilatı olmayan kullanımın tek tahsilatı (12 ayı kapsar); komisyon tek seferlik.</item>
+/// <item>Pencere (<see cref="DiscountMonths"/>, varsayılan 12 ay) ilk gerçek tahsilatın ücretli döneminin başlangıcında açılır (deneme
+/// ve ücretsiz dönem sayılmaz).</item>
+/// <item>Aylık: dönem başlangıcı pencere içindeyse indirim tam.</item>
+/// <item>Yıllık ve yükseltme farkı: ödenen sürenin pencere içinde kalan oranı kadar (ADR-037 2026-12-01 eki; 12 aylık kodda ilk
+/// yıllık tam, ikinci yıllık indirimsiz kalır).</item>
 /// <item>Komisyon yalnız gerçek tahsilatta, net (KDV hariç, indirim sonrası) tutar üzerinden; iade/iptalde geri alınır.</item>
 /// </list>
 /// </summary>
 public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
 {
-    public const int WindowMonths = 12;
-
     public static readonly Error InvalidCode = new("DiscountCodes.Invalid", "Ortak kodu geçersiz.");
 
     private readonly List<DiscountRedemptionCollection> _collections = [];
@@ -33,6 +33,9 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
 
     /// <summary>Koddan kopyalanan fiyat kilidi süresi (ay); aboneliğe kullanım anında bir kez işlenir.</summary>
     public int PriceLockMonths { get; private set; }
+
+    /// <summary>Koddan kopyalanan indirim süresi, ay (pencere uzunluğu; ADR-037 2026-12-01 eki).</summary>
+    public int DiscountMonths { get; private set; } = DiscountCode.DefaultDiscountMonths;
 
     public DateTime RedeemedAtUtc { get; private set; }
     public DateTime? WindowStartsAtUtc { get; private set; }
@@ -72,6 +75,7 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
             CommissionPercent = code.CommissionPercent,
             FreeMonths = code.FreeMonths,
             PriceLockMonths = code.PriceLockMonths,
+            DiscountMonths = code.DiscountMonths,
             RedeemedAtUtc = DiscountTime.ToUtc(utcNow),
         });
     }
@@ -79,40 +83,59 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
     /// <summary>Etkin (iptal edilmemiş) tahsilatı var mı: müşteri "ücretli" sayılır.</summary>
     public bool HasActiveCollection => _collections.Any(c => c.IsActive);
 
-    /// <summary>Verilen fiyatlandırma anında ve dönemde indirim/komisyon uygulanır mı.</summary>
-    public bool IsEligible(DateTime pricedAtUtc, BillingPeriodKind period)
+    /// <summary>
+    /// Ödenen sürenin indirim penceresine düşen payı (0–1); kural tek yerde. Pencere açılmadıysa ödenen sürenin başında açılır.
+    /// Aylık: dönem başlangıcı pencere içindeyse 1. Yıllık ve yükseltme farkı (dönemin kalanı): pencere içinde kalan süre oranı.
+    /// </summary>
+    public decimal DiscountShare(ChargeSpan span)
     {
-        var at = DiscountTime.ToUtc(pricedAtUtc);
-        var withinWindow = WindowEndsAtUtc is not { } end || at < end;
+        var start = DiscountTime.ToUtc(span.StartUtc);
+        var end = DiscountTime.ToUtc(span.EndUtc);
+        var windowStart = WindowStartsAtUtc ?? start;
+        var windowEnd = WindowEndsAtUtc ?? windowStart.AddMonths(DiscountMonths);
 
-        return period switch
-        {
-            BillingPeriodKind.Monthly => withinWindow,
-            BillingPeriodKind.Yearly => withinWindow && !HasActiveCollection,
-            _ => false,
-        };
+        if (span.Period == BillingPeriodKind.Monthly)
+            return start >= windowStart && start < windowEnd ? 1m : 0m;
+
+        if (end <= start)
+            return 0m;
+
+        var overlapStart = start > windowStart ? start : windowStart;
+        var overlapEnd = end < windowEnd ? end : windowEnd;
+        if (overlapEnd <= overlapStart)
+            return 0m;
+
+        return Math.Min(1m, (decimal)(overlapEnd - overlapStart).Ticks / (end - start).Ticks);
     }
 
-    /// <summary>Brüt tutara uygulanacak indirim (kuruş); uygun değilse 0. Çekilecek tutar en az 1 kuruş kalır.</summary>
-    public long CalculateDiscountMinor(long grossAmountMinor, DateTime pricedAtUtc, BillingPeriodKind period)
+    /// <summary>Ödenen süre pencereyle örtüşüyor mu: indirim ve komisyon uygulanır.</summary>
+    public bool IsEligible(ChargeSpan span) => DiscountShare(span) > 0m;
+
+    /// <summary>Brüt tutara uygulanacak indirim (kuruş): yüzde × pencere payı; uygun değilse 0. Çekilecek tutar en az 1 kuruş kalır.</summary>
+    public long CalculateDiscountMinor(long grossAmountMinor, ChargeSpan span)
     {
-        if (grossAmountMinor <= 0 || !IsEligible(pricedAtUtc, period))
+        if (grossAmountMinor <= 0)
             return 0;
 
-        var discount = PercentOf(grossAmountMinor, DiscountPercent);
+        var share = DiscountShare(span);
+        if (share <= 0m)
+            return 0;
+
+        var discount = (long)Math.Round(grossAmountMinor * DiscountPercent / 100m * share, MidpointRounding.AwayFromZero);
         return Math.Min(discount, grossAmountMinor - 1);
     }
 
     /// <summary>
-    /// Gerçek tahsilatı (ödeme sağlayıcısının doğruladığı) kaydeder ve komisyonu hesaplar. Uygun değilse ya da aynı checkout
-    /// oturumu zaten yazılmışsa <c>null</c> (idempotent). İlk kayıt 12 ay penceresini başlatır.
+    /// Gerçek tahsilatı (ödeme sağlayıcısının doğruladığı) kaydeder ve komisyonu hesaplar. Ödenen süre (<paramref name="span"/>)
+    /// pencereyle örtüşmüyorsa ya da aynı checkout oturumu zaten yazılmışsa <c>null</c> (idempotent). İlk kayıt pencereyi ödenen
+    /// dönemin başlangıcında açar (ücretsiz dönemde ödenen dönem ücretsiz dönem bitince başlar).
     /// </summary>
     public DiscountRedemptionCollection? RecordCollection(
         Guid checkoutSessionId,
         BillingPeriodKind period,
         long grossAmountMinor,
         long discountAmountMinor,
-        DateTime pricedAtUtc,
+        ChargeSpan span,
         DateTime collectedAtUtc)
     {
         if (checkoutSessionId == Guid.Empty)
@@ -122,14 +145,14 @@ public sealed class DiscountRedemption : AggregateRoot, ITenantOwned
         if (discountAmountMinor < 0 || discountAmountMinor >= grossAmountMinor)
             throw new ArgumentOutOfRangeException(nameof(discountAmountMinor), "İndirim 0 ile brüt tutar arasında olmalı.");
 
-        if (_collections.Any(c => c.CheckoutSessionId == checkoutSessionId) || !IsEligible(pricedAtUtc, period))
+        if (_collections.Any(c => c.CheckoutSessionId == checkoutSessionId) || !IsEligible(span))
             return null;
 
         var collectedAt = DiscountTime.ToUtc(collectedAtUtc);
         if (WindowStartsAtUtc is null)
         {
-            WindowStartsAtUtc = collectedAt;
-            WindowEndsAtUtc = collectedAt.AddMonths(WindowMonths);
+            WindowStartsAtUtc = DiscountTime.ToUtc(span.StartUtc);
+            WindowEndsAtUtc = WindowStartsAtUtc.Value.AddMonths(DiscountMonths);
         }
 
         var net = grossAmountMinor - discountAmountMinor;

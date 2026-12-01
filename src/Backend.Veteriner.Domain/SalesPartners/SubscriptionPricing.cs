@@ -28,7 +28,7 @@ public static class SubscriptionPricing
         long monthlyPriceMinor,
         BillingPeriodKind period,
         DiscountRedemption? redemption,
-        DateTime pricedAtUtc)
+        DateTime periodStartUtc)
     {
         if (monthlyPriceMinor <= 0)
             throw new ArgumentOutOfRangeException(nameof(monthlyPriceMinor), "Aylık fiyat pozitif olmalı.");
@@ -41,7 +41,7 @@ public static class SubscriptionPricing
         };
 
         var beforeCode = list - periodDiscount;
-        var codeDiscount = redemption?.CalculateDiscountMinor(beforeCode, pricedAtUtc, period) ?? 0;
+        var codeDiscount = redemption?.CalculateDiscountMinor(beforeCode, ChargeSpan.For(periodStartUtc, period)) ?? 0;
         return new SubscriptionPriceBreakdown(list, periodDiscount, codeDiscount);
     }
 
@@ -49,17 +49,19 @@ public static class SubscriptionPricing
     public static long PeriodPriceMinor(long monthlyPriceMinor, BillingPeriodKind period)
         => Calculate(monthlyPriceMinor, period, redemption: null, DateTime.UnixEpoch).AmountBeforeCodeMinor;
 
-    /// <summary>Plan fiyatından türemeyen tutar (ör. yükseltme farkı): dönem indirimi yok, yalnız kod indirimi.</summary>
+    /// <summary>
+    /// Hesaplanmış tutar (dönem fiyatı, yükseltme farkı): dönem indirimi yok, yalnız kod indirimi; indirim payı tutarın karşılık
+    /// geldiği süreden (<paramref name="span"/>).
+    /// </summary>
     public static SubscriptionPriceBreakdown ForAmount(
         long amountMinor,
-        BillingPeriodKind period,
         DiscountRedemption? redemption,
-        DateTime pricedAtUtc)
+        ChargeSpan span)
     {
         if (amountMinor <= 0)
             throw new ArgumentOutOfRangeException(nameof(amountMinor), "Tutar pozitif olmalı.");
 
-        var codeDiscount = redemption?.CalculateDiscountMinor(amountMinor, pricedAtUtc, period) ?? 0;
+        var codeDiscount = redemption?.CalculateDiscountMinor(amountMinor, span) ?? 0;
         return new SubscriptionPriceBreakdown(amountMinor, 0, codeDiscount);
     }
 }

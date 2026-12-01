@@ -33,6 +33,9 @@ public sealed class DiscountCodeTermsBody
 
     /// <summary>Kurucu klinik: kullanım anındaki paket fiyatlarının sabit kalacağı ay (0 = yok).</summary>
     public int PriceLockMonths { get; set; }
+
+    /// <summary>İndirim ve komisyon süresi, ay (1–36; verilmezse 12, ADR-037 2026-12-01 eki).</summary>
+    public int? DiscountMonths { get; set; }
 }
 
 public sealed class MarkCommissionsPaidBody

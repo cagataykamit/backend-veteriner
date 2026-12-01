@@ -15,6 +15,7 @@ using Backend.Veteriner.Application.SalesPartners.Queries.ExportCollections;
 using Backend.Veteriner.Application.SalesPartners.Queries.GetPartnerById;
 using Backend.Veteriner.Application.SalesPartners.Queries.GetPartners;
 using Backend.Veteriner.Application.SalesPartners.Queries.GetRedemptions;
+using Backend.Veteriner.Domain.SalesPartners;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -89,7 +90,8 @@ public sealed class SalesPartnersAdminController : ControllerBase
             body.ValidUntilUtc,
             body.MaxRedemptions,
             body.FreeMonths,
-            body.PriceLockMonths), ct);
+            body.PriceLockMonths,
+            body.DiscountMonths ?? DiscountCode.DefaultDiscountMonths), ct);
         if (!result.IsSuccess)
             return result.ToActionResult(this);
 
@@ -115,7 +117,8 @@ public sealed class SalesPartnersAdminController : ControllerBase
             body.ValidUntilUtc,
             body.MaxRedemptions,
             body.FreeMonths,
-            body.PriceLockMonths), ct)).ToActionResult(this);
+            body.PriceLockMonths,
+            body.DiscountMonths ?? DiscountCode.DefaultDiscountMonths), ct)).ToActionResult(this);
 
     [HttpPost("{id:guid}/codes/{codeId:guid}/deactivate")]
     [ProducesResponseType(typeof(DiscountCodeDto), StatusCodes.Status200OK)]

@@ -1,3 +1,4 @@
+using Ardalis.Specification;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Options;
@@ -19,12 +20,13 @@ public sealed class GetTenantSubscriptionSummaryQueryHandlerTests
     private readonly Mock<IReadRepository<Tenant>> _tenants = new();
     private readonly Mock<IReadRepository<TenantSubscription>> _subscriptions = new();
     private readonly Mock<IReadRepository<ScheduledSubscriptionPlanChange>> _planChanges = new();
+    private readonly Mock<IReadRepository<DiscountRedemption>> _redemptions = new();
 
     private GetTenantSubscriptionSummaryQueryHandler CreateHandler(BillingOptions? billing = null)
     {
         var eval = new TenantSubscriptionEffectiveWriteEvaluator(_tenants.Object, _subscriptions.Object, TimeProvider.System);
         return new(_tenantContext.Object, _permissions.Object, _tenants.Object, _subscriptions.Object, _planChanges.Object, eval, TimeProvider.System,
-            Options.Create(billing ?? new BillingOptions()), PlanFeatureTestFactory.ForPlan(SubscriptionPlanCode.Basic));
+            Options.Create(billing ?? new BillingOptions()), PlanFeatureTestFactory.ForPlan(SubscriptionPlanCode.Basic), _redemptions.Object);
     }
 
     [Fact]
@@ -230,6 +232,58 @@ public sealed class GetTenantSubscriptionSummaryQueryHandlerTests
         dto.CurrentPeriodStartUtc.Should().Be(freeUntil);
         dto.CurrentPeriodEndUtc.Should().Be(freeUntil.AddYears(1));
         dto.IsReadOnly.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Handle_Should_Return_Discounted_Prices_For_Founder_Code()
+    {
+        // Kurucu klinik (2026-12-01): 24 ay %20; ücretsiz dönemde ilk ödemenin dönemi için indirimli tutar.
+        var tid = Guid.NewGuid();
+        var tenant = new Tenant("Acme", DateTime.UtcNow);
+        typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, tid);
+        _tenantContext.SetupGet(x => x.TenantId).Returns(tid);
+        _permissions.Setup(x => x.HasPermission(PermissionCatalog.Subscriptions.Read)).Returns(true);
+        _tenants.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        var signupAt = DateTime.UtcNow.AddDays(-10);
+        var sub = TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, signupAt, 14);
+        sub.GrantComplimentaryMonths(3, signupAt);
+        _subscriptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        var partner = SalesPartner.Create("Vetinity", null, null, null, signupAt);
+        var code = DiscountCode.Create(partner.Id, "ONCU10", 20m, 0m, null, null, 10, signupAt, freeMonths: 3, discountMonths: 24).Value!;
+        _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<ISpecification<DiscountRedemption>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DiscountRedemption.Redeem(tid, null, code, partner, 0, signupAt).Value!);
+        var billing = new BillingOptions { PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 89_000, ["Pro"] = 179_000 } };
+
+        var result = await CreateHandler(billing).Handle(new GetTenantSubscriptionSummaryQuery(tid), CancellationToken.None);
+
+        var plans = result.Value!.AvailablePlans.ToDictionary(p => p.Code);
+        plans["Basic"].MonthlyPriceMinor.Should().Be(89_000, "liste fiyatı");
+        plans["Basic"].DiscountedMonthlyPriceMinor.Should().Be(71_200);
+        plans["Basic"].DiscountedYearlyPriceMinor.Should().Be(712_000);
+        plans["Pro"].DiscountedMonthlyPriceMinor.Should().Be(143_200);
+        plans["Premium"].DiscountedMonthlyPriceMinor.Should().BeNull("fiyatsız paket");
+        result.Value.PriceLockedUntilUtc.Should().BeNull("kurucu teklifinde fiyat kilidi yok");
+    }
+
+    [Fact]
+    public async Task Handle_Should_Return_No_Discounted_Prices_Without_Code()
+    {
+        var tid = Guid.NewGuid();
+        var tenant = new Tenant("Acme", DateTime.UtcNow);
+        typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, tid);
+        _tenantContext.SetupGet(x => x.TenantId).Returns(tid);
+        _permissions.Setup(x => x.HasPermission(PermissionCatalog.Subscriptions.Read)).Returns(true);
+        _tenants.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        _subscriptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, DateTime.UtcNow, 14));
+        var billing = new BillingOptions { PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 89_000 } };
+
+        var result = await CreateHandler(billing).Handle(new GetTenantSubscriptionSummaryQuery(tid), CancellationToken.None);
+
+        result.Value!.AvailablePlans.Should().OnlyContain(p => p.DiscountedMonthlyPriceMinor == null && p.DiscountedYearlyPriceMinor == null);
     }
 
     [Fact]

@@ -20,6 +20,12 @@ public sealed class DiscountCode : AggregateRoot
     /// <summary>Fiyat kilidi üst sınırı (kurucu klinik teklifi, 2026-11-30: 24 ay).</summary>
     public const int MaxPriceLockMonths = 60;
 
+    /// <summary>İndirim süresi varsayılanı (ADR-037 madde 3: ilk 12 ay); mevcut kodlar bu değerdedir.</summary>
+    public const int DefaultDiscountMonths = 12;
+
+    /// <summary>İndirim süresi üst sınırı (kurucu klinik, 2026-12-01: 24 ay).</summary>
+    public const int MaxDiscountMonths = 36;
+
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid SalesPartnerId { get; private set; }
     public string Code { get; private set; } = default!;
@@ -39,6 +45,12 @@ public sealed class DiscountCode : AggregateRoot
     /// <summary>Kod kullanıldığı andaki paket fiyatlarının sabit kalacağı ay sayısı (0 = yok; <see cref="Tenants.TenantSubscription.LockPrices"/>).</summary>
     public int PriceLockMonths { get; private set; }
 
+    /// <summary>
+    /// İndirim ve komisyon penceresinin süresi, ay (ADR-037 2026-12-01 eki; 1–36, varsayılan 12). Pencere ilk tahsilatın ücretli
+    /// döneminin başlangıcında açılır (<see cref="DiscountRedemption.DiscountShare"/>).
+    /// </summary>
+    public int DiscountMonths { get; private set; } = DefaultDiscountMonths;
+
     public bool IsActive { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
@@ -56,7 +68,8 @@ public sealed class DiscountCode : AggregateRoot
         int? maxRedemptions,
         DateTime utcNow,
         int freeMonths = 0,
-        int priceLockMonths = 0)
+        int priceLockMonths = 0,
+        int discountMonths = DefaultDiscountMonths)
     {
         if (salesPartnerId == Guid.Empty)
             throw new ArgumentException("SalesPartnerId geçersiz.", nameof(salesPartnerId));
@@ -78,7 +91,7 @@ public sealed class DiscountCode : AggregateRoot
             CreatedAtUtc = DiscountTime.ToUtc(utcNow),
         };
 
-        var terms = discountCode.ApplyTerms(discountPercent, commissionPercent, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths);
+        var terms = discountCode.ApplyTerms(discountPercent, commissionPercent, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths, discountMonths);
         return terms.IsSuccess ? Result<DiscountCode>.Success(discountCode) : Result<DiscountCode>.Failure(terms.Error);
     }
 
@@ -90,9 +103,10 @@ public sealed class DiscountCode : AggregateRoot
         int? maxRedemptions,
         DateTime utcNow,
         int freeMonths = 0,
-        int priceLockMonths = 0)
+        int priceLockMonths = 0,
+        int discountMonths = DefaultDiscountMonths)
     {
-        var result = ApplyTerms(discountPercent, commissionPercent, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths);
+        var result = ApplyTerms(discountPercent, commissionPercent, validFromUtc, validUntilUtc, maxRedemptions, freeMonths, priceLockMonths, discountMonths);
         if (result.IsSuccess)
             UpdatedAtUtc = DiscountTime.ToUtc(utcNow);
         return result;
@@ -141,7 +155,8 @@ public sealed class DiscountCode : AggregateRoot
         DateTime? validUntilUtc,
         int? maxRedemptions,
         int freeMonths,
-        int priceLockMonths)
+        int priceLockMonths,
+        int discountMonths)
     {
         if (discountPercent < 0 || discountPercent >= MaxDiscountPercentExclusive || decimal.Round(discountPercent, 2) != discountPercent)
             return Result.Failure("DiscountCodes.Validation", "İndirim yüzdesi 0 ile 100 arasında (100 hariç), en çok 2 ondalık olmalı.");
@@ -158,10 +173,13 @@ public sealed class DiscountCode : AggregateRoot
             return Result.Failure("DiscountCodes.Validation", $"Ücretsiz ay 0 ile {MaxFreeMonths} arasında olmalı.");
         if (priceLockMonths is < 0 or > MaxPriceLockMonths)
             return Result.Failure("DiscountCodes.Validation", $"Fiyat kilidi 0 ile {MaxPriceLockMonths} ay arasında olmalı.");
+        if (discountMonths is < 1 or > MaxDiscountMonths)
+            return Result.Failure("DiscountCodes.Validation", $"İndirim süresi 1 ile {MaxDiscountMonths} ay arasında olmalı.");
 
         DiscountPercent = discountPercent;
         FreeMonths = freeMonths;
         PriceLockMonths = priceLockMonths;
+        DiscountMonths = discountMonths;
         CommissionPercent = commissionPercent;
         ValidFromUtc = from;
         ValidUntilUtc = until;

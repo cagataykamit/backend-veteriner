@@ -1171,4 +1171,56 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
         result.IsSuccess.Should().BeTrue();
         _chargedMinor.Should().Be(8_000L, "katalog düşerse düşük fiyat");
     }
+
+    /// <summary>Kurucu klinik (2026-12-01): fiyat kilidi yok, 24 ay %20 indirim; kurucu kodunun kullanımı.</summary>
+    private void SetupFounderDiscount(Guid tid)
+    {
+        var partner = SalesPartner.Create("Vetinity", "kurucu@example.com", null, null, DateTime.UtcNow.AddMonths(-2));
+        var code = DiscountCode.Create(partner.Id, "ONCU10", 20m, 0m, null, null, 10, DateTime.UtcNow.AddMonths(-2), freeMonths: 3, priceLockMonths: 0,
+            discountMonths: 24).Value!;
+        var redemption = DiscountRedemption.Redeem(tid, "klinik@example.com", code, partner, 0, DateTime.UtcNow.AddMonths(-1)).Value!;
+        _redemptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<DiscountRedemptionByTenantSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(redemption);
+    }
+
+    private static TenantSubscription FounderWithoutLock(Guid tid, DateTime signupAt)
+    {
+        var sub = TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, signupAt, 14);
+        sub.GrantComplimentaryMonths(3, signupAt);
+        return sub;
+    }
+
+    [Theory]
+    [InlineData("Monthly", 8_000L)]
+    [InlineData("Yearly", 80_000L)]
+    public async Task Founder_Discount_Should_Apply_20_Percent_To_Payment_During_Free_Period(string period, long expectedCharge)
+    {
+        var tid = Guid.NewGuid();
+        var sub = FounderWithoutLock(tid, DateTime.UtcNow.AddDays(-30));
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+        SetupFounderDiscount(tid);
+
+        var result = await CreateHandler(CreateBillingOptions()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic", period), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _chargedMinor.Should().Be(expectedCharge, "liste fiyatından %20 indirim (aylık 10.000, yıllık 100.000)");
+        result.Value!.DiscountAmountMinor.Should().Be(expectedCharge / 4);
+    }
+
+    [Fact]
+    public async Task Founder_Discount_Should_Follow_Raised_List_Price()
+    {
+        // Zam yapılırsa kurucu kliniğin fiyatı da artar; hep %20 altında öder (kilit yok).
+        var tid = Guid.NewGuid();
+        var sub = FounderWithoutLock(tid, DateTime.UtcNow.AddDays(-30));
+        SetupCheckoutInfrastructure(tid, CreateTenant(tid), sub);
+        SetupManualCheckoutProvider();
+        SetupFounderDiscount(tid);
+
+        var result = await CreateHandler(RaisedPrices()).Handle(new StartSubscriptionCheckoutCommand(tid, "Basic"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _chargedMinor.Should().Be(12_000L, "15.000 liste fiyatının %80'i");
+    }
 }

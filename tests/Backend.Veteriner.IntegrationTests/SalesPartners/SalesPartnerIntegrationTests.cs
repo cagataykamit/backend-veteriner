@@ -225,9 +225,9 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
             .Should().Be(1);
     }
 
-    /// <summary>Kurucu klinik (2026-11-30): KURUCU10 benzeri kod; ilk N klinik, 3 ay ücretsiz, 24 ay fiyat kilidi.</summary>
+    /// <summary>Kurucu klinik (2026-12-01): ilk N klinik, 3 ay ücretsiz, fiyat kilidi yok; ilk ödemeden itibaren 24 ay %20 indirim.</summary>
     [Fact]
-    public async Task Founder_Code_Should_Start_Free_Period_Lock_Prices_And_Stop_At_Limit()
+    public async Task Founder_Code_Should_Start_Free_Period_With_24_Month_Discount_And_Stop_At_Limit()
     {
         var platform = await ClientAsync(platformAdmin: true);
         var partnerId = await CreatePartnerAsync(platform, "Vetinity Kurucu", email: "kurucu-ortak@example.com");
@@ -235,28 +235,32 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         var created = await platform.PostAsJsonAsync($"{Base}/{partnerId}/codes", new
         {
             code,
-            discountPercent = 0,
+            discountPercent = 20,
             commissionPercent = 0,
             maxRedemptions = 1,
             freeMonths = 3,
-            priceLockMonths = 24,
+            priceLockMonths = 0,
+            discountMonths = 24,
         });
         var createdBody = await created.Content.ReadAsStringAsync();
         created.StatusCode.Should().Be(HttpStatusCode.Created, createdBody);
         var createdJson = JsonDocument.Parse(createdBody).RootElement;
         createdJson.GetProperty("freeMonths").GetInt32().Should().Be(3);
-        createdJson.GetProperty("priceLockMonths").GetInt32().Should().Be(24);
+        createdJson.GetProperty("priceLockMonths").GetInt32().Should().Be(0);
+        createdJson.GetProperty("discountMonths").GetInt32().Should().Be(24);
 
         var validated = await ValidateAsync(_factory.CreateClient(), code);
         validated.GetProperty("valid").GetBoolean().Should().BeTrue();
         validated.GetProperty("freeMonths").GetInt32().Should().Be(3);
-        validated.GetProperty("priceLockMonths").GetInt32().Should().Be(24);
+        validated.GetProperty("discountPercent").GetDecimal().Should().Be(20m);
+        validated.GetProperty("discountMonths").GetInt32().Should().Be(24);
 
         var signup = await SignupAsync(code);
         var signupBody = await signup.Response.Content.ReadAsStringAsync();
         signup.Response.StatusCode.Should().Be(HttpStatusCode.OK, signupBody);
         var signupJson = JsonDocument.Parse(signupBody).RootElement;
         signupJson.GetProperty("discount").GetProperty("freeMonths").GetInt32().Should().Be(3);
+        signupJson.GetProperty("discount").GetProperty("discountMonths").GetInt32().Should().Be(24);
         var tenantId = signupJson.GetProperty("tenantId").GetGuid();
 
         var owner = _factory.CreateClient();
@@ -266,16 +270,26 @@ public sealed class SalesPartnerIntegrationTests : IClassFixture<CustomWebApplic
         var summary = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/tenants/{tenantId}/subscription-summary");
         summary.GetProperty("isReadOnly").GetBoolean().Should().BeFalse();
         var freeUntil = summary.GetProperty("complimentaryUntilUtc").GetDateTime();
-        var lockedUntil = summary.GetProperty("priceLockedUntilUtc").GetDateTime();
         freeUntil.Should().BeCloseTo(DateTime.UtcNow.AddDays(14).AddMonths(3), TimeSpan.FromMinutes(5));
-        lockedUntil.Should().BeCloseTo(DateTime.UtcNow.AddMonths(24), TimeSpan.FromMinutes(5));
+        summary.GetProperty("priceLockedUntilUtc").ValueKind.Should().Be(JsonValueKind.Null, "kurucu teklifinde fiyat kilidi yok");
+        foreach (var plan in summary.GetProperty("availablePlans").EnumerateArray())
+        {
+            if (plan.GetProperty("monthlyPriceMinor").ValueKind == JsonValueKind.Number)
+            {
+                var list = plan.GetProperty("monthlyPriceMinor").GetInt64();
+                plan.GetProperty("discountedMonthlyPriceMinor").GetInt64().Should().Be(list - (long)Math.Round(list * 0.2m, MidpointRounding.AwayFromZero));
+            }
+        }
 
         await using (var scope = _factory.Services.CreateSystemScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var sub = await db.TenantSubscriptions.AsNoTracking().SingleAsync(s => s.TenantId == tenantId);
             sub.Status.Should().Be(TenantSubscriptionStatus.Active, "ücretsiz dönem deneme kısıtı taşımaz");
-            sub.LockedMonthlyPrices.Should().NotBeNullOrEmpty();
+            sub.LockedMonthlyPrices.Should().BeNull();
+            var redemption = await db.Set<DiscountRedemption>().AsNoTracking().SingleAsync(r => r.TenantId == tenantId);
+            redemption.DiscountMonths.Should().Be(24);
+            redemption.DiscountPercent.Should().Be(20m);
         }
 
         // Kullanım sınırı dolunca kod tek tip geçersiz döner.

@@ -2,6 +2,7 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Billing;
 using Backend.Veteriner.Application.Common.Options;
+using Backend.Veteriner.Application.SalesPartners.Specs;
 using Backend.Veteriner.Application.Tenants.Contracts.Dtos;
 using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Domain.SalesPartners;
@@ -28,6 +29,7 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
     private readonly TimeProvider _timeProvider;
     private readonly IOptions<BillingOptions> _billingOptions;
     private readonly TenantPlanFeatureEvaluator _planFeatures;
+    private readonly IReadRepository<DiscountRedemption> _redemptions;
 
     public GetTenantSubscriptionSummaryQueryHandler(
         ITenantContext tenantContext,
@@ -39,6 +41,7 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
         TimeProvider timeProvider,
         IOptions<BillingOptions> billingOptions,
         TenantPlanFeatureEvaluator planFeatures,
+        IReadRepository<DiscountRedemption> redemptions,
         ILogger<GetTenantSubscriptionSummaryQueryHandler>? logger = null)
     {
         _tenantContext = tenantContext;
@@ -51,6 +54,7 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
         _timeProvider = timeProvider;
         _billingOptions = billingOptions;
         _planFeatures = planFeatures;
+        _redemptions = redemptions;
     }
 
     public async ValueTask<Result<TenantSubscriptionSummaryDto>> Handle(
@@ -129,14 +133,34 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
 
         var planCodeStr = SubscriptionPlanCatalog.ToApiCode(sub.PlanCode);
         var planName = SubscriptionPlanCatalog.GetName(sub.PlanCode);
+        // Kod indirimi (ADR-037; kurucu klinik 24 ay %20): bir sonraki ödemenin dönemi için indirimli tutar; indirim yoksa null.
+        var redemption = await _redemptions.FirstOrDefaultAsync(new DiscountRedemptionByTenantSpec(request.TenantId), ct);
+        MarkStep("discountLookup");
+        var nextPeriodStart = NextPaidPeriodStart(sub, effectiveStatus, utcNow);
+        long? Discounted(long? price, BillingPeriodKind period)
+        {
+            if (price is not { } amount || redemption is null)
+                return null;
+
+            var breakdown = SubscriptionPricing.ForAmount(amount, redemption, ChargeSpan.For(nextPeriodStart, period));
+            return breakdown.CodeDiscountMinor > 0 ? breakdown.NetAmountMinor : null;
+        }
+
         var available = SubscriptionPlanCatalog.All
-            .Select(p => new SubscriptionPlanOptionDto(
-                SubscriptionPlanCatalog.ToApiCode(p.Code),
-                p.Name,
-                p.Description,
-                p.MaxUsers,
-                SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Monthly, utcNow),
-                SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Yearly, utcNow)))
+            .Select(p =>
+            {
+                var monthly = SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Monthly, utcNow);
+                var yearly = SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Yearly, utcNow);
+                return new SubscriptionPlanOptionDto(
+                    SubscriptionPlanCatalog.ToApiCode(p.Code),
+                    p.Name,
+                    p.Description,
+                    p.MaxUsers,
+                    monthly,
+                    yearly,
+                    Discounted(monthly, BillingPeriodKind.Monthly),
+                    Discounted(yearly, BillingPeriodKind.Yearly));
+            })
             .ToList();
 
         var pending = await _planChanges.FirstOrDefaultAsync(new OpenScheduledPlanChangeByTenantSpec(request.TenantId), ct);
@@ -206,5 +230,17 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
             totalSw.ElapsedMilliseconds);
 
         return Result<TenantSubscriptionSummaryDto>.Success(dto);
+    }
+
+    /// <summary>
+    /// Bir sonraki ödemenin başlayacağı an: ücretsiz dönemde ödeme yoksa ücretsiz dönemin sonu; etkin ücretli dönemde dönem sonu
+    /// (otomatik yenileme yok, yenileme dönem bitince); süresi dolmuşsa şimdi.
+    /// </summary>
+    private static DateTime NextPaidPeriodStart(TenantSubscription sub, TenantSubscriptionStatus effectiveStatus, DateTime utcNow)
+    {
+        if (sub.IsInComplimentaryPeriod(utcNow) && !sub.HasPaidAfterComplimentary)
+            return sub.ComplimentaryUntilUtc!.Value;
+
+        return effectiveStatus == TenantSubscriptionStatus.Active && sub.PaidPeriodEndUtc is { } end && end > utcNow ? end : utcNow;
     }
 }

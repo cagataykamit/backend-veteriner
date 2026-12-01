@@ -51,14 +51,19 @@ public sealed record SubscriptionPlanFitDto(
             fit.ExcessUserCount);
 }
 
-/// <summary>Fiyatlar kuruş, KDV hariç; checkout'un okuduğu kuraldan (WEB-007). Yapılandırılmamışsa <c>null</c>.</summary>
+/// <summary>
+/// Fiyatlar kuruş, KDV hariç; checkout'un okuduğu kuraldan (WEB-007). Yapılandırılmamışsa <c>null</c>. <c>Discounted*</c>: kiracının
+/// kod indirimiyle bir sonraki ödemede çekilecek tutar (ADR-037; kurucu klinik 24 ay %20); indirim yoksa <c>null</c>.
+/// </summary>
 public sealed record SubscriptionPlanOptionDto(
     string Code,
     string Name,
     string? Description,
     int MaxUsers,
     long? MonthlyPriceMinor = null,
-    long? YearlyPriceMinor = null);
+    long? YearlyPriceMinor = null,
+    long? DiscountedMonthlyPriceMinor = null,
+    long? DiscountedYearlyPriceMinor = null);
 
 public sealed record PendingSubscriptionPlanChangeDto(
     Guid Id,

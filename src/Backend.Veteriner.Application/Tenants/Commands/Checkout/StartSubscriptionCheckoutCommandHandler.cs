@@ -200,6 +200,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
 
         string? chargeCurrency = null;
         long? proratedChargeMinor = null;
+        // Tutarın karşılık geldiği süre: kod indiriminin pencere payı buradan (ADR-037 2026-12-01 eki).
+        ChargeSpan? chargeSpan = null;
         decimal? prorationRatio = null;
         var prices = _billingOptions.Value;
         // Süresi dolmuş deneme/ücretli dönemde (effective ReadOnly) açık bir dönem kalmadığı için plan yönü ne olursa olsun
@@ -216,6 +218,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
 
             chargeCurrency = SubscriptionPlanPrices.Currency(prices);
             proratedChargeMinor = Math.Max(1, SubscriptionPricing.PeriodPriceMinor(targetPriceMinor, requestedPeriod));
+            // Ücretsiz dönemde ödenen dönem ücretsiz dönem bitince başlar (TenantSubscription.ActivatePaidPlan).
+            chargeSpan = ChargeSpan.For(prepaysAfterFreePeriod ? sub.ComplimentaryUntilUtc!.Value : now, requestedPeriod);
             prorationRatio = 1.0m;
         }
         else if (switchesToYearly)
@@ -238,6 +242,7 @@ public sealed class StartSubscriptionCheckoutCommandHandler
 
             chargeCurrency = SubscriptionPlanPrices.Currency(prices);
             proratedChargeMinor = Math.Max(1, periodSwitch.ProratedChargeMinor);
+            chargeSpan = ChargeSpan.For(sub.IsInComplimentaryPeriod(now) ? sub.ComplimentaryUntilUtc!.Value : now, requestedPeriod);
             prorationRatio = periodSwitch.ProrationRatio;
         }
         else if (decision == SubscriptionPlanChangeDecision.Upgrade)
@@ -268,6 +273,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
 
             chargeCurrency = SubscriptionPlanPrices.Currency(prices);
             proratedChargeMinor = Math.Max(1, proration.ProratedChargeMinor);
+            // Yükseltme farkı dönemin kalanına karşılık gelir (dönem henüz başlamadıysa tamamına).
+            chargeSpan = new ChargeSpan(period.PeriodStartUtc > now ? period.PeriodStartUtc : now, period.PeriodEndUtc, sub.BillingPeriod);
             prorationRatio = proration.ProrationRatio;
         }
 
@@ -277,7 +284,7 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         long? discountMinor = null;
         if (proratedChargeMinor is > 0)
         {
-            var price = await _partnerDiscounts.PriceAsync(request.TenantId, proratedChargeMinor.Value, requestedPeriod, now, ct);
+            var price = await _partnerDiscounts.PriceAsync(request.TenantId, proratedChargeMinor.Value, chargeSpan ?? ChargeSpan.For(now, requestedPeriod), ct);
             proratedChargeMinor = price.NetAmountMinor;
             discountMinor = price.CodeDiscountMinor > 0 ? price.CodeDiscountMinor : null;
         }

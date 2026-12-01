@@ -46,7 +46,7 @@ public sealed class FounderClinicOfferTests
         var redemption = DiscountRedemption.Redeem(Guid.NewGuid(), "klinik@example.com", code, partner, 0, SignupAt).Value!;
         redemption.FreeMonths.Should().Be(3);
         redemption.PriceLockMonths.Should().Be(24);
-        redemption.CalculateDiscountMinor(89_000, SignupAt, BillingPeriodKind.Monthly).Should().Be(0);
+        redemption.CalculateDiscountMinor(89_000, ChargeSpan.For(SignupAt, BillingPeriodKind.Monthly)).Should().Be(0);
     }
 
     [Theory]
