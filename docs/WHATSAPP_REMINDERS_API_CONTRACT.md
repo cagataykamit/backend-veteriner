@@ -68,8 +68,8 @@ kayıt yazılır; liste son kaydı gösterir.
 
 Hatalar (bağlantı ucuyla aynı kodlar):
 
-- `400 Clients.WhatsAppPhoneInvalid` — geçerli Türkiye cep telefonu yok.
-- `400 Clients.RemindersOptedOut` — müşteri hatırlatma istemiyor.
+- `409 Clients.WhatsAppPhoneInvalid` — geçerli Türkiye cep telefonu yok.
+- `409 Clients.RemindersOptedOut` — müşteri hatırlatma istemiyor.
 - `404 Clients.NotFound`, `404 Clients.WhatsAppTargetNotFound` — müşteri yok ya da hedef müşteriye ait planlı randevu / açık
   vadeli aşı değil.
 - `403 Clinics.AccessDenied` — hedef kayıt kullanıcının atanmadığı klinikte.
