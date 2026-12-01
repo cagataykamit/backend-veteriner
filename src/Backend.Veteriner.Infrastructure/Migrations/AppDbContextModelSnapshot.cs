@@ -9092,6 +9092,17 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<int>("Method")
                         .HasColumnType("int");
 
+                    b.Property<string>("OptInDeclarationVersion")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("OptInDeclaredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("OptInDeclaredByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("PhoneNumberId")
                         .HasMaxLength(50)
                         .IsUnicode(false)

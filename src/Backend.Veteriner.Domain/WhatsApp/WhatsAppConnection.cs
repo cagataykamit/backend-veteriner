@@ -36,6 +36,14 @@ public sealed class WhatsAppConnection : ITenantOwned
     public const int MaxLanguageLength = 10;
     public const string DefaultLanguage = "tr";
 
+    /// <summary>Gönderimi açarken onaylanan beyan (Meta opt-in kuralı); metin değişirse <see cref="CurrentOptInDeclarationVersion"/> artar.</summary>
+    public const string OptInDeclarationText =
+        "Hasta sahiplerimizden, kliniğimizin adıyla WhatsApp'tan randevu ve aşı hatırlatması alma onayı alıyoruz. "
+        + "Hatırlatma istemeyen müşterinin kartında \"Hatırlatma istemiyor\" işaretlenir; ona hiçbir kanaldan hatırlatma gitmez.";
+
+    public const string CurrentOptInDeclarationVersion = "2026-12-01";
+    public const string OptInDeclarationRequiredCode = "WhatsApp.Validation.OptInDeclarationRequired";
+
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid TenantId { get; private set; }
     public Guid ClinicId { get; private set; }
@@ -73,6 +81,14 @@ public sealed class WhatsAppConnection : ITenantOwned
     /// <summary>Otomatik hatırlatma gönderimi açık mı (klinik açar; bağlantı kurulunca kapalı başlar).</summary>
     public bool SendingEnabled { get; private set; }
 
+    /// <summary>
+    /// Meta opt-in beyanı (ADR-057 K7): gönderimi açan yönetici, hasta sahiplerinden kliniğin adıyla WhatsApp'tan hatırlatma alma onayı
+    /// alındığını beyan eder. Kim, ne zaman ve hangi metin sürümüyle tutulur; metin değişince yeniden istenir.
+    /// </summary>
+    public DateTime? OptInDeclaredAtUtc { get; private set; }
+    public Guid? OptInDeclaredByUserId { get; private set; }
+    public string? OptInDeclarationVersion { get; private set; }
+
     public string AppointmentTemplateName { get; private set; } = default!;
     public string VaccinationTemplateName { get; private set; } = default!;
     public string TemplateLanguage { get; private set; } = DefaultLanguage;
@@ -94,8 +110,10 @@ public sealed class WhatsAppConnection : ITenantOwned
 
     public bool IsUsable => Status == WhatsAppConnectionStatus.Connected && ProtectedAccessToken is not null && PhoneNumberId is not null;
 
-    /// <summary>Otomatik hatırlatma şimdi gönderilebilir mi: bağlı, klinik açmış, hesap düzeyinde engel yok.</summary>
-    public bool CanSendReminders => IsUsable && SendingEnabled && SendingBlockedReason is null;
+    public bool HasCurrentOptInDeclaration => OptInDeclarationVersion == CurrentOptInDeclarationVersion && OptInDeclaredAtUtc is not null;
+
+    /// <summary>Otomatik hatırlatma şimdi gönderilebilir mi: bağlı, klinik açmış ve beyanı geçerli, hesap düzeyinde engel yok.</summary>
+    public bool CanSendReminders => IsUsable && SendingEnabled && HasCurrentOptInDeclaration && SendingBlockedReason is null;
 
     private WhatsAppConnection() { }
 
@@ -185,7 +203,18 @@ public sealed class WhatsAppConnection : ITenantOwned
         UpdatedAtUtc = utcNow;
     }
 
-    public Result UpdateSettings(bool sendingEnabled, string appointmentTemplateName, string vaccinationTemplateName, string templateLanguage, DateTime utcNow)
+    /// <summary>
+    /// Gönderim anahtarı ve şablon adları. Gönderimi açmak geçerli sürümde opt-in beyanı ister: beyan yoksa ya da eski sürümdeyse
+    /// <paramref name="optInDeclarationAccepted"/> true olmalı; onaylanan beyan kim / ne zaman / sürümle yazılır.
+    /// </summary>
+    public Result UpdateSettings(
+        bool sendingEnabled,
+        bool optInDeclarationAccepted,
+        string appointmentTemplateName,
+        string vaccinationTemplateName,
+        string templateLanguage,
+        Guid userId,
+        DateTime utcNow)
     {
         var appointment = TemplateName(appointmentTemplateName);
         var vaccination = TemplateName(vaccinationTemplateName);
@@ -201,6 +230,15 @@ public sealed class WhatsAppConnection : ITenantOwned
             return Result.Failure("WhatsApp.Validation", "Şablon dili geçersiz (ör. tr).");
         if (sendingEnabled && !IsUsable)
             return Result.Failure("WhatsApp.NotConnected", "Gönderimi açmak için önce WhatsApp hesabını bağlayın.");
+        if (sendingEnabled && !HasCurrentOptInDeclaration && !optInDeclarationAccepted)
+            return Result.Failure(OptInDeclarationRequiredCode, "Gönderimi açmak için hasta sahiplerinden onay alındığını beyan etmelisiniz.");
+
+        if (optInDeclarationAccepted)
+        {
+            OptInDeclaredAtUtc = utcNow;
+            OptInDeclaredByUserId = userId;
+            OptInDeclarationVersion = CurrentOptInDeclarationVersion;
+        }
 
         SendingEnabled = sendingEnabled;
         AppointmentTemplateName = appointment;

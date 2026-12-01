@@ -111,10 +111,17 @@ public sealed class WhatsAppConnectionIntegrationTests : IClassFixture<CustomWeb
         var badName = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true, appointmentTemplateName = "Randevu Şablonu" });
         badName.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        var settings = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true, templateLanguage = "tr" });
+        var noDeclaration = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true });
+        noDeclaration.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await IntegrationTestProblemDetails.ReadCodeAsync(noDeclaration)).Should().Be(WhatsAppConnection.OptInDeclarationRequiredCode);
+
+        var settings = await ctx.Http.PutAsJsonAsync($"{url}/settings", new { sendingEnabled = true, optInDeclarationAccepted = true, templateLanguage = "tr" });
         var settingsBody = await settings.Content.ReadAsStringAsync();
         settings.StatusCode.Should().Be(HttpStatusCode.OK, settingsBody);
-        JsonDocument.Parse(settingsBody).RootElement.GetProperty("canSendReminders").GetBoolean().Should().BeTrue();
+        var settingsDto = JsonDocument.Parse(settingsBody).RootElement;
+        settingsDto.GetProperty("canSendReminders").GetBoolean().Should().BeTrue();
+        settingsDto.GetProperty("optInDeclarationCurrent").GetBoolean().Should().BeTrue();
+        settingsDto.GetProperty("optInDeclarationText").GetString().Should().Contain("onayı alıyoruz");
 
         var templates = await ctx.GetAsync($"{url}/templates");
         templates.EnumerateArray().Select(t => t.GetProperty("status").GetString()).Should().Equal("NOT_FOUND", "NOT_FOUND");

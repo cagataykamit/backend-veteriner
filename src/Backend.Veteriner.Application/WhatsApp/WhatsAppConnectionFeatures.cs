@@ -28,6 +28,10 @@ public sealed record WhatsAppConnectionDto(
     bool HasAppSecret,
     bool SendingEnabled,
     bool CanSendReminders,
+    string OptInDeclarationText,
+    string OptInDeclarationVersion,
+    bool OptInDeclarationCurrent,
+    DateTime? OptInDeclaredAtUtc,
     string? SendingBlockedReason,
     DateTime? SendingBlockedAtUtc,
     string AppointmentTemplateName,
@@ -65,7 +69,12 @@ public sealed record DisconnectWhatsAppCommand(Guid ClinicId) : IRequest<Result>
 }
 
 public sealed record UpdateWhatsAppSettingsCommand(
-    Guid ClinicId, bool SendingEnabled, string? AppointmentTemplateName, string? VaccinationTemplateName, string? TemplateLanguage)
+    Guid ClinicId,
+    bool SendingEnabled,
+    bool OptInDeclarationAccepted,
+    string? AppointmentTemplateName,
+    string? VaccinationTemplateName,
+    string? TemplateLanguage)
     : IRequest<Result<WhatsAppConnectionDto>>, IAuditableRequest
 {
     public string AuditAction => "Clinic.WhatsAppSettings.Update";
@@ -134,6 +143,10 @@ public sealed class WhatsAppConnectionService
             connection.ProtectedAppSecret is not null,
             connection.SendingEnabled,
             connection.CanSendReminders,
+            WhatsAppConnection.OptInDeclarationText,
+            WhatsAppConnection.CurrentOptInDeclarationVersion,
+            connection.HasCurrentOptInDeclaration,
+            connection.OptInDeclaredAtUtc,
             connection.SendingBlockedReason,
             connection.SendingBlockedAtUtc,
             connection.AppointmentTemplateName,
@@ -389,11 +402,16 @@ public sealed class UpdateWhatsAppSettingsCommandHandler : IRequestHandler<Updat
         if (connection is null)
             return Result<WhatsAppConnectionDto>.Failure("WhatsApp.NotConnected", "Gönderimi açmak için önce WhatsApp hesabını bağlayın.");
 
+        if (_service.UserId is not { } userId)
+            return Result<WhatsAppConnectionDto>.Failure("Auth.Unauthorized.UserContextMissing", "Kullanıcı bağlamı yok.");
+
         var updated = connection.UpdateSettings(
             request.SendingEnabled,
+            request.OptInDeclarationAccepted,
             request.AppointmentTemplateName ?? connection.AppointmentTemplateName,
             request.VaccinationTemplateName ?? connection.VaccinationTemplateName,
             request.TemplateLanguage ?? connection.TemplateLanguage,
+            userId,
             _service.Now());
         if (!updated.IsSuccess)
             return Result<WhatsAppConnectionDto>.Failure(updated.Error);

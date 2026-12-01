@@ -239,7 +239,7 @@ public sealed class WhatsAppReminderProcessorTests : IAsyncLifetime
         connection.Connect(
             WhatsAppConnectionMethod.ClinicOwnedToken, FakeWhatsAppCloudApi.PhoneNumberId, FakeWhatsAppCloudApi.BusinessAccountId,
             "korunmus-belirtec", "1234", "korunmus-gizli", Guid.NewGuid(), now);
-        connection.UpdateSettings(sendingEnabled, connection.AppointmentTemplateName, connection.VaccinationTemplateName, "tr", now).IsSuccess.Should().BeTrue();
+        connection.UpdateSettings(sendingEnabled, true, connection.AppointmentTemplateName, connection.VaccinationTemplateName, "tr", Guid.NewGuid(), now).IsSuccess.Should().BeTrue();
         db.AddRange(tenant, clinic, settings, connection);
         db.TenantSubscriptions.Add(TenantSubscription.StartTrial(tenant.Id, SubscriptionPlanCode.Basic, now, 14));
         await db.SaveChangesAsync();

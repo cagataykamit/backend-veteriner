@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Backend.Veteriner.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261201075044_AddWhatsAppCloudApi")]
+    [Migration("20261201081156_AddWhatsAppCloudApi")]
     partial class AddWhatsAppCloudApi
     {
         /// <inheritdoc />
@@ -9094,6 +9094,17 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
                     b.Property<int>("Method")
                         .HasColumnType("int");
+
+                    b.Property<string>("OptInDeclarationVersion")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("OptInDeclaredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("OptInDeclaredByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PhoneNumberId")
                         .HasMaxLength(50)

@@ -50,6 +50,10 @@ Kayıt yoksa `NotConnected` ve varsayılan şablon adlarıyla döner.
   "hasAppSecret": true,
   "sendingEnabled": true,
   "canSendReminders": true,
+  "optInDeclarationText": "Hasta sahiplerimizden, kliniğimizin adıyla WhatsApp'tan randevu ve aşı hatırlatması alma onayı alıyoruz. …",
+  "optInDeclarationVersion": "2026-12-01",
+  "optInDeclarationCurrent": true,
+  "optInDeclaredAtUtc": "…",
   "sendingBlockedReason": null,
   "sendingBlockedAtUtc": null,
   "appointmentTemplateName": "vetinity_randevu_hatirlatma",
@@ -70,7 +74,7 @@ Kayıt yoksa `NotConnected` ve varsayılan şablon adlarıyla döner.
 - `status`: `NotConnected` | `Connected` | `ReauthorizationRequired` (Meta belirteci reddetti; belirteç silindi, gönderim durdu).
 - **Belirteç ve gizli anahtar hiçbir yanıtta dönmez**, günlüğe yazılmaz, denetim kaydında maskelenir (`AccessToken`, `AppSecret`). Panelde
   yalnız son dört karakter (`accessTokenMasked`).
-- `canSendReminders`: bağlı + `sendingEnabled` + hesap düzeyinde engel yok. Panel ayrıca `clinicPhoneMissing` true ise gönderimin durduğunu
+- `canSendReminders`: bağlı + `sendingEnabled` + geçerli sürümde opt-in beyanı + hesap düzeyinde engel yok. Panel ayrıca `clinicPhoneMissing` true ise gönderimin durduğunu
   söyler (şablon klinik telefonunu taşır; telefon girilince adaylar gelir).
 - `sendingBlockedReason`: hesap genelinde kalıcı sorun (ödeme yöntemi, hesap kilidi, numara kaydı, politika engeli, yetki) Türkçe metniyle;
   başarılı sınama (`verify`) ya da yeniden bağlanma kaldırır.
@@ -101,8 +105,15 @@ Belirteç ve gizli anahtar silinir, gönderim kapanır, `NotConnected`. İleti g
 
 ### 2.5 `PUT /settings` — `Clinics.Update`
 
-Gövde `{ "sendingEnabled": true, "appointmentTemplateName": "…", "vaccinationTemplateName": "…", "templateLanguage": "tr" }`; boş geçilen ad
-ve dil değişmez. Şablon adı Meta kuralı (küçük harf, rakam, `_`, en çok 100) → aksi `WhatsApp.Validation` (400). Bağlı değilken gönderimi açmak
+Gövde `{ "sendingEnabled": true, "optInDeclarationAccepted": true, "appointmentTemplateName": "…", "vaccinationTemplateName": "…",
+"templateLanguage": "tr" }`; boş geçilen ad ve dil değişmez.
+
+- **Opt-in beyanı (ADR-057 K7, Meta kuralı):** gönderimi açmak, geçerli sürümde beyan yoksa `optInDeclarationAccepted: true` ister; aksi
+  `WhatsApp.Validation.OptInDeclarationRequired` (400). Onaylanan beyan kim (`optInDeclaredByUserId`, yanıtta yok), ne zaman ve hangi metin
+  sürümüyle tutulur; metin değişince sürüm artar ve yeniden istenir. Müşteri düzeyinde ayrı WhatsApp izni yoktur: "Hatırlatma istemiyor"
+  (`RemindersOptedOut`) her kanalda geçerlidir.
+
+ Şablon adı Meta kuralı (küçük harf, rakam, `_`, en çok 100) → aksi `WhatsApp.Validation` (400). Bağlı değilken gönderimi açmak
 `WhatsApp.NotConnected` (409). Yanıt §2.1. Denetim: `Clinic.WhatsAppSettings.Update`.
 
 ## 3) Şablonlar — `GET /templates` (`Clinics.Read`), `POST /templates/submit` (`Clinics.Update`)
