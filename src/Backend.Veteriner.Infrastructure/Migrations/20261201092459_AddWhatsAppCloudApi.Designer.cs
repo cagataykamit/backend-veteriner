@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Backend.Veteriner.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261201085309_AddWhatsAppCloudApi")]
+    [Migration("20261201092459_AddWhatsAppCloudApi")]
     partial class AddWhatsAppCloudApi
     {
         /// <inheritdoc />
@@ -7259,6 +7259,47 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.ToTable("TenantReminderSettings", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Reminders.WhatsAppReminderSend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SentByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("SentByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("TargetType")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClinicId");
+
+                    b.HasIndex("TenantId", "TargetId", "SentAtUtc");
+
+                    b.ToTable("WhatsAppReminderSends", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Reports.ReportFavorite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10698,6 +10739,15 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.Reminders.ClinicReminderRule", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Reminders.WhatsAppReminderSend", b =>
                 {
                     b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
                         .WithMany()
