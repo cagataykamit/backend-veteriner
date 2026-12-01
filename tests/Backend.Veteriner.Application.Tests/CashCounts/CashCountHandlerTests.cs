@@ -60,6 +60,9 @@ public sealed class CashCountHandlerTests
         _movements.Setup(r => r.ListAsync(It.IsAny<ISpecification<CashMovement, CashMovementAmount>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
+        // Gün başı kasa defter bakiyesi (açılış önerisi, süreç denetimi 42): önceki günlerin nakit neti 300.
+        _cashEvents.Setup(r => r.SumAsync(It.IsAny<FinanceEventFilter>(), It.IsAny<CancellationToken>())).ReturnsAsync(new CashEventTotals(300m, 0m, 0m));
+
         // Nakit: 1000 tahsilat, 200 iptal, 50 kredi iadesi → net 750. Kart 400 sayılmaz.
         _cashEvents
             .Setup(r => r.ReadAsync(It.IsAny<FinanceEventFilter>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
@@ -95,6 +98,7 @@ public sealed class CashCountHandlerTests
         day.Cash.VoidedAmount.Should().Be(200m);
         day.Cash.RefundedCreditAmount.Should().Be(50m);
         day.Cash.NetAmount.Should().Be(750m);
+        day.RegisterOpeningBalance.Should().Be(300m, "gün başı defter bakiyesi açılış önerisidir");
         day.Current.Should().BeNull();
         day.ExpectedChangedSinceCount.Should().BeFalse();
         day.History.Should().BeEmpty();

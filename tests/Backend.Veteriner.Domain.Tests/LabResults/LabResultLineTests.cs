@@ -122,7 +122,7 @@ public sealed class LabResultLineTests
     [Fact]
     public void Requested_Should_Become_Resulted_When_Lines_Are_Entered()
     {
-        var l = new LabResult(TenantId, ClinicId, PetId, null, null, null, null, "Hemogram", null, null, null, Now);
+        var l = new LabResult(TenantId, ClinicId, PetId, null, null, null, null, "Hemogram", null, null, null, ResultDate.AddHours(-1)); // istem sonuçtan önce (süreç denetimi 25)
 
         l.UpdateDetails(ClinicId, PetId, null, null, ResultDate, "Hemogram", null, null, null, Now, [Line("WBC", 12m, "10^9/L", 6m, 17m)])
             .IsSuccess.Should().BeTrue();
