@@ -208,6 +208,7 @@ public static class DependencyInjection
         services.AddScoped<IExampleClinicCleaner, ExampleClinicDataCleaner>();
         services.AddScoped<ITenantActivationRecorder, TenantActivationRecorder>();
         services.AddScoped<ITrialActivationMetricsReader, TrialActivationMetricsReader>();
+        services.AddScoped<Application.Tenants.Closure.ITenantClosureFacts, TenantClosureFacts>();
         services.AddScoped<IDashboardTodayAppointmentStatusCountsReader, DashboardTodayAppointmentStatusCountsReader>();
         services.AddScoped<IDashboardClinicScopedReader, DashboardClinicScopedReader>();
         services.AddScoped<IVisitTodayReader, VisitTodayReader>();

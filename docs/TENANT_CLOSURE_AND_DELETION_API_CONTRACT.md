@@ -44,7 +44,7 @@ Yanıt `200 PagedResult<AdminTenantListItemDto>`:
     "id": "…", "name": "Örnek Klinik", "status": "Active" | "Closed",
     "createdAtUtc": "…", "closedAtUtc": null,
     "openDeletionStatus": null | "PendingApproval" | "Approved"
-} ], "page": 1, "pageSize": 20, "totalCount": 1 }
+} ], "page": 1, "pageSize": 20, "totalItems": 1, "totalPages": 1 }
 ```
 
 ### `GET /api/v1/admin/tenants/{tenantId}`

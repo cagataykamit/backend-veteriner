@@ -9,6 +9,7 @@ public static class TenantClosureErrors
     public static readonly Error Protected = new("Tenants.Protected", "Platform hesabı kapatılamaz ve silinemez.");
     public static readonly Error AlreadyClosed = new("Tenants.AlreadyClosed", "Hesap zaten kapalı.");
     public static readonly Error NotClosed = new("Tenants.NotClosed", "Hesap açık.");
+    public static readonly Error ActorMissing = new("Tenants.AccessDenied", "İşlemi yapan platform yöneticisi belirlenemedi.");
     public static readonly Error ConfirmationMismatch =
         new("Tenants.ConfirmationMismatch", "Yazdığınız ad klinik hesabının adıyla aynı değil.");
 
