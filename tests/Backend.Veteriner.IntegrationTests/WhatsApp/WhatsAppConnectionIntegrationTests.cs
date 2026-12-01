@@ -56,6 +56,8 @@ public sealed class WhatsAppConnectionIntegrationTests : IClassFixture<CustomWeb
         var empty = await ctx.GetAsync(url);
         empty.GetProperty("status").GetString().Should().Be("NotConnected");
         empty.GetProperty("appointmentTemplateName").GetString().Should().Be(WhatsAppTemplateCatalog.DefaultAppointmentTemplateName);
+        empty.GetProperty("webhookUrl").ValueKind.Should().Be(JsonValueKind.Null, "anahtar ilk bağlantıda üretilir; önceden gösterilen değer sonra değişmez");
+        empty.GetProperty("webhookVerifyToken").ValueKind.Should().Be(JsonValueKind.Null);
 
         var wrongToken = await ctx.Http.PostAsJsonAsync($"{url}/credentials", Body("yanlis-belirtec-0000"));
         wrongToken.StatusCode.Should().Be(HttpStatusCode.BadRequest);

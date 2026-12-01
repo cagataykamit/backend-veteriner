@@ -79,7 +79,8 @@ Kayıt yoksa `NotConnected` ve varsayılan şablon adlarıyla döner.
 - `sendingBlockedReason`: hesap genelinde kalıcı sorun (ödeme yöntemi, hesap kilidi, numara kaydı, politika engeli, yetki) Türkçe metniyle;
   başarılı sınama (`verify`) ya da yeniden bağlanma kaldırır.
 - `dailyRecipientLimit`: Meta'nın numara için bildirdiği 24 saatlik farklı alıcı sınırı (`messaging_limit_tier`); okunamazsa `null` (250 varsayılır).
-- `webhookUrl`: sunucu ayarı `WhatsApp:WebhookBaseUrl` + bağlantıya özel anahtar; ayar boşsa `null`. `webhookVerifyToken` Meta uygulamasındaki
+- `webhookUrl`: sunucu ayarı `WhatsApp:WebhookBaseUrl` + bağlantıya özel anahtar; ayar boşsa ya da bağlantı hiç kurulmadıysa `null`
+  (anahtar ve belirteç ilk bağlantıda üretilir, koparıp yeniden bağlamak değiştirmez). `webhookVerifyToken` Meta uygulamasındaki
   "Verify token" alanına girilir; gizli değildir (kimlik imzayla doğrulanır).
 
 ### 2.2 `POST /credentials` — `Clinics.Update`

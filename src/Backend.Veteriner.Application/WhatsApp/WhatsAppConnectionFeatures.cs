@@ -38,7 +38,7 @@ public sealed record WhatsAppConnectionDto(
     string VaccinationTemplateName,
     string TemplateLanguage,
     string? WebhookUrl,
-    string WebhookVerifyToken,
+    string? WebhookVerifyToken,
     DateTime? WebhookVerifiedAtUtc,
     DateTime? LastWebhookAtUtc,
     DateTime? ConnectedAtUtc,
@@ -126,6 +126,8 @@ public sealed class WhatsAppConnectionService
     {
         var clinic = await _clinics.FirstOrDefaultAsync(new ClinicByIdSpec(tenantId, clinicId), ct);
         var phoneMissing = string.IsNullOrWhiteSpace(clinic?.Phone);
+        // Kayıt yokken webhook değerleri gösterilmez: anahtar ve belirteç ilk bağlantıda üretilir ve sonra değişmez.
+        var stored = connection is not null;
         connection ??= WhatsAppConnection.Create(
             tenantId, clinicId, WhatsAppTemplateCatalog.DefaultAppointmentTemplateName, WhatsAppTemplateCatalog.DefaultVaccinationTemplateName, Now());
 
@@ -152,8 +154,8 @@ public sealed class WhatsAppConnectionService
             connection.AppointmentTemplateName,
             connection.VaccinationTemplateName,
             connection.TemplateLanguage,
-            _options.WebhookUrl(connection.WebhookKey),
-            connection.WebhookVerifyToken,
+            stored ? _options.WebhookUrl(connection.WebhookKey) : null,
+            stored ? connection.WebhookVerifyToken : null,
             connection.WebhookVerifiedAtUtc,
             connection.LastWebhookAtUtc,
             connection.ConnectedAtUtc,
