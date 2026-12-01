@@ -187,13 +187,13 @@ export-tenant --tenant <kiracı kimliği> --out <klasör>
    - Son 30 günde etkinlik yok.
    - `--confirm` kiracı adıyla aynı.
    - `--by` etkin bir platform yöneticisi.
-2. **Yedek alır** ve klasörü `TenantPurge:BackupDirectory/<kiracı>/<yyyyMMdd-HHmmss>/` olur:
+2. **Yedek alır** ve klasörü `TenantPurge:BackupDirectory/<kiracı>/<yyyyMMdd-HHmmss-fff>/` olur (yedek yarıda kalırsa klasör silinir):
    - `veri.zip`: tam veri paketi.
    - `komut.bak` ve `sorgu.bak`: `COPY_ONLY, CHECKSUM` yedeği, ardından `RESTORE VERIFYONLY`.
    - `dosyalar.zip`: kiracının dosya dizini.
    - `yedek.json`: yollar, boyutlar, SHA-256.
 
-   SQL yedeği `TenantPurge:SqlBackupDirectory` yoluna yazılır; bu ayar boşsa ilk klasör kullanılır. Bir adım başarısız olursa çıkış kodu 1 olur ve silme yapılmaz.
+   SQL yedeği `TenantPurge:SqlBackupDirectory` yoluna yazılır; bu ayar boşsa SQL Server'ın varsayılan yedek klasörü (`InstanceDefaultBackupPath`) kullanılır. Bir adım başarısız olursa çıkış kodu 1 olur ve silme yapılmaz.
 3. **Kaydeder:** yedek bilgisini talebe yazar.
 4. **Siler:** `TenantPurger` çalışır. Talep `TenantDeletionRequests` tablosunda kalır; bu tablo silme planında korunur.
 5. **Tamamlar:** talebi `Completed` yapar (yürüten, an, toplam satır) ve `Tenants.Deletion.Execute` denetim kaydını yazar.
