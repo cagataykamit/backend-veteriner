@@ -65,6 +65,7 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
     private readonly IReadRepository<Appointment> _appointments;
     private readonly IReadRepository<Vaccination> _vaccinations;
     private readonly TenantPlanFeatureEvaluator _planFeatures;
+    private readonly TimeProvider _timeProvider;
 
     public GetClientWhatsAppLinkQueryHandler(
         ITenantContext tenantContext,
@@ -74,9 +75,11 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
         IReadRepository<Pet> pets,
         IReadRepository<Appointment> appointments,
         IReadRepository<Vaccination> vaccinations,
-        TenantPlanFeatureEvaluator planFeatures)
+        TenantPlanFeatureEvaluator planFeatures,
+        TimeProvider timeProvider)
     {
         _planFeatures = planFeatures;
+        _timeProvider = timeProvider;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _clients = clients;
@@ -159,7 +162,10 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
 
         var clinicName = await ClinicNameAsync(tenantId, vaccination.ClinicId, ct);
         var due = vaccination.DueAtUtc is { } d ? $" ({OperationDayBounds.ToLocal(d).ToString("dd.MM.yyyy", Turkish)})" : string.Empty;
-        return Result<string>.Success($"Merhaba, {pet.Name} için {vaccination.VaccineName} aşısının zamanı yaklaşıyor{due}. {clinicName}");
+        // Vadesi geçmiş aşıda "yaklaşıyor" yanlış olur (gecikmiş aşılar da hatırlatılır, ADR-028 eki).
+        var today = OperationDayBounds.ToLocalDate(_timeProvider.GetUtcNow().UtcDateTime);
+        var when = vaccination.DueAtUtc is { } dd && OperationDayBounds.ToLocalDate(dd) < today ? "geldi" : "yaklaşıyor";
+        return Result<string>.Success($"Merhaba, {pet.Name} için {vaccination.VaccineName} aşısının zamanı {when}{due}. {clinicName}");
     }
 
     private async Task<string> ClinicNameAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
