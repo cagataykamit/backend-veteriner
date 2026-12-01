@@ -285,7 +285,8 @@ public static class ResultExtensions
         }
 
         if (normalized is "portal.datarequests.toomanyopen" or "portalinbox.invalidstatustransition"
-            or "ownerportal.clinicportaldisabled" or "clients.remindersoptedout" or "clients.whatsappphoneinvalid")
+            or "ownerportal.clinicportaldisabled" or "clients.remindersoptedout" or "clients.whatsappphoneinvalid"
+            or "reminders.whatsappautosent")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }

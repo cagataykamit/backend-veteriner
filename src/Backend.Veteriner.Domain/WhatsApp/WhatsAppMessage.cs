@@ -135,6 +135,13 @@ public sealed class WhatsAppMessage : ITenantOwned
 
     public bool IsExpired(DateTime utcNow) => ExpiresAtUtc is { } expires && expires <= utcNow;
 
+    /// <summary>
+    /// Otomatik hatırlatma kişiye gitti ya da gitmek üzere (sırada, gönderiliyor, Meta kabul etti, teslim, okundu): aynı hatırlatma
+    /// personelce elle ikinci kez gönderilmez. Başarısız ve atlanan ileti elle gönderime açıktır.
+    /// </summary>
+    public bool CoversReminder => Status is WhatsAppMessageStatus.Pending or WhatsAppMessageStatus.Sending or WhatsAppMessageStatus.Accepted
+        or WhatsAppMessageStatus.Sent or WhatsAppMessageStatus.Delivered or WhatsAppMessageStatus.Read;
+
     /// <summary>İstek atılmadan önce yazılır (kaydedilir); yanıt gelmeden süreç düşerse ileti yeniden gönderilmez.</summary>
     public Result BeginSending(DateTime utcNow)
     {

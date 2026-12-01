@@ -5,7 +5,8 @@ Backend tek doğruluk kaynağıdır. Kapsam: personelin kendi WhatsApp'ından te
 "gönderildi" kaydını (kim, ne zaman) tutar. Metin ve uygunluk kuralı tek yerdedir: `GetClientWhatsAppLinkQuery`
 (`GET /api/v1/clients/{clientId}/whatsapp-link`, PORTAL-010). Hata zarfı standart `ProblemDetails` + `extensions.code`.
 
-Otomatik gönderim (Meta Cloud API) ayrı iştir; bu sözleşmeye sonradan satır durumu olarak eklenecektir.
+Otomatik gönderim (Meta Cloud API, ADR-057, `WHATSAPP_API_CONTRACT.md`) satır durumu olarak görünür (`autoSent`); otomatik gönderilen
+hatırlatma elle ikinci kez gönderilmez.
 
 ## 1) Yetki
 
@@ -52,8 +53,9 @@ Yanıt `200`:
 | `clientId`, `clientName`, `petId`, `petName` | | |
 | `title` | string? | Aşı adı; randevuda `null`. |
 | `appointmentType` | string? | Randevu türü (enum adı); aşıda `null`. |
-| `blocked` | `"PhoneMissing"` \| `"RemindersOptedOut"` \| `null` | Doluysa satır gönderilemez; düğme pasif, neden yazılır. |
-| `lastSent` | `{ sentAtUtc, sentByName }` \| `null` | Son WhatsApp gönderimi. |
+| `blocked` | `"PhoneMissing"` \| `"RemindersOptedOut"` \| `"AutoSent"` \| `null` | Doluysa satır gönderilemez; düğme pasif, neden yazılır. `AutoSent`: otomatik ileti sırada, gönderiliyor ya da Meta kabul etti / teslim / okundu. |
+| `lastSent` | `{ sentAtUtc, sentByName }` \| `null` | Son elle WhatsApp gönderimi. |
+| `autoSent` | `{ atUtc, status, errorMessage }` \| `null` | Otomatik (Meta) hatırlatma: `atUtc` Meta'nın kabul ettiği an (yoksa iletinin yazıldığı an); `status` `Pending`, `Sending`, `Accepted`, `Sent`, `Delivered`, `Read`, `Failed`; `errorMessage` yalnız `Failed`'da (Türkçe). Atlanan ileti ve hedefin eski zamanına (yeniden zamanlanan randevu) yazılmış ileti gösterilmez. Başarısız ileti elle gönderimi engellemez. |
 
 Bölüm başına en çok 500 satır; fazlası varsa `truncated: true`.
 
@@ -70,6 +72,7 @@ Hatalar (bağlantı ucuyla aynı kodlar):
 
 - `409 Clients.WhatsAppPhoneInvalid` — geçerli Türkiye cep telefonu yok.
 - `409 Clients.RemindersOptedOut` — müşteri hatırlatma istemiyor.
+- `409 Reminders.WhatsAppAutoSent` — bu hatırlatma (hedefin şimdiki zamanı için) otomatik gönderildi ya da sırada; kayıt yazılmaz.
 - `404 Clients.NotFound`, `404 Clients.WhatsAppTargetNotFound` — müşteri yok ya da hedef müşteriye ait planlı randevu / açık
   vadeli aşı değil.
 - `403 Clinics.AccessDenied` — hedef kayıt kullanıcının atanmadığı klinikte.
