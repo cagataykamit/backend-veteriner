@@ -11,6 +11,8 @@ using Backend.Veteriner.Application.Reminders.Marketing;
 using Backend.Veteriner.Application.Reminders.Queries.GetLogs;
 using Backend.Veteriner.Application.Reminders.Queries.GetSettings;
 using Backend.Veteriner.Application.Reminders.Rules;
+using Backend.Veteriner.Application.Reminders.WhatsApp;
+using Backend.Veteriner.Application.Vaccinations;
 using Backend.Veteriner.Domain.Reminders;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
@@ -21,6 +23,12 @@ namespace Backend.Veteriner.Api.Controllers;
 public sealed record UpdateClinicReminderRulesBody(IReadOnlyList<ClinicReminderRuleUpdate>? Rules);
 
 public sealed record UpdateClinicMarketingGateBody(bool IsEnabled, bool IysDeclarationAccepted);
+
+public sealed record SendWhatsAppReminderBody(
+    Guid ClientId,
+    [property: System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+    WhatsAppReminderTarget TargetType,
+    Guid TargetId);
 
 [ApiController]
 [ApiVersion("1.0")]
@@ -144,6 +152,48 @@ public sealed class RemindersController : ControllerBase
         var result = await _mediator.Send(
             new GetReminderDispatchLogsQuery(paging, reminderType, status, fromUtc, toUtc, clinicId),
             ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// WhatsApp hatırlatma listesi (docs/WHATSAPP_REMINDERS_API_CONTRACT.md): seçilen gündeki planlı randevular ve yaklaşan aşılar,
+    /// satırın son gönderimiyle. Bölümler randevu/aşı okuma iznine göre gelir.
+    /// </summary>
+    [HttpGet("whatsapp")]
+    [Authorize(Policy = PermissionCatalog.Clients.Read)]
+    [ProducesResponseType(typeof(WhatsAppReminderListDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetWhatsAppList(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] DateOnly? appointmentDate = null,
+        [FromQuery] DateOnly? vaccinationsFrom = null,
+        [FromQuery] int? vaccinationDays = null,
+        [FromQuery] VaccinationOverdueScope? overdueScope = null,
+        CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(
+            new GetWhatsAppReminderListQuery(clinicId, appointmentDate, vaccinationsFrom, vaccinationDays, overdueScope),
+            ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Hatırlatma metniyle WhatsApp bağlantısı üretir ve gönderimi (kim, ne zaman) kaydeder; mesajı personel gönderir.</summary>
+    [HttpPost("whatsapp/sends")]
+    [Authorize(Policy = PermissionCatalog.Clients.Read)]
+    [ProducesResponseType(typeof(WhatsAppReminderSendResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SendWhatsApp([FromBody] SendWhatsAppReminderBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new SendWhatsAppReminderCommand(body.ClientId, body.TargetType, body.TargetId), ct);
         return result.ToActionResult(this);
     }
 }
