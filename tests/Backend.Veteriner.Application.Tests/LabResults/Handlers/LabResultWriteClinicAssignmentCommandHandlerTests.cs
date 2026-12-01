@@ -51,7 +51,11 @@ public sealed class LabResultWriteClinicAssignmentCommandHandlerTests
             _examinations.Object,
             _visits.Object,
             _labResultsWrite.Object,
-            TimeProvider.System);
+            TimeProvider.System,
+            new Backend.Veteriner.Application.LabResults.Catalog.LabTestCatalogService(
+                new Mock<IReadRepository<LabTestDefinition>>().Object,
+                new Mock<IReadRepository<Backend.Veteriner.Domain.Products.Product>>().Object,
+                new Mock<IRepository<Backend.Veteriner.Domain.ChargeSuggestions.ChargeSuggestion>>().Object));
 
     private UpdateLabResultCommandHandler CreateUpdateHandler(IClinicReadScopeResolver? resolver = null)
         => new(

@@ -14,7 +14,7 @@ public sealed class UpdateTreatmentCommandValidator : AbstractValidator<UpdateTr
             .WithMessage("Geçerli bir muayene seçin.");
         RuleFor(x => x.TreatmentDateUtc).NotEqual(default(DateTime));
         RuleFor(x => x.Title).NotEmpty().MaximumLength(500);
-        RuleFor(x => x.Description).NotEmpty().MaximumLength(8000);
+        RuleFor(x => x.Description).MaximumLength(8000);
         RuleFor(x => x.Notes)
             .MaximumLength(4000)
             .When(x => !string.IsNullOrEmpty(x.Notes));

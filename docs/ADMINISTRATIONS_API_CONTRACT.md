@@ -273,3 +273,26 @@ Kural tek yerde: `AdministrationBilling` (Application). Kaynak: `ChargeSuggestio
 ## 13) Pakete dahil uygulama (EXAM-007, 2026-10-30)
 
 `AdministrationDto.packageChargeSuggestionId` (guid?): uygulama fiyatlı tedavi paketiyle yazıldıysa paketin "ücret bekliyor" kalemi. Doluysa uygulama **pakete dahildir**: stok normal düşer, kendi kalemini doğurmaz (ücret paket kalemindedir). Alan yalnız şablon uygulamasıyla dolar; `POST /administrations` gövdesinde yoktur. Ayrıntı `EXAMINATION_TEMPLATE_API_CONTRACT.md` bölüm 11.
+
+## 14) Stoktan fazla uygulama (ADR-056 K6, süreç denetimi 26, 2026-11-29)
+
+Bölüm 5'teki "yetersiz stok" kuralını (D7) değiştirir. Hekim fiilen uyguladığı ürünü kaydedebilmelidir; stok sayısı yanlışsa iş durmaz.
+
+- Gövdeye `acceptStockShortage` (bool, varsayılan `false`) eklendi.
+- Parti seçilmemiş, seri/lot ve SKT zorunlu **olmayan** üründe kullanılabilir bakiye yetmezse (stok satırı olmaması ve yalnız süresi geçmiş
+  partilerde bakiye olması dahil) onaysız istek `409 Administrations.StockShortageConfirmationRequired` döner; `detail` kullanılabilir miktarı
+  söyler ("Yetersiz bakiye: kullanılabilir 4. Ürünü uyguladıysanız…"). Hiçbir şey yazılmaz.
+- Aynı gövde `acceptStockShortage: true` ile gönderilince kayıt yapılır: miktarın tamamı **partisiz bakiyeden** düşer, ürün toplamı eksiye
+  inebilir, `Out` hareketinde `shortageQuantity` (eldeki miktarı aşan kısım) tutulur, stok satırı "sayım gerekli" olur
+  (`stock.countRequired: true`). İşaret yalnız stok sayımıyla kalkar (`STOCK_COUNT_API_CONTRACT.md`).
+- Seri/lot zorunlu üründe (aşı, kontrollü) ya da seçilen partide engel sürer: `400 Administrations.InsufficientStock`; lot takipli üründe
+  mesaj mal kabul girilmesini söyler.
+- Bakiye yeterli ama tek parti karşılamıyorsa eksik stok değildir: `400 Administrations.InsufficientStock` ("miktarı partilere bölüp ayrı
+  kayıt girin"); onay sunulmaz.
+- Süresi geçmiş parti yokken yetersiz bakiye mesajı "süresi geçmiş 0 (hariç)" demez.
+- Uygulama iptali (`void`) eksik stoklu hareketi de geri alır; stok toplamı artar, "sayım gerekli" işareti sayıma kadar kalır.
+
+- Onay yalnız bu uçta sunulur. Aşı kaydı (`POST /vaccinations` ürünle) ve muayene şablonu uygulaması onay soramaz; yetersiz stokta
+  eskisi gibi `400 Administrations.InsufficientStock` döner (şablonda ürün kimliğiyle). Ürün "Uygulama kaydet" ile eksik stok onayıyla eklenir.
+
+Hata tablosuna ek: `Administrations.StockShortageConfirmationRequired` → 409.

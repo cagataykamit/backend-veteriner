@@ -37,6 +37,18 @@ public sealed class ImportBalanceDifferenceRowsSpec : Specification<ImportBatchR
     }
 }
 
+/// <summary>Açılış bakiyesi taşıyan müşteri satırları (devir toplamı, §12.5): normalize JSON yalnız dolu alanları yazar.</summary>
+public sealed class ImportOpeningBalanceRowsSpec : Specification<ImportBatchRow, ImportNormalizedRowInfo>
+{
+    public ImportOpeningBalanceRowsSpec(Guid batchId)
+    {
+        Query.AsNoTracking();
+        Query.Where(r => r.BatchId == batchId && r.Table == ImportTable.Customers && r.NormalizedJson != null
+                         && r.NormalizedJson.Contains("\"openingBalance\""));
+        Query.Select(r => new ImportNormalizedRowInfo(r.RowNumber, r.NormalizedJson));
+    }
+}
+
 /// <summary>Bir tablonun hazırlık satırı: satır numarası ve dosyadaki değerler.</summary>
 public sealed record ImportSourceRowInfo(int RowNumber, string? SourceJson);
 

@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Reports.Access;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
@@ -135,7 +136,8 @@ public sealed class GetPerformanceBreakdownsQueryHandler : IRequestHandler<GetPe
         var filter = resolved.Value!;
 
         // İzinler özetle aynıdır; hekim kırılımı ayrıca kişi performansı izni ister (UX taslağı S1).
-        var canSeeMoney = _permissions.HasPermission(PermissionCatalog.Payments.Read) && _permissions.HasPermission(PermissionCatalog.Charges.Read);
+        var canSeeMoney = _permissions.HasPermission(PermissionCatalog.Payments.Read) && _permissions.HasPermission(PermissionCatalog.Charges.Read)
+                          && FinanceReportAccess.IsAllowed(_permissions);
         var canSeeExaminations = _permissions.HasPermission(PermissionCatalog.Examinations.Read);
         var canSeePeople = _permissions.HasPermission(PermissionCatalog.Reports.Performance);
 

@@ -91,6 +91,59 @@ public sealed class ImportFullMigrationValidationTests
     }
 
     [Fact]
+    public void Duplicate_Customer_Card_Balance_Should_Be_Added_To_First_Card()
+    {
+        // K-02: eski programdaki mükerrer kartın (aynı ad + telefon) bakiyesi kaybolmamalı.
+        var output = Run(new()
+        {
+            [ImportTable.Customers] = Table(ImportTable.Customers,
+                ["9101", "Deneme Kişi", "05320000001", null, "250,50"],
+                ["9103", "Deneme Kişi", "05320000001", null, "300,00"]),
+        });
+
+        var first = Row(output, ImportTable.Customers, 2);
+        ((ImportNormalizedCustomer)first.Normalized).OpeningBalance.Should().Be(550.50m);
+        first.Issues.Should().ContainSingle(i => i.Code == "Imports.BalanceMergedFromDuplicate").Which.Message.Should().Contain("300,00 TL");
+        var duplicate = Row(output, ImportTable.Customers, 3);
+        duplicate.Normalized.Action.Should().Be(ImportRowAction.Skip);
+        ((ImportNormalizedCustomer)duplicate.Normalized).OpeningBalance.Should().BeNull("bakiye ilk karta taşındı; iki kez açılmaz");
+        Codes(duplicate).Should().Contain("Imports.BalanceMergedFromDuplicate").And.NotContain("Imports.BalanceNotAppliedToExisting");
+    }
+
+    [Fact]
+    public void Invalid_National_Id_Should_Be_Kept_In_Customer_Note()
+    {
+        // K-14: doğrulama basamağı tutmayan numara fatura bilgisine girmez ama kaybolmaz.
+        var tables = new Dictionary<ImportTable, IReadOnlyList<ImportSourceRow>>
+        {
+            [ImportTable.Customers] = [new ImportSourceRow(2, new Dictionary<string, string?> { ["AdSoyad"] = "Deneme Kişi", ["KimlikNo"] = "12345678901" })],
+        };
+        var output = ImportValidationEngine.Run(new ImportValidationInput(
+            tables,
+            new ImportMappingDocument { Columns = new() { ["customers"] = new() { ["AdSoyad"] = "AdSoyad", ["KimlikNo"] = "KimlikNo" } } },
+            new ImportOptionsDocument(ImportOptionsDocument.Match), Catalogs, ImportExistingData.Empty, Now));
+
+        var row = Row(output, ImportTable.Customers);
+        Codes(row).Should().Contain("Imports.TaxIdInvalid");
+        ((ImportNormalizedCustomer)row.Normalized).Notes.Should().Be("Dosyadaki kimlik no: 12345678901 (geçersiz, fatura bilgisine alınmadı)");
+    }
+
+    [Theory]
+    [InlineData("0212 000 00 00")]
+    [InlineData("+49 30 0000000")]
+    public void Non_Mobile_Phone_Should_Be_Kept_In_Customer_Note(string phone)
+    {
+        // K-01: sabit hat ve yurt dışı numara telefon alanına girmez ama kaybolmaz.
+        var output = Run(new() { [ImportTable.Customers] = Table(ImportTable.Customers, [null, "Deneme Kişi", phone]) });
+
+        var row = Row(output, ImportTable.Customers);
+        Codes(row).Should().Contain("Imports.PhoneInvalid");
+        var customer = (ImportNormalizedCustomer)row.Normalized;
+        customer.Phone.Should().BeNull();
+        customer.Notes.Should().Be($"Dosyadaki telefon: {phone} (cep numarası değil, telefon alanına alınmadı)");
+    }
+
+    [Fact]
     public void Credit_Balance_Should_Be_Kept_On_A_New_Customer_Without_A_Warning()
     {
         var output = Run(new() { [ImportTable.Customers] = Table(ImportTable.Customers, [null, "Ayşe Yılmaz", "05321234567", null, "-300,25"]) });

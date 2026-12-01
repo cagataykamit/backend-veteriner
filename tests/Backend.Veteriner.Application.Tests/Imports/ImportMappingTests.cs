@@ -85,13 +85,25 @@ public sealed class ImportMappingTests
     {
         foreach (var table in ImportCanonicalNames.Tables)
         {
-            var names = ImportCanonicalSchema.Fields(table).Select(f => f.Name).ToList();
+            var names = ImportCanonicalSchema.TemplateFields(table).Select(f => f.Name).ToList();
 
             var suggestions = ImportCanonicalSchema.Suggest(table, names);
 
             suggestions.Should().OnlyContain(s => s.Confidence == ImportSuggestionConfidence.Exact);
             suggestions.Select(s => s.Suggested).Should().Equal(names);
         }
+    }
+
+    [Fact]
+    public void Converter_Only_Vaccination_Fields_Should_Not_Be_Suggested_For_Generic_Upload_But_Map_For_Converters()
+    {
+        string[] headers = ["AsiAdi", "Durum", "AktarilmamaNedeni"];
+
+        ImportCanonicalSchema.Suggest(ImportTable.Vaccinations, headers).Select(s => s.Suggested)
+            .Should().Equal("AsiAdi", null, null);
+        ImportCanonicalSchema.Suggest(ImportTable.Vaccinations, headers, ImportSourceProfile.Kolayvet).Select(s => s.Suggested)
+            .Should().Equal("AsiAdi", "Durum", "AktarilmamaNedeni");
+        ImportCanonicalSchema.TemplateFields(ImportTable.Vaccinations).Select(f => f.Name).Should().NotContain(["Durum", "AktarilmamaNedeni"]);
     }
 
     [Fact]

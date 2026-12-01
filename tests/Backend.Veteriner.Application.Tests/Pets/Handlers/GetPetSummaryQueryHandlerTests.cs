@@ -232,28 +232,30 @@ public sealed class GetPetSummaryQueryHandlerTests
         result.Value!.Vaccinations.Data!.NextDue!.IsOverdue.Should().BeTrue();
     }
 
-    // 2026-11-21 kararı: bugün İstanbul 2026-10-11 → gecikmiş penceresi başı İstanbul 2026-09-11 00:00 (2026-09-10 21:00 UTC).
+    // ADR-028 eki (2026-11-30): 1 ay sınırı yalnız uyarılarda; hasta kartı veridir, 1 aydan eski gecikmiş de "Sıradaki" olur.
     [Fact]
-    public async Task Next_Due_Skips_Vaccinations_Older_Than_One_Calendar_Month()
+    public async Task Next_Due_Should_Include_Overdue_Vaccinations_Older_Than_One_Calendar_Month()
     {
         var windowStartUtc = new DateTime(2026, 9, 10, 21, 0, 0, DateTimeKind.Utc);
-        AddVaccination(VaccinationStatus.Scheduled, null, windowStartUtc.AddMinutes(-1), "Eski");
-        var firstWindowDay = AddVaccination(VaccinationStatus.Scheduled, null, windowStartUtc, "Pencere başı");
+        var older = AddVaccination(VaccinationStatus.Scheduled, null, windowStartUtc.AddMinutes(-1), "Eski");
+        AddVaccination(VaccinationStatus.Scheduled, null, windowStartUtc, "Pencere başı");
 
         var result = await Run(CreateHandler());
 
-        result.Value!.Vaccinations.Data!.NextDue!.Id.Should().Be(firstWindowDay.Id);
+        result.Value!.Vaccinations.Data!.NextDue!.Id.Should().Be(older.Id, "en eski gecikmiş önce gelir");
         result.Value.Vaccinations.Data.NextDue.IsOverdue.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Only_Vaccinations_Older_Than_One_Month_Leave_No_Next_Due()
+    public async Task Vaccination_Overdue_For_Months_Should_Still_Be_Next_Due()
     {
-        AddVaccination(VaccinationStatus.Scheduled, null, Now.AddMonths(-3));
+        // Kolayvet denetimi K-36: eski programdan gelen aylarca gecikmiş aşı hasta kartında "planlanmış aşı yok" görünüyordu.
+        var due = AddVaccination(VaccinationStatus.Scheduled, null, Now.AddMonths(-3));
 
         var result = await Run(CreateHandler());
 
-        result.Value!.Vaccinations.State.Should().Be(PetSummarySectionState.Empty);
+        result.Value!.Vaccinations.Data!.NextDue!.Id.Should().Be(due.Id);
+        result.Value.Vaccinations.Data.NextDue.IsOverdue.Should().BeTrue();
     }
 
     [Fact]

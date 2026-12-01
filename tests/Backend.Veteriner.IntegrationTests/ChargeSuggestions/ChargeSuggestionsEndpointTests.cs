@@ -381,6 +381,81 @@ public sealed class ChargeSuggestionsEndpointTests : IClassFixture<CustomWebAppl
         row.GetProperty("billing").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Fact]
+    public async Task Convert_Batch_Should_Convert_All_Selected_In_One_Request_And_Replay_By_RequestId()
+    {
+        var ctx = await SeedAsync();
+        var client = await ClientAsync(ctx, ReceptionPermissions);
+        await AdministerAsync(client, ctx, 1m);
+        await AdministerAsync(client, ctx, 2m);
+        var ids = (await PendingAsync(client, ctx)).Select(Id).ToArray();
+        var requestId = Guid.NewGuid();
+
+        var first = await client.PostAsJsonAsync("/api/v1/charge-suggestions/convert-batch", new { ids, requestId });
+
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await first.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("charges").GetArrayLength().Should().Be(2);
+        body.GetProperty("totalAmount").GetDecimal().Should().Be(750m);
+        (await PendingAsync(client, ctx)).Should().BeEmpty();
+
+        var replay = await client.PostAsJsonAsync("/api/v1/charge-suggestions/convert-batch", new { ids, requestId });
+        replay.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ChargeCountAsync(ctx)).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Convert_Batch_Should_Reject_Priceless_Item_Before_Writing_Anything()
+    {
+        var ctx = await SeedAsync();
+        var client = await ClientAsync(ctx, ReceptionPermissions);
+        await AdministerAsync(client, ctx, 1m);
+        var pricelessProductId = await AddStockedProductAsync(ctx, currency: "EUR");
+        (await client.PostAsJsonAsync("/api/v1/administrations", new
+        {
+            clinicId = ctx.ClinicId, petId = ctx.PetId, productId = pricelessProductId, quantity = 1m, examinationId = ctx.ExaminationId,
+        })).StatusCode.Should().Be(HttpStatusCode.Created);
+        var ids = (await PendingAsync(client, ctx)).Select(Id).ToArray();
+        ids.Should().HaveCount(2);
+
+        var response = await client.PostAsJsonAsync("/api/v1/charge-suggestions/convert-batch", new { ids, requestId = Guid.NewGuid() });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ReadProblemCodeAsync(response)).Should().Be(ChargeSuggestion.PriceRequiredCode);
+        (await ChargeCountAsync(ctx)).Should().Be(0);
+        (await PendingAsync(client, ctx)).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Convert_Batch_Should_Roll_Back_All_When_One_Item_Was_Already_Converted()
+    {
+        var ctx = await SeedAsync();
+        var client = await ClientAsync(ctx, ReceptionPermissions);
+        await AdministerAsync(client, ctx, 1m);
+        await AdministerAsync(client, ctx, 2m);
+        var ids = (await PendingAsync(client, ctx)).Select(Id).ToArray();
+        (await client.PostAsJsonAsync($"/api/v1/charge-suggestions/{ids[1]}/convert", new { requestId = Guid.NewGuid() }))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var response = await client.PostAsJsonAsync("/api/v1/charge-suggestions/convert-batch", new { ids, requestId = Guid.NewGuid() });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ReadProblemCodeAsync(response)).Should().Be("ChargeSuggestions.AlreadyConverted");
+        (await StatusAsync(ids[0])).Should().Be(ChargeSuggestionStatus.Pending, "toplu çevirme atomiktir; ilk kalemin ücreti geri alındı");
+        (await ChargeCountAsync(ctx)).Should().Be(1);
+    }
+
+    private async Task<Guid> AddStockedProductAsync(SeedCtx ctx, string currency)
+    {
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var product = new Product(ctx.TenantId, $"cp-{Guid.NewGuid():N}"[..14], "Doz", Price, currency, DateTime.UtcNow, sku: $"CSK-{Guid.NewGuid():N}"[..14]);
+        db.Products.Add(product);
+        db.ProductStocks.Add(new ProductStock(ctx.TenantId, ctx.ClinicId, product.Id, 20m, 0m, DateTime.UtcNow));
+        await db.SaveChangesAsync();
+        return product.Id;
+    }
+
     private static async Task<JsonElement> BillingAsync(HttpClient client, Guid administrationId)
     {
         var response = await client.GetAsync($"/api/v1/administrations/{administrationId:D}");

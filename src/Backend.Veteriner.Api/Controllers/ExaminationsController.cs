@@ -13,6 +13,7 @@ using Backend.Veteriner.Application.Examinations.Commands.Create;
 using Backend.Veteriner.Application.Examinations.Commands.Finalize;
 using Backend.Veteriner.Application.Examinations.Commands.Update;
 using Backend.Veteriner.Application.Examinations.Contracts.Dtos;
+using Backend.Veteriner.Application.Examinations.Fees;
 using Backend.Veteriner.Application.Examinations.Queries.GetAddenda;
 using Backend.Veteriner.Application.Examinations.Queries.GetById;
 using Backend.Veteriner.Application.Examinations.Queries.GetList;
@@ -78,7 +79,8 @@ public sealed class ExaminationsController : ControllerBase
             body.HeartRateBpm,
             body.RespiratoryRatePerMin,
             body.VitalsMeasuredAtUtc,
-            body.VisitId);
+            body.VisitId,
+            body.ExaminationFee);
 
         var result = await _mediator.Send(cmd, ct);
         if (!result.IsSuccess)
@@ -260,6 +262,57 @@ public sealed class ExaminationsController : ControllerBase
             return problem!;
 
         var result = await _mediator.Send(new GetExaminationByIdQuery(id), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Yeni muayene formunun önerilen ücreti (ADR-056 K4): randevunun (ya da gelişin randevusunun) nedeni kuralı, yoksa klinik varsayılanı.
+    /// Tanımsızsa <c>null</c>.
+    /// </summary>
+    [HttpGet("fee-default")]
+    [Authorize(Policy = PermissionCatalog.Examinations.Read)]
+    [ProducesResponseType(typeof(ExaminationFeeOptionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetFeeDefault([FromQuery] Guid clinicId, [FromQuery] Guid? appointmentId, [FromQuery] Guid? visitId, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new GetExaminationFeeDefaultQuery(clinicId, appointmentId, visitId), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Muayenenin ücret durumu (ADR-056 K4): ücret hizmeti ve kalemin durumu (<c>None</c>, <c>Pending</c>, <c>Converted</c>, <c>Waived</c>).</summary>
+    [HttpGet("{id:guid}/fee")]
+    [Authorize(Policy = PermissionCatalog.Examinations.Read)]
+    [ProducesResponseType(typeof(ExaminationFeeStateDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetFee([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new GetExaminationFeeQuery(id), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Muayene ücretini değiştirir (ADR-056 K4): <c>{ "productId": guid | null }</c>. Bekleyen ücret kalemi yenisiyle değişir; ücrete çevrilmiş ya da
+    /// ücretsiz sayılmış ücret değişmez (409 <c>Examinations.FeeAlreadyDecided</c>).
+    /// </summary>
+    [HttpPut("{id:guid}/fee")]
+    [Authorize(Policy = PermissionCatalog.Examinations.Update)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(ExaminationFeeStateDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SetFee([FromRoute] Guid id, [FromBody] ExaminationFeeChoiceDto body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new SetExaminationFeeCommand(id, body.ProductId), ct);
         return result.ToActionResult(this);
     }
 

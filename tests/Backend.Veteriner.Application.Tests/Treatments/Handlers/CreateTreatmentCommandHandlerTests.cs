@@ -38,6 +38,8 @@ public sealed class CreateTreatmentCommandHandlerTests
             _pets.Object,
             _examinations.Object,
             _treatmentsWrite.Object,
+            new Mock<IReadRepository<Backend.Veteriner.Domain.Products.Product>>().Object,
+            new Mock<IRepository<Backend.Veteriner.Domain.ChargeSuggestions.ChargeSuggestion>>().Object,
             TimeProvider.System);
 
     private static CreateTreatmentCommand Cmd(

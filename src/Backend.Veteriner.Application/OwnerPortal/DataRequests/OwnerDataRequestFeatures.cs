@@ -464,25 +464,7 @@ public sealed class UpdatePortalDataRequestStatusCommandHandler
         var client = await _clients.FirstOrDefaultAsync(new ClientByIdSpec(tenantId, row.ClientId), ct);
         var clinicName = clinic?.Name ?? string.Empty;
 
-        if (row.Status is OwnerDataRequestStatus.Completed or OwnerDataRequestStatus.Rejected)
-        {
-            // Yanıt işlemsel iletidir (tercihle kapanmaz); e-posta talep güncellemesiyle aynı commit'te outbox'a yazılır.
-            var account = await _accounts.FirstOrDefaultAsync(new OwnerAccountByIdSpec(row.OwnerAccountId), ct);
-            var completed = row.Status == OwnerDataRequestStatus.Completed;
-            var message = OwnerPortalEmails.DataRequestAnswered(clinicName, row.Type, completed, row.ResponseNote!);
-            await _dispatcher.DispatchAsync(
-                new OwnerNotificationMessage(
-                    OwnerNotificationType.DataRequestAnswered,
-                    row.OwnerAccountId,
-                    account is { IsActive: true } ? account.Email : null,
-                    account?.PushEnabled ?? false,
-                    RecipientOptedIn: true,
-                    message.Subject,
-                    message.Body,
-                    $"{clinicName}: veri talebiniz yanıtlandı",
-                    "Ayrıntılar için portalı açın."),
-                ct);
-        }
+        await OwnerDataRequestAnswerNotifier.DispatchAsync(row, clinicName, _accounts, _dispatcher, ct);
 
         try
         {

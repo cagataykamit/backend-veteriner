@@ -18,6 +18,11 @@ namespace Backend.Veteriner.Application.Administrations.Commands.Create;
 ///
 /// <see cref="LateEntryReason"/> bağlı muayene kesinleşmişse zorunludur (sonradan ekleme), aksi hâlde yok sayılır.
 ///
+/// <see cref="AcceptStockShortage"/> (ADR-056 K6): kullanılabilir bakiye yetmezse ilk istek
+/// <c>Administrations.StockShortageConfirmationRequired</c> ile döner; onaylı istekte eksik kısım "sayım gerekli" olarak kaydedilir.
+/// <see cref="OfferShortageConfirmation"/> <c>false</c>: çağıran onay soramaz (şablon uygulama, aşı kaydı); yetersiz stok
+/// <c>Administrations.InsufficientStock</c> olarak döner.
+///
 /// <see cref="Route"/> ve <see cref="Site"/> (RECORD-005) isteğe bağlıdır; aşıya bağlı uygulamada verilmez (aşı kaydında tutulur).
 /// </summary>
 public sealed record CreateAdministrationCommand(
@@ -35,7 +40,9 @@ public sealed record CreateAdministrationCommand(
     Guid? VaccinationId = null,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] AdministrationRoute? Route = null,
     string? Site = null,
-    Guid? PackageChargeSuggestionId = null)
+    Guid? PackageChargeSuggestionId = null,
+    bool AcceptStockShortage = false,
+    bool OfferShortageConfirmation = true)
     : IRequest<Result<AdministrationCreateResultDto>>, ITransactionalRollbackOnFailureRequest, IAuditableRequest
 {
     public string AuditAction => "Administration.Create";

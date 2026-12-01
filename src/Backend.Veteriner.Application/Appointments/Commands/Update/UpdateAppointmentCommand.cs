@@ -6,6 +6,7 @@ using Mediator;
 
 namespace Backend.Veteriner.Application.Appointments.Commands.Update;
 
+/// <param name="OverrideReason">Gerekçeli kural aşma (bulgu 5/52); planı değişmeyen randevuda önceki aşma gerekçesiyle taşınır.</param>
 public sealed record UpdateAppointmentCommand(
     Guid Id,
     Guid? ClinicId,
@@ -18,7 +19,8 @@ public sealed record UpdateAppointmentCommand(
     Guid? ReasonId = null,
     Guid? VeterinarianUserId = null,
     Guid? RoomResourceId = null,
-    Guid? EquipmentResourceId = null) : IRequest<Result>, ITransactionalRequest
+    Guid? EquipmentResourceId = null,
+    string? OverrideReason = null) : IRequest<Result>, ITransactionalRequest
 {
     [JsonIgnore]
     public AppointmentResourceIds Resources => new(RoomResourceId, EquipmentResourceId);

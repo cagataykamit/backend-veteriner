@@ -9,14 +9,15 @@ namespace Backend.Veteriner.Application.Vaccinations.Commands.Import;
 /// denetlenmiştir. Günlük girişteki 7 günlük geçmiş penceresi uygulanmaz; ürün/stok/uygulama kaydı oluşmaz.
 /// Transaction sınırı çağıran sahip birimidir. <see cref="SpeciesUnverified"/>: hastanın türü eski programda belirtilmemiş ("Diğer";
 /// karar doğrulamada, <c>Imports.VaccineSpeciesUnverified</c>), aşı-tür uyumu denetlenmez. <see cref="DueTimeSpecified"/>: sonraki aşı tarihinin saati
-/// kaynakta yazılıydı (takvimde saatiyle durur).
+/// kaynakta yazılıydı (takvimde saatiyle durur). <see cref="AppliedAtUtc"/> boşsa eski programda yapılmamış aşıdır: planlı (<c>Scheduled</c>)
+/// yazılır, <see cref="DueAtUtc"/> planlanan tarihtir ve geçmişte olabilir (gecikmiş planlı aşı).
 /// </summary>
 public sealed record CreateImportedVaccinationCommand(
     Guid ImportBatchId,
     Guid ClinicId,
     Guid PetId,
     Guid VaccineDefinitionId,
-    DateTime AppliedAtUtc,
+    DateTime? AppliedAtUtc,
     DateTime? DueAtUtc,
     string? Notes,
     bool SpeciesUnverified = false,

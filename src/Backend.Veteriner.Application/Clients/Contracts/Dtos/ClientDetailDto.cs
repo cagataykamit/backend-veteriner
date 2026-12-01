@@ -17,6 +17,7 @@ namespace Backend.Veteriner.Application.Clients.Contracts.Dtos;
 /// <param name="DeletedAtUtc">Doluysa müşteri silinmiştir (ADR-054); kart "Silindi" bandıyla açılır, düzenleme 409 <c>Clients.Deleted</c>.</param>
 /// <param name="DeletedByUserId">Silen kullanıcı; aktif kayıtta null.</param>
 /// <param name="DeletedByUserName">Silen kullanıcının görünen adı ("Silinenler" listesiyle aynı çözüm; bulunamazsa null).</param>
+/// <param name="AnonymizedAtUtc">Doluysa müşteri KVKK talebiyle anonimleştirilmiştir (ADR-055); kart "Anonimleştirildi" bandıyla açılır, geri yükleme yoktur.</param>
 public sealed record ClientDetailDto(
     Guid Id,
     Guid TenantId,
@@ -39,4 +40,5 @@ public sealed record ClientDetailDto(
     string? Notes,
     DateTime? DeletedAtUtc = null,
     Guid? DeletedByUserId = null,
-    string? DeletedByUserName = null);
+    string? DeletedByUserName = null,
+    DateTime? AnonymizedAtUtc = null);

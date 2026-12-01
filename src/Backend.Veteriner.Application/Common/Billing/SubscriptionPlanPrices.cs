@@ -39,6 +39,52 @@ public static class SubscriptionPlanPrices
             ? SubscriptionPricing.PeriodPriceMinor(monthly, period)
             : null;
 
+    /// <summary>
+    /// Kiracının ödeyeceği aylık fiyat: katalog fiyatı; abonelikte geçerli fiyat kilidi varsa (kurucu klinik,
+    /// <see cref="TenantSubscription.LockedMonthlyPriceMinor"/>) katalog ile kilitli fiyatın küçüğü. Checkout ve panel özeti bunu okur.
+    /// </summary>
+    public static bool TryGetMonthlyPriceMinor(
+        BillingOptions options,
+        TenantSubscription? subscription,
+        SubscriptionPlanCode code,
+        DateTime utcNow,
+        out long minor)
+    {
+        var hasCatalog = TryGetMonthlyPriceMinor(options, code, out var catalog);
+        if (subscription?.LockedMonthlyPriceMinor(code, utcNow) is { } locked)
+        {
+            minor = hasCatalog ? Math.Min(catalog, locked) : locked;
+            return true;
+        }
+
+        minor = catalog;
+        return hasCatalog;
+    }
+
+    /// <summary>Kiracının dönem fiyatı (fiyat kilidi dahil); fiyat yoksa <c>null</c>.</summary>
+    public static long? PeriodPriceMinorOrNull(
+        BillingOptions options,
+        TenantSubscription? subscription,
+        SubscriptionPlanCode code,
+        BillingPeriodKind period,
+        DateTime utcNow)
+        => TryGetMonthlyPriceMinor(options, subscription, code, utcNow, out var monthly)
+            ? SubscriptionPricing.PeriodPriceMinor(monthly, period)
+            : null;
+
+    /// <summary>Katalogdaki tüm paketlerin aylık fiyatı (fiyat kilidi kurulurken alınan görüntü); fiyatı olmayan paket yazılmaz.</summary>
+    public static IReadOnlyDictionary<SubscriptionPlanCode, long> MonthlyCatalog(BillingOptions options)
+    {
+        var prices = new Dictionary<SubscriptionPlanCode, long>();
+        foreach (var plan in SubscriptionPlanCatalog.All)
+        {
+            if (TryGetMonthlyPriceMinor(options, plan.Code, out var minor))
+                prices[plan.Code] = minor;
+        }
+
+        return prices;
+    }
+
     /// <summary>Fiyat para birimi (ISO-4217, büyük harf); boşsa TRY.</summary>
     public static string Currency(BillingOptions options)
     {

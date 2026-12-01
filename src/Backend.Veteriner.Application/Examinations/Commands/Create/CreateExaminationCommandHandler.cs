@@ -38,6 +38,7 @@ public sealed class CreateExaminationCommandHandler : IRequestHandler<CreateExam
     private readonly IClinicVeterinarianReader _veterinarians;
     private readonly TimeProvider _timeProvider;
     private readonly IRepository<Examination> _examinationsWrite;
+    private readonly Fees.ExaminationFeeService _fees;
 
     public CreateExaminationCommandHandler(
         ITenantContext tenantContext,
@@ -53,8 +54,10 @@ public sealed class CreateExaminationCommandHandler : IRequestHandler<CreateExam
         IRepository<Visit> visitsWrite,
         IClientContext clientContext,
         IClinicVeterinarianReader veterinarians,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        Fees.ExaminationFeeService fees)
     {
+        _fees = fees;
         _visitsWrite = visitsWrite;
         _clientContext = clientContext;
         _veterinarians = veterinarians;
@@ -286,7 +289,12 @@ public sealed class CreateExaminationCommandHandler : IRequestHandler<CreateExam
             await _appointmentsWrite.UpdateAsync(appt, ct);
         }
 
-        // Muayene, geliş ve randevu tek SaveChanges'te atomiktir.
+        // Muayene ücreti (ADR-056 K4): seçilen ya da klinik kuralından gelen fiyatlı hizmet "ücret bekliyor" kalemi doğurur.
+        var fee = await _fees.ApplyOnCreateAsync(examination, appt?.ReasonId, request.ExaminationFee, utcNow, ct);
+        if (!fee.IsSuccess)
+            return Result<ExaminationWriteResultDto>.Failure(fee.Error);
+
+        // Muayene, geliş, randevu ve ücret kalemi tek SaveChanges'te atomiktir.
         try
         {
             await _examinationsWrite.AddAsync(examination, ct);

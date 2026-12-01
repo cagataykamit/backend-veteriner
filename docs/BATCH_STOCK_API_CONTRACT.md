@@ -275,3 +275,13 @@ Geriye uyumludur; yalnız aşağıdaki tek davranış eski istemciyi etkiler: ge
 | Uygulama sonrası "kalan stok" bildirimi | `stock.quantityOnHand` yerine `stock.availableQuantity` kullan; `stock.isBelowMinimum` artık kullanılabilire göre |
 | Düşük stok rozeti / süzgeci | `isBelowMinimum` alanını olduğu gibi kullan (backend kullanılabilire göre hesaplar); istemcide `quantityOnHand < minimumStockLevel` yeniden hesaplanmamalı |
 | Yetersiz bakiye hatası | `Administrations.InsufficientStock` mesajını (`Yetersiz bakiye: kullanılabilir X, süresi geçmiş Y (hariç)`) olduğu gibi göster; eski sabit "miktarı azaltıp ayrı kayıt girin" metnini kaldır |
+
+## 11) Eksi stok ve "sayım gerekli" (ADR-056 K6/K7, 2026-11-29)
+
+- `ProductStockDto` (`GET /product-stocks`, `GET /product-stocks/by-product/...`): `countRequired` (bool), `countRequiredSinceUtc` (datetime?).
+  `quantityOnHand` eksi olabilir (yalnız onaylı stoktan fazla uygulamadan). Liste filtresi `countRequired=true|false`.
+- `StockMovementDto`: `shortageQuantity` (decimal?; yalnız onaylı eksik stoklu `Out` hareketinde).
+- Toplam eksiyken bir partide bakiye varsa partiden düşüm yapılabilir (parti kalanı belirleyicidir).
+- Kullanılabilir toplam yeter ama tek parti yetmezse çözücü `StockBatches.SplitRequired` döner (uygulama ve satışta
+  `…InsufficientStock` olarak yansır); bu durum eksik stok sayılmaz.
+- Partisiz bakiye eksi olabilir; sayım oturumu onu sıfıra ya da sayılan miktara getirir (`STOCK_COUNT_API_CONTRACT.md`).

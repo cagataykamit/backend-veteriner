@@ -43,6 +43,6 @@ internal static class AdministrationMappings
     public static AdministrationStockDto ToDto(this ProductStock stock, decimal expiredQuantity)
     {
         var available = ExpiredStockReader.Available(stock.QuantityOnHand, expiredQuantity);
-        return new(stock.QuantityOnHand, stock.MinimumStockLevel, available < stock.MinimumStockLevel, available, expiredQuantity);
+        return new(stock.QuantityOnHand, stock.MinimumStockLevel, available < stock.MinimumStockLevel, available, expiredQuantity, stock.CountRequired);
     }
 }

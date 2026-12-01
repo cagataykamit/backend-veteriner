@@ -88,7 +88,8 @@ public sealed class GetProductStocksListQueryHandler
                 request.IsBelowMinimum,
                 request.IsActiveProduct,
                 searchPattern,
-                today),
+                today,
+                request.CountRequired),
             ct);
 
         var rows = await _productStocks.ListAsync(
@@ -103,7 +104,8 @@ public sealed class GetProductStocksListQueryHandler
                 searchPattern,
                 today,
                 page,
-                pageSize),
+                pageSize,
+                request.CountRequired),
             ct);
 
         var clinicIds = rows.Select(r => r.ClinicId).Distinct().ToArray();
@@ -137,7 +139,9 @@ public sealed class GetProductStocksListQueryHandler
                 available < s.MinimumStockLevel,
                 s.UpdatedAtUtc,
                 available,
-                expired);
+                expired,
+                s.CountRequired,
+                s.CountRequiredSinceUtc);
         }).ToList();
 
         return Result<PagedResult<ProductStockDto>>.Success(

@@ -53,6 +53,7 @@ public sealed partial class OwnerPortalIntegrationTests
         $"/api/portal/v1/links/{linkId}/pets",
         $"/api/portal/v1/links/{linkId}/pets/{petId}",
         $"/api/portal/v1/links/{linkId}/pets/{petId}/vaccinations",
+        $"/api/portal/v1/links/{linkId}/pets/{petId}/care-instructions",
         $"/api/portal/v1/links/{linkId}/appointments",
         $"/api/portal/v1/links/{linkId}/appointments?scope=past",
         $"/api/portal/v1/links/{linkId}/balance",

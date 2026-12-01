@@ -81,8 +81,8 @@ public sealed class CreatePetCommandHandler : IRequestHandler<CreatePetCommand, 
         if (!writeGate.IsSuccess)
             return Result<Guid>.Failure(writeGate.Error);
 
-        // Deneme kullanım kotası (TRIAL-006); hızlı kayıt ve içe aktarma da bu komuttan geçer.
-        var quota = await _trialQuota.EnsureCanAddPetAsync(tenantId, ct);
+        // Deneme kullanım kotası (TRIAL-006); hızlı kayıt da bu komuttan geçer. İçe aktarmanın açtığı kayıt kotaya bakmaz (kural TrialQuotaGuard).
+        var quota = await _trialQuota.EnsureCanAddPetAsync(tenantId, ct, request.FromImport);
         if (!quota.IsSuccess)
             return Result<Guid>.Failure(quota.Error);
 
@@ -125,6 +125,8 @@ public sealed class CreatePetCommandHandler : IRequestHandler<CreatePetCommand, 
         if (request.BirthDate.HasValue
             && request.BirthDate.Value > DateOnly.FromDateTime(utcNow))
             return Result<Guid>.Failure("Pets.BirthDateInFuture", "Doğum tarihi gelecekte olamaz.");
+        var (birthDate, birthDateIsApproximate) = PetBirthDateInput.Resolve(
+            request.BirthDate, request.BirthDateIsApproximate, request.ApproximateAgeMonths, utcNow);
 
         var nameKey = Pet.NormalizeNameForDuplicateCheck(request.Name);
         var duplicate = await _petsRead.FirstOrDefaultAsync(
@@ -140,7 +142,7 @@ public sealed class CreatePetCommandHandler : IRequestHandler<CreatePetCommand, 
             request.Name,
             request.SpeciesId,
             request.Breed,
-            request.BirthDate,
+            birthDate,
             request.BreedId,
             request.Gender,
             request.ColorId,
@@ -150,7 +152,8 @@ public sealed class CreatePetCommandHandler : IRequestHandler<CreatePetCommand, 
             request.PassportOrTagNumber,
             request.SpecialProtocolNumber,
             request.IsNeutered,
-            request.PatternId);
+            request.PatternId,
+            birthDateIsApproximate ?? false);
 
         var alerts = pet.ApplyAlerts(request.AlertFlags, request.AlertNote);
         if (!alerts.IsSuccess)

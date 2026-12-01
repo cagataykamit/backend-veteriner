@@ -161,7 +161,7 @@ public sealed class GetVaccinationsListQueryHandler
         if (request.OnlyOverdue)
         {
             fulfilledNextDueIds = await _vaccinations.FulfilledNextDueIdsAsync(
-                tenantId, effectiveClinicId, accessibleClinicIds, VaccinationDueRule.OverdueWindow(listAsOfUtc), ct);
+                tenantId, effectiveClinicId, accessibleClinicIds, VaccinationDueRule.OverdueWindow(listAsOfUtc, request.OverdueScope), ct);
             MarkStep("fulfilledNextDueLookup");
         }
 
@@ -186,7 +186,8 @@ public sealed class GetVaccinationsListQueryHandler
                 request.DateFromUtc,
                 request.DateToUtc,
                 request.HbsStatus,
-                fulfilledNextDueIds),
+                fulfilledNextDueIds,
+                request.OverdueScope),
             ct);
         MarkStep("vaccinationsCount");
 
@@ -214,7 +215,8 @@ public sealed class GetVaccinationsListQueryHandler
                 request.DateToUtc,
                 sort,
                 request.HbsStatus,
-                fulfilledNextDueIds),
+                fulfilledNextDueIds,
+                request.OverdueScope),
             ct);
         MarkStep("vaccinationsPage");
 

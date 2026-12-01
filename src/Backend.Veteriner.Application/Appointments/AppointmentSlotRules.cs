@@ -27,7 +27,8 @@ internal static class AppointmentSlotRules
         DateTime startUtc,
         int durationMinutes,
         AppointmentResourceIds resources,
-        CancellationToken ct)
+        CancellationToken ct,
+        AppointmentScheduleOverride? scheduleOverride = null)
     {
         var defaults = ClinicAppointmentSettingsDefaults.Build();
         var slotIntervalMinutes = settingsRow?.SlotIntervalMinutes ?? defaults.SlotIntervalMinutes;
@@ -39,12 +40,12 @@ internal static class AppointmentSlotRules
             return slotAlignment;
 
         var conflicts = await EnsureNoConflictAsync(
-            appointments, assignment, allowClinicOverlap, tenantId, clinicId, petId, veterinarianUserId, null, resources, default, startUtc, endUtc, null, ct);
+            appointments, assignment, allowClinicOverlap, tenantId, clinicId, petId, veterinarianUserId, null, resources, default, startUtc, endUtc, null, ct, scheduleOverride);
         if (!conflicts.IsSuccess)
             return conflicts;
 
         var hoursRows = await workingHours.ListAsync(new ClinicWorkingHoursByClinicSpec(tenantId, clinicId), ct);
-        return AppointmentWorkingHoursValidation.Validate(startUtc, durationMinutes, hoursRows, settingsRow);
+        return AppointmentWorkingHoursValidation.Validate(startUtc, durationMinutes, hoursRows, settingsRow, scheduleOverride);
     }
 
     /// <summary>
@@ -76,17 +77,21 @@ internal static class AppointmentSlotRules
         DateTime startUtc,
         DateTime endUtc,
         Guid? excludeAppointmentId,
-        CancellationToken ct)
+        CancellationToken ct,
+        AppointmentScheduleOverride? scheduleOverride = null)
     {
+        var ov = scheduleOverride ?? AppointmentScheduleOverride.None();
         if (ClinicOverlapBlocks(allowClinicOverlap, veterinarianUserId is not null))
         {
             var clinicBusy = await appointments.FirstOrDefaultAsync(
                 new AppointmentOverlappingAtClinicSpec(tenantId, clinicId, startUtc, endUtc, excludeAppointmentId), ct);
             if (clinicBusy is not null)
             {
-                return Result.Failure(
+                var clinic = ov.Check(Result.Failure(
                     "Appointments.ClinicTimeConflict",
-                    "Bu zaman aralığında klinikte başka bir planlı randevu var.");
+                    "Bu zaman aralığında klinikte başka bir planlı randevu var."));
+                if (!clinic.IsSuccess)
+                    return clinic;
             }
         }
 
@@ -101,6 +106,7 @@ internal static class AppointmentSlotRules
 
         var vet = await assignment.EnsureVeterinarianAsync(
             tenantId, clinicId, veterinarianUserId, keepVeterinarianUserId, startUtc, endUtc, excludeAppointmentId, ct);
+        vet = ov.Check(vet);
         if (!vet.IsSuccess)
             return vet;
 

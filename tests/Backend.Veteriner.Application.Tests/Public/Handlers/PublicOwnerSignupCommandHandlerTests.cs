@@ -1,5 +1,6 @@
 using Backend.Veteriner.Application.Auth.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Options;
 using Backend.Veteriner.Application.Public.Commands.OwnerSignup;
 using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Application.Users.Specs;
@@ -17,6 +18,7 @@ using Backend.Veteriner.Domain.Users;
 using AwesomeAssertions;
 using Moq;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Veteriner.Application.Tests.Public.Handlers;
 
@@ -46,6 +48,11 @@ public sealed class PublicOwnerSignupCommandHandlerTests
     private readonly Mock<IRepository<TenantBillingProfile>> _billingProfilesWrite = new();
     private readonly TrialSignupTestSupport _trial = new();
 
+    private readonly BillingOptions _billing = new()
+    {
+        PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 89_000, ["Pro"] = 179_000, ["Premium"] = 379_000 },
+    };
+
     public PublicOwnerSignupCommandHandlerTests() => _trial.AddVerified(DateTime.UtcNow);
 
     private PublicOwnerSignupCommandHandler CreateHandler()
@@ -62,7 +69,7 @@ public sealed class PublicOwnerSignupCommandHandlerTests
             _userOperationClaims.Object,
             _subscriptionsWrite.Object,
             _legalAcceptancesWrite.Object,
-            new DiscountCodeRedemptionService(_codes.Object, _partners.Object, Mock.Of<ITenantScope>(), _redemptionsRead.Object),
+            new DiscountCodeRedemptionService(_codes.Object, _partners.Object, Mock.Of<ITenantScope>(), _redemptionsRead.Object, Options.Create(_billing)),
             _redemptionsWrite.Object,
             _hasher.Object,
             _uow.Object,
@@ -264,10 +271,39 @@ public sealed class PublicOwnerSignupCommandHandlerTests
         _redemptionsWrite.Verify(r => r.AddAsync(It.IsAny<DiscountRedemption>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    private void SetupCode(string? partnerEmail)
+    [Fact]
+    public async Task Handle_Should_Start_Founder_Clinic_With_Free_Period_And_Price_Lock_When_Founder_Code()
+    {
+        SetupHappyPathLookups();
+        SetupCode(partnerEmail: "kurucu@example.com", codeText: "KURUCU10", discount: 0m, commission: 0m, freeMonths: 3, lockMonths: 24);
+        _hasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hashed");
+        TenantSubscription? subscription = null;
+        _subscriptionsWrite.Setup(r => r.AddAsync(It.IsAny<TenantSubscription>(), It.IsAny<CancellationToken>()))
+            .Callback<TenantSubscription, CancellationToken>((s, _) => subscription = s)
+            .ReturnsAsync((TenantSubscription s, CancellationToken _) => s);
+
+        var command = Signup("Basic", "Tenant A", "Clinic A", "Istanbul", "owner@a.com", "Abc12345!", AllCurrentDocuments(), "kurucu10");
+        var result = await CreateHandler().Handle(command, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Discount!.FreeMonths.Should().Be(3);
+        result.Value.Discount.PriceLockMonths.Should().Be(24);
+        subscription!.Status.Should().Be(TenantSubscriptionStatus.Active, "ücretsiz dönem deneme kısıtı taşımaz");
+        subscription.ComplimentaryUntilUtc.Should().Be(subscription.TrialEndsAtUtc!.Value.AddMonths(3));
+        subscription.PriceLockUntilUtc.Should().Be(subscription.ActivatedAtUtc!.Value.AddMonths(24));
+        subscription.LockedMonthlyPriceMinor(SubscriptionPlanCode.Pro, DateTime.UtcNow).Should().Be(179_000);
+    }
+
+    private void SetupCode(
+        string? partnerEmail,
+        string codeText = "ISIK10",
+        decimal discount = 10m,
+        decimal commission = 20m,
+        int freeMonths = 0,
+        int lockMonths = 0)
     {
         var partner = SalesPartner.Create("Ortak", partnerEmail, null, null, DateTime.UtcNow);
-        var code = DiscountCode.Create(partner.Id, "ISIK10", 10m, 20m, null, null, null, DateTime.UtcNow).Value!;
+        var code = DiscountCode.Create(partner.Id, codeText, discount, commission, null, null, 10, DateTime.UtcNow, freeMonths, lockMonths).Value!;
         _codes.Setup(r => r.FirstOrDefaultAsync(It.IsAny<DiscountCodeByNormalizedCodeSpec>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((DiscountCodeByNormalizedCodeSpec spec, CancellationToken _) =>
                 spec.Evaluate([code]).FirstOrDefault());

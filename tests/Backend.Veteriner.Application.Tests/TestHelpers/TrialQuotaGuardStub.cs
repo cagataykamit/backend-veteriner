@@ -14,11 +14,11 @@ internal sealed class TrialQuotaGuardStub : ITrialQuotaGuard
 
     private TrialQuotaGuardStub(bool full) => _full = full;
 
-    public Task<Result> EnsureCanAddClientAsync(Guid tenantId, CancellationToken ct)
-        => Task.FromResult(_full ? Result.Failure(TrialLimits.ClientQuotaExceeded()) : Result.Success());
+    public Task<Result> EnsureCanAddClientAsync(Guid tenantId, CancellationToken ct, bool fromImport = false)
+        => Task.FromResult(_full && !fromImport ? Result.Failure(TrialLimits.ClientQuotaExceeded()) : Result.Success());
 
-    public Task<Result> EnsureCanAddPetAsync(Guid tenantId, CancellationToken ct)
-        => Task.FromResult(_full ? Result.Failure(TrialLimits.PetQuotaExceeded()) : Result.Success());
+    public Task<Result> EnsureCanAddPetAsync(Guid tenantId, CancellationToken ct, bool fromImport = false)
+        => Task.FromResult(_full && !fromImport ? Result.Failure(TrialLimits.PetQuotaExceeded()) : Result.Success());
 
     public Task<Result> EnsureCanStoreAsync(Guid tenantId, long incomingBytes, CancellationToken ct)
         => Task.FromResult(_full ? Result.Failure(TrialLimits.StorageQuotaExceeded()) : Result.Success());

@@ -13,7 +13,7 @@ namespace Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalPetVaccinat
 /// <summary>
 /// Hayvanın aşı geçmişi (uygulanan; iptal edilen gösterilmez, <see cref="PortalVaccinationsForPetSpec"/>) ve planlı aşıları (docs/PORTAL_API_CONTRACT.md §6.3). Gecikme ADR-028
 /// <see cref="VaccinationDueRule"/>; planlıların yanında uygulanmış aşının karşılanmamış sonraki tarihi de gelir; vadesi gecikmiş
-/// penceresinden (son 1 takvim ayı) eski vade gösterilmez. Vefat eden hayvanın
+/// bütün gecikmiş vadeler gösterilir (ADR-028 eki: 1 ay sınırı yalnız uyarılarda). Vefat eden hayvanın
 /// planlı aşısı ne gecikmiş ne yaklaşan sayılır (<see cref="Pet.ReceivesCare"/>).
 /// </summary>
 public sealed record GetPortalPetVaccinationsQuery(Guid OwnerAccountId, Guid LinkId, Guid PetId)
@@ -63,7 +63,7 @@ public sealed class GetPortalPetVaccinationsQueryHandler
             .Select(v => new PortalVaccinationHistoryItemDto(v.Id, v.VaccineName, v.Status, v.AppliedAtUtc, v.DueAtUtc))
             .ToArray();
 
-        var overdueWindow = VaccinationDueRule.OverdueWindow(_timeProvider.GetUtcNow().UtcDateTime);
+        var overdueWindow = VaccinationDueRule.OverdueWindow(_timeProvider.GetUtcNow().UtcDateTime, VaccinationOverdueScope.All);
         // Yaklaşan: planlı aşı ve uygulanmış aşının karşılanmamış sonraki tarihi (VaccinationDueRule; satırlar hayvanın bütün aşıları).
         var sources = rows
             .Where(v => v.Status == VaccinationStatus.Applied && v.AppliedAtUtc is not null)

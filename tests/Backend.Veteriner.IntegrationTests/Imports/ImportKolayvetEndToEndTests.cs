@@ -11,6 +11,7 @@ using Backend.Veteriner.Domain.Catalog;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Imports;
 using Backend.Veteriner.Domain.Tenants;
+using Backend.Veteriner.Domain.Vaccinations;
 using Backend.Veteriner.Infrastructure.Imports;
 using Backend.Veteriner.Infrastructure.Persistence;
 using ClosedXML.Excel;
@@ -65,7 +66,10 @@ public sealed class ImportKolayvetEndToEndTests : IClassFixture<CustomWebApplica
             ["Müşteri NO", "Müşteri Adı", "Hasta NO", "Hasta Adı", "Aşı", "Aşı Tarihi", "Yapılma durumu", "Yapılma Tarihi"],
             ["1001", ayse, "2001", "Pamuk", ctx.VaccineName, "08 Şubat 2025", "Yapıldı", "2025-02-10"],
             ["1001", ayse, "2001", "Pamuk", ctx.VaccineName, due.ToString("dd MMMM yyyy", Tr), "Yapılmadı", "null"],
-            ["1002", can, "2002", "Duman", ctx.VaccineName, planned.ToString("dd MMMM yyyy", Tr), "Yapılmadı", "null"]);
+            ["1002", can, "2002", "Duman", ctx.VaccineName, planned.ToString("dd MMMM yyyy", Tr), "Yapılmadı", "null"],
+            // Hiç yapılmamış ve tarihi geçmiş: gecikmiş planlı aşı (K-07); aynı serinin ikinci geçmiş planı nedeniyle atlanacak satır.
+            ["1002", can, "2002", "Duman", ctx.VaccineName, "06 Mart 2025", "Yapılmadı", "null"],
+            ["1002", can, "2002", "Duman", ctx.VaccineName, "06 Nisan 2025", "Yapılmadı", "null"]);
         var report = Sheet("Yeni Hasta Listesi | Kolayvet",
             ["Müşteri Bilgileri", "Hasta Bilgileri", "Ek Bilgiler"],
             [$"{ayse}\r\nTel: 0532 111 22 33T.C.: 10000000146", $"PAMUK\r\n{ctx.SpeciesName} / Tekir  Dişi",
@@ -82,7 +86,7 @@ public sealed class ImportKolayvetEndToEndTests : IClassFixture<CustomWebApplica
 
         var batch = await GetJsonAsync(http, $"/api/v1/imports/batches/{id}");
         batch.GetProperty("status").GetString().Should().Be("Committed", batch.ToString());
-        foreach (var (table, created) in new[] { ("customers", 2), ("pets", 2), ("vaccinations", 1), ("appointments", 1) })
+        foreach (var (table, created) in new[] { ("customers", 2), ("pets", 2), ("vaccinations", 2), ("appointments", 1) })
             batch.GetProperty("summary").GetProperty(table).GetProperty("created").GetInt32().Should().Be(created, table);
 
         await using (var scope = _factory.Services.CreateSystemScope())
@@ -100,13 +104,28 @@ public sealed class ImportKolayvetEndToEndTests : IClassFixture<CustomWebApplica
             var duman = allPets.Single(p => p.Name == "Duman");
             duman.BirthDate.Should().BeNull();
 
-            var vaccination = await db.Vaccinations.AsNoTracking().SingleAsync(v => v.ImportBatchId == id);
+            var vaccination = await db.Vaccinations.AsNoTracking().SingleAsync(v => v.ImportBatchId == id && v.PetId == pamuk.Id);
+            var overdue = await db.Vaccinations.AsNoTracking().SingleAsync(v => v.ImportBatchId == id && v.PetId == duman.Id);
+            (overdue.Status, overdue.AppliedAtUtc).Should().Be((VaccinationStatus.Scheduled, (DateTime?)null), "gecikmiş planlı aşı");
+            OperationDayBounds.ToLocalDate(overdue.DueAtUtc!.Value).Should().Be(new DateOnly(2025, 3, 6));
+            (await db.ImportBatchRows.AsNoTracking().CountAsync(r => r.BatchId == id && r.IssuesJson!.Contains("Imports.SourceRowNotTransferred")))
+                .Should().Be(1, "aktarılmayan plan satır olarak listelenir");
             vaccination.PetId.Should().Be(pamuk.Id);
             OperationDayBounds.ToLocalDate(vaccination.DueAtUtc!.Value).Should().Be(DateOnly.FromDateTime(due), "yapılmamış aşı sonraki aşı tarihidir");
 
             var appointment = await db.Appointments.AsNoTracking().SingleAsync(a => a.ImportBatchId == id);
             appointment.PetId.Should().Be(duman.Id);
             OperationDayBounds.ToLocal(appointment.ScheduledAtUtc).Should().Be(planned.AddHours(10), "saatsiz aşı randevusu 10:00");
+        }
+
+        // Aktarma sonu "eski programdan gelen gecikmiş aşılar" (ADR-028 eki): yaşına bakılmadan, bugün gecikmiş olanlar.
+        var overdueFile = await http.GetAsync($"/api/v1/imports/batches/{id}/overdue-vaccinations");
+        overdueFile.StatusCode.Should().Be(HttpStatusCode.OK, await overdueFile.Content.ReadAsStringAsync());
+        using (var workbook = new XLWorkbook(await overdueFile.Content.ReadAsStreamAsync()))
+        {
+            var sheet = workbook.Worksheet(1);
+            sheet.LastRowUsed()!.RowNumber().Should().Be(2, "yalnız Duman'ın gecikmiş aşısı; Pamuk'un sonraki dozu gelecekte");
+            (sheet.Cell(2, 1).GetString(), sheet.Cell(2, 3).GetString(), sheet.Cell(2, 5).GetString()).Should().Be((can, "Duman", "06.03.2025"));
         }
 
         var rollback = await http.PostAsJsonAsync($"/api/v1/imports/batches/{id}/rollback",

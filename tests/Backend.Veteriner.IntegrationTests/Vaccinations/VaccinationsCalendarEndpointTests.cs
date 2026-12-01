@@ -69,7 +69,7 @@ public sealed class VaccinationsCalendarEndpointTests : IClassFixture<CustomWebA
     }
 
     [Fact]
-    public async Task GetCalendar_Hides_Due_Older_Than_One_Calendar_Month()
+    public async Task GetCalendar_Shows_Due_Older_Than_One_Calendar_Month_On_Its_Day()
     {
         var ctx = await SeedAsync(PermissionCatalog.Vaccinations.Read);
         var http = Client(ctx.Token);
@@ -81,10 +81,11 @@ public sealed class VaccinationsCalendarEndpointTests : IClassFixture<CustomWebA
         var items = await http.GetFromJsonAsync<JsonElement>(query);
         var summary = await http.GetFromJsonAsync<JsonElement>(query.Replace("/calendar?", "/calendar/summary?"));
 
-        var only = items.EnumerateArray().Single();
-        only.GetProperty("vaccinationId").GetGuid().Should().Be(ctx.WindowStartNextDueId);
-        only.GetProperty("state").GetString().Should().Be("Overdue");
-        summary.EnumerateArray().Sum(d => d.GetProperty("total").GetInt32()).Should().Be(1);
+        // ADR-028 eki (2026-11-30): takvim veridir; 1 aydan eski vade de kendi gününde gecikmiş görünür (1 ay yalnız uyarılarda).
+        var rows = items.EnumerateArray().ToList();
+        rows.Should().HaveCount(2).And.OnlyContain(r => r.GetProperty("state").GetString() == "Overdue");
+        rows.Select(r => r.GetProperty("vaccinationId").GetGuid()).Should().Contain(ctx.WindowStartNextDueId);
+        summary.EnumerateArray().Sum(d => d.GetProperty("total").GetInt32()).Should().Be(2);
     }
 
     [Fact]
@@ -164,12 +165,12 @@ public sealed class VaccinationsCalendarEndpointTests : IClassFixture<CustomWebA
         var plannedTomorrow = Make(kuduz, "Kuduz", VaccinationStatus.Scheduled, null, todayNoonUtc.AddDays(1));
         var importedNextDueToday = Vaccination.CreateImported(tenant.Id, pet.Id, clinic.Id, karma, "Karma", todayNoonUtc.AddYears(-1), todayNoonUtc, null, importBatch.Id, now);
         var appliedToday = Make(parazit, "İç parazit", VaccinationStatus.Applied, OperationDayBounds.ForLocalDate(today).DayStartUtc.AddMinutes(1), null);
-        // 1 aylık gecikmiş penceresi (2026-11-21): pencere başı günündeki vade görünür, bir gün öncesi görünmez. Aynı aşının planlı kaydı
+        // 1 aylık uyarı penceresinin başı ve bir gün öncesi: takvimde ikisi de görünür (ADR-028 eki, 2026-11-30). Aynı aşının planlı kaydı
         // sonraki tarihi kapatır (2026-11-23); pencere satırları planlısı olmayan aşılarla kurulur.
         var windowStartNextDue = Vaccination.CreateImported(
             tenant.Id, pet.Id, clinic.Id, lepto, "Lepto", todayNoonUtc.AddYears(-2),
             OperationDayBounds.ForLocalDate(today.AddMonths(-1)).DayStartUtc, null, importBatch.Id, now);
-        // Görünmemesinin tek nedeni pencere olsun (iç parazitin sonraki tarihi zaten karşılanmış).
+        // Pencereden bir gün eski planlı aşı (eskiden gizlenirdi).
         var tooOldPlanned = Make(parazit, "İç parazit", VaccinationStatus.Scheduled, null, OperationDayBounds.NoonUtcForLocalDate(today.AddMonths(-1).AddDays(-1)));
         var overdue = Make(kuduz, "Kuduz", VaccinationStatus.Scheduled, null, todayNoonUtc.AddDays(-3));
         // Karşılanmış sonraki tarih: aynı aşı sonradan yeniden uygulanmış (o uygulama aralık dışında).

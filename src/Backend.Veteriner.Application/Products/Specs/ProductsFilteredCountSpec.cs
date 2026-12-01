@@ -6,7 +6,7 @@ namespace Backend.Veteriner.Application.Products.Specs;
 
 public sealed class ProductsFilteredCountSpec : Specification<Product>
 {
-    public ProductsFilteredCountSpec(Guid tenantId, string? searchPattern, Guid? productCategoryId, bool? isActive, string? barcode = null)
+    public ProductsFilteredCountSpec(Guid tenantId, string? searchPattern, Guid? productCategoryId, bool? isActive, string? barcode = null, ProductKind? kind = null)
     {
         Query.Where(x => x.TenantId == tenantId);
 
@@ -18,6 +18,9 @@ public sealed class ProductsFilteredCountSpec : Specification<Product>
 
         if (barcode is not null)
             Query.Where(x => x.Barcode == barcode);
+
+        if (kind.HasValue)
+            Query.Where(x => x.Kind == kind.Value);
 
         if (!string.IsNullOrWhiteSpace(searchPattern))
             Query.Where(x =>

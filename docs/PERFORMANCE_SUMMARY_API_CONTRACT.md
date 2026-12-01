@@ -72,3 +72,7 @@ Gün sonu raporlarıyla aynı kodlar:
 - `charges` = aynı süzgeçle `daily-transactions` `totals`; `cash.totals`/`byUser` = `cash-summary`; `outstanding` = `outstanding-balances` toplamı.
 - İzni olmayan bölüm `null`.
 - Önceki dönem aynı uzunlukta; aralık hataları gün sonu raporlarıyla aynı.
+
+## Para raporu erişimi (2026-11-30, süreç denetimi bulgu 64)
+
+Para raporları ve para alanları veri izinlerine **ek olarak** parayı yöneten kullanıcı ister: `Payments.Create` (ödeme alma) **ya da** `CashRegisters.Read` (kasa). Kural tek yer: `Application/Reports/Access/FinanceReportAccess`; API'de ek politika `Reports_Finance` (gün sonu `daily-transactions*` ve `cash-summary*`, `payments*`, `outstanding-balances*`), rapor merkezi ve performans raporlarında para bölümleri aynı kuralla `null` döner. Hekim (Veteriner) varsayılan olarak ikisini de almaz; Bugün ve hasta kartındaki ücret/ödeme özeti `Payments.Read` ile açık kalır. Yetkisizlik **403**.

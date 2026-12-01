@@ -228,7 +228,7 @@ public sealed class PetSearchRunner
             }
         }
 
-        var overdueWindow = VaccinationDueRule.OverdueWindow(utcNow);
+        var overdueWindow = VaccinationDueRule.OverdueWindow(utcNow, VaccinationOverdueScope.All);
 
         Dictionary<Guid, List<PetSearchMatchDto>> Group(string type, IReadOnlyList<PetSearchMatchRow> rows)
         {

@@ -1,4 +1,5 @@
 using Backend.Veteriner.Application.Auth;
+using Backend.Veteriner.Application.Charges.Specs;
 using Backend.Veteriner.Application.ChargeSuggestions.Specs;
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Clinics.Access;
@@ -50,6 +51,7 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
     private readonly IReadRepository<ImagingRecord> _imaging;
     private readonly IReadRepository<Payment> _payments;
     private readonly IReadRepository<ChargeSuggestion> _chargeSuggestions;
+    private readonly IReadRepository<Domain.Charges.Charge> _charges;
     private readonly ICurrentUserPermissionChecker _permissionChecker;
 
     public GetExaminationRelatedSummaryQueryHandler(
@@ -72,6 +74,7 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
         IReadRepository<ImagingRecord> imaging,
         IReadRepository<Payment> payments,
         IReadRepository<ChargeSuggestion> chargeSuggestions,
+        IReadRepository<Domain.Charges.Charge> charges,
         ICurrentUserPermissionChecker permissionChecker)
     {
         _tenantContext = tenantContext;
@@ -93,6 +96,7 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
         _imaging = imaging;
         _payments = payments;
         _chargeSuggestions = chargeSuggestions;
+        _charges = charges;
         _permissionChecker = permissionChecker;
     }
 
@@ -166,8 +170,12 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
             new ImagingForExaminationRelatedSpec(tenantId, clinicId, examinationId, take), ct);
         var pays = !CanRead(PetRecordKind.Payment) ? [] : await _payments.ListAsync(
             new PaymentsForExaminationRelatedSpec(tenantId, clinicId, examinationId, take), ct);
-        int? pendingChargeCount = !_permissionChecker.HasPermission(PermissionCatalog.Charges.Read) ? null : await _chargeSuggestions.CountAsync(
+        var canReadCharges = _permissionChecker.HasPermission(PermissionCatalog.Charges.Read);
+        int? pendingChargeCount = !canReadCharges ? null : await _chargeSuggestions.CountAsync(
             new PendingChargeSuggestionsForExaminationSpec(tenantId, clinicId, examinationId), ct);
+        // Kesinleştirme kontrolü: muayeneye ücret yazıldı mı (ADR-056 K4); bekleyen kalem ayrı sayılır.
+        int? chargeCount = !canReadCharges ? null : await _charges.CountAsync(
+            new ActiveChargesForExaminationSpec(tenantId, clinicId, examinationId), ct);
 
         var clinicIds = new HashSet<Guid>();
         foreach (var t in treatments) clinicIds.Add(t.ClinicId);
@@ -297,7 +305,8 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
             vaccDtos,
             imagingDtos,
             payDtos,
-            pendingChargeCount);
+            pendingChargeCount,
+            chargeCount);
 
         return Result<ExaminationRelatedSummaryDto>.Success(dto);
     }

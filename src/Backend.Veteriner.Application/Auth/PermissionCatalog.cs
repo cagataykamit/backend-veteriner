@@ -73,6 +73,9 @@ public static class PermissionCatalog
 
         /// <summary>Yumuşak silme, "Silinenler" listesi ve geri yükleme (ADR-054 K8).</summary>
         public const string Delete = "Clients.Delete";
+
+        /// <summary>KVKK silme talebi için geri alınamaz anonimleştirme ve önizlemesi (ADR-055 K7).</summary>
+        public const string Anonymize = "Clients.Anonymize";
     }
 
     public static class Pets
@@ -107,6 +110,9 @@ public static class PermissionCatalog
         public const string NoShow = "Appointments.NoShow";
         public const string Complete = "Appointments.Complete";
         public const string Reschedule = "Appointments.Reschedule";
+
+        /// <summary>Gerekçeyle çakışan, çift, mesai dışı ya da kapalı günde randevu (süreç denetimi bulgu 5/52).</summary>
+        public const string Override = "Appointments.Override";
     }
 
     public static class Dashboard
@@ -406,6 +412,7 @@ public static class PermissionCatalog
         new(Clients.Create, "Müşteri oluşturma yetkisi", "Clients"),
         new(Clients.Update, "Müşteri bilgilerini güncelleme yetkisi", "Clients"),
         new(Clients.Delete, "Müşteriyi silme, silinenleri görme ve geri yükleme yetkisi", "Clients"),
+        new(Clients.Anonymize, "KVKK silme talebi için müşteri ve hayvanlarını anonimleştirme yetkisi (geri alınamaz)", "Clients"),
 
         new(Pets.Read, "Hayvan kayıtlarını listeleme ve görüntüleme yetkisi", "Pets"),
         new(Pets.Create, "Hayvan kaydı oluşturma yetkisi", "Pets"),
@@ -426,6 +433,7 @@ public static class PermissionCatalog
         new(Appointments.NoShow, "Randevulu hastanın gelmediğini işaretleme ve geri alma yetkisi", "Appointments"),
         new(Appointments.Complete, "Planlanmış randevuyu tamamlama yetkisi", "Appointments"),
         new(Appointments.Reschedule, "Planlanmış randevuyu yeniden zamanlama yetkisi", "Appointments"),
+        new(Appointments.Override, "Gerekçe yazarak çakışan, çift, mesai dışı ya da kapalı günde randevu kaydetme yetkisi", "Appointments"),
 
         new(Dashboard.Read, "Klinik paneli özet dashboard verilerini görüntüleme yetkisi", "Dashboard"),
 

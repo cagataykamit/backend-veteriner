@@ -57,6 +57,21 @@ public sealed class Appointment : AggregateRoot, IClinicScoped, ITenantOwned, IC
     public Guid? ImportBatchId { get; private set; }
 
     /// <summary>
+    /// Yetkili kullanıcının gerekçeyle aştığı planlama kuralları (süreç denetimi bulgu 5/52); takvimde işaretli görünür. Yalnız
+    /// <see cref="ApplyScheduleOverride"/> ile değişir; randevu kurallara uyan bir saate taşınınca temizlenir.
+    /// </summary>
+    public AppointmentRuleOverrides OverriddenRules { get; private set; }
+
+    /// <summary>Aşma gerekçesi; yalnız <see cref="OverriddenRules"/> boş değilken dolu.</summary>
+    public string? OverrideReason { get; private set; }
+
+    public Guid? OverriddenByUserId { get; private set; }
+    public DateTime? OverriddenAtUtc { get; private set; }
+
+    public const int OverrideReasonMinLength = 5;
+    public const int OverrideReasonMaxLength = 500;
+
+    /// <summary>
     /// Başarılı domain mutasyon sayacı; optimistic concurrency token.
     /// Yeni kayıt 0 ile başlar; ilk başarılı mutasyon 1 üretir.
     /// </summary>
@@ -69,6 +84,39 @@ public sealed class Appointment : AggregateRoot, IClinicScoped, ITenantOwned, IC
 
     public static bool IsValidDurationMinutes(int value)
         => value >= MinDurationMinutes && value <= MaxDurationMinutes;
+
+    /// <summary>
+    /// Planlama denetiminin sonucunu yazar: aşılan kural yoksa iz temizlenir; varsa gerekçe zorunludur. Aynı kurallar aynı
+    /// gerekçeyle yeniden yazılırsa kim/ne zaman değişmez (düzenlemede taşınan aşma).
+    /// </summary>
+    public Result ApplyScheduleOverride(AppointmentRuleOverrides rules, string? reason, Guid? userId, DateTime utcNow)
+    {
+        if (rules == AppointmentRuleOverrides.None)
+        {
+            OverriddenRules = AppointmentRuleOverrides.None;
+            OverrideReason = null;
+            OverriddenByUserId = null;
+            OverriddenAtUtc = null;
+            return Result.Success();
+        }
+
+        var text = reason?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length < OverrideReasonMinLength || text.Length > OverrideReasonMaxLength)
+        {
+            return Result.Failure(
+                "Appointments.Validation",
+                $"Kuralı aşma gerekçesi {OverrideReasonMinLength}-{OverrideReasonMaxLength} karakter olmalıdır.");
+        }
+
+        if (OverriddenRules == rules && OverrideReason == text)
+            return Result.Success();
+
+        OverriddenRules = rules;
+        OverrideReason = text;
+        OverriddenByUserId = userId;
+        OverriddenAtUtc = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return Result.Success();
+    }
 
     /// <summary>Yeni randevu; <paramref name="initialStatus"/> verilmezse <see cref="AppointmentStatus.Scheduled"/>.</summary>
     public Appointment(

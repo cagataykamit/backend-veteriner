@@ -43,7 +43,7 @@ public static class ImportRules
 
     // Telefon / e-posta (K5)
     public static readonly ImportRule PhoneInvalid = new("Imports.PhoneInvalid", ImportIssueSeverity.Warning,
-        "Telefon Türkiye cep numarası biçiminde değil; telefonsuz aktarılacak.");
+        "Telefon Türkiye cep numarası biçiminde değil; telefon alanı boş kalacak, numara müşteri notuna yazılacak.");
     public static readonly ImportRule EmailInvalid = new("Imports.EmailInvalid", ImportIssueSeverity.Warning,
         "E-posta adresi geçersiz; e-postasız aktarılacak.");
 
@@ -64,8 +64,9 @@ public static class ImportRules
         "Uygulanmış aşının uygulama tarihi gelecekte olamaz.");
     public static readonly ImportRule DueNotAfterApplied = new("Vaccinations.DueAtMustBeAfterAppliedAt", ImportIssueSeverity.Error,
         "Sonraki aşı tarihi uygulama tarihinden sonra olmalıdır.");
-    public static readonly ImportRule DueTooFarInFuture = new("Vaccinations.DueTooFarInFuture", ImportIssueSeverity.Error,
-        "Sonraki aşı tarihi en fazla 5 yıl ileriye girilebilir.");
+    // Uyarı (2026-11-30, K-21): çok ileri sonraki tarih yüzünden yapılmış aşının kendisi düşmez; yalnız sonraki tarih alınmaz.
+    public static readonly ImportRule DueTooFarInFuture = new("Vaccinations.DueTooFarInFuture", ImportIssueSeverity.Warning,
+        "Sonraki aşı tarihi 5 yıldan ileride; sonraki tarih alınmadı, aşı aktarılacak.");
     public static readonly ImportRule AppliedBeforeBirth = new("Imports.AppliedBeforeBirth", ImportIssueSeverity.Warning,
         "Uygulama tarihi hastanın doğum tarihinden önce.");
 
@@ -128,6 +129,13 @@ public static class ImportRules
         "Telefon ve e-posta yok; aynı adlı bir müşteri zaten var. Ayırt edilemediği için yeni müşteri oluşacak.");
     public static readonly ImportRule DuplicateVaccination = new("Imports.DuplicateVaccination", ImportIssueSeverity.Info,
         "Aynı hasta, aynı aşı ve aynı uygulama günü için kayıt zaten var; bu satır atlanacak.");
+    public static readonly ImportRule ScheduledVaccinationOverdue = new("Imports.ScheduledVaccinationOverdue", ImportIssueSeverity.Info,
+        "Eski programda yapılmamış ve tarihi geçmiş aşı: gecikmiş planlı aşı olarak aktarılacak.");
+    public static readonly ImportRule PlannedVaccineCovered = new("Imports.PlannedVaccineCovered", ImportIssueSeverity.Info,
+        "Bu aşı Vetinity'de planlanan günde ya da sonrasında yapılmış veya aynı güne planlanmış; plan yeniden aktarılmayacak.");
+    /// <summary>Dosya dönüştürücüsünün kaynakta görüp aktarmadığı satır; mesaj satırdaki nedendir (hiçbir kayıt sessizce düşmez).</summary>
+    public static readonly ImportRule SourceRowNotTransferred = new("Imports.SourceRowNotTransferred", ImportIssueSeverity.Info,
+        "Eski programdaki kayıt aktarılmayacak.");
 
     /// <summary>E-vet dönüştürücüsünün ayırt edemediği hasta bağlantısı (<c>HayvanNo</c>): bu önek + aday protokoller.</summary>
     public const string AmbiguousPetReferencePrefix = "Belirsiz: ";
@@ -153,6 +161,8 @@ public static class ImportRules
     // Açık bakiye (müşteri; ADR-048 T3)
     public static readonly ImportRule AmountInvalid = new("Imports.AmountInvalid", ImportIssueSeverity.Warning,
         "Tutar okunamadı (örnek: 1.250,50); tutar aktarılmayacak.");
+    public static readonly ImportRule BalanceMergedFromDuplicate = new("Imports.BalanceMergedFromDuplicate", ImportIssueSeverity.Info,
+        "Dosyadaki mükerrer kartın bakiyesi aynı müşterinin bakiyesine eklendi.");
     public static readonly ImportRule BalanceNotAppliedToExisting = new("Imports.BalanceNotAppliedToExisting", ImportIssueSeverity.Info,
         "Müşteri mevcut bir kayıtla eşleşti veya dosyada tekrar ediyor; bakiye eklenmeyecek (mevcut bilgi değişmez).");
     public static readonly ImportRule BalanceDateIgnored = new("Imports.BalanceDateIgnored", ImportIssueSeverity.Warning,
@@ -267,7 +277,7 @@ public static class ImportRules
     [
         ValueSkipped, ParentSkipped, AmbiguousPetSkipped, PetMergedByChoice, OwnerlessPetSkipped, ShortNameCustomerSkipped, ClinicalRecordEmpty, BlankExaminationSameDay,
         DuplicateInFile, DuplicateVaccination, DuplicateClinicalRecord, ClinicalRecordImportedBefore, DuplicateAccountEntry, DuplicateAppointment,
-        PastAppointmentSkipped,
+        PastAppointmentSkipped, PlannedVaccineCovered, SourceRowNotTransferred,
     ];
 
     /// <summary>
@@ -275,7 +285,7 @@ public static class ImportRules
     /// <c>overlap.alreadyExists</c>, <c>Match</c> eylemli satırlara ilk atlama nedeni bunlardan biri olan satırları ekler.
     /// </summary>
     public static IReadOnlyList<ImportRule> AlreadyExistsReasons { get; } =
-        [DuplicateVaccination, ClinicalRecordImportedBefore, DuplicateAccountEntry, DuplicateAppointment];
+        [DuplicateVaccination, PlannedVaccineCovered, ClinicalRecordImportedBefore, DuplicateAccountEntry, DuplicateAppointment];
 }
 
 /// <summary>Satır sorunları listesinin (<c>IssuesJson</c>) serileştirilmesi; tek yer.</summary>

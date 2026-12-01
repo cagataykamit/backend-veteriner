@@ -67,6 +67,27 @@ Yanıt **204**.
 |---|---|---|
 | `Clients.NotFound` | 404 | |
 | `Clients.RestoreConflict` | 409 | Aynı e-posta + telefon, ad + e-posta ya da ad + telefonla aktif müşteri var. Ek: `conflictingClientId` |
+| `Clients.Anonymized` | 409 | Müşteri KVKK talebiyle anonimleştirildi; geri yüklenemez (`CLIENT_ANONYMIZATION_API_CONTRACT.md`) |
+
+### `GET /api/v1/clients/{id}/deletion-check`
+
+İzin: `Clients.Delete`. Silme penceresi açılırken engelleri **silmeye basmadan önce** gösterir (süreç denetimi bulgu 53). Engeller `DELETE` ile aynı okuyucudan gelir; karar yine `DELETE`'tedir.
+
+```json
+{
+  "canDelete": false,
+  "reasons": ["OpenAccount", "FutureAppointments"],
+  "activeHospitalizationCount": 0,
+  "openVisitCount": 0,
+  "futureAppointmentCount": 1,
+  "outstandingAmount": 300.00,
+  "nextAppointmentAtUtc": "2026-12-01T07:00:00Z",
+  "openErasureRequestId": "guid | null"
+}
+```
+
+- `outstandingAmount`: kalanı olan ücretlerin toplamı; tahsis edilmemiş ödeme ve kredi `OpenAccount` nedenine girer ama bu tutara girmez.
+- `openErasureRequestId`: müşterinin en eski açık KVKK silme talebi. Panel bu durumda yumuşak silme yerine anonimleştirme aracına yönlendirir.
 
 ### `GET /api/v1/clients/deleted`
 

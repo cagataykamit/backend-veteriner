@@ -6,7 +6,10 @@ using Backend.Veteriner.Domain.Vaccinations;
 
 namespace Backend.Veteriner.Application.Examinations.Contracts.Dtos;
 
-/// <summary><see cref="PendingChargeCount"/>: muayeneye bağlı "ücret bekliyor" kalemi sayısı (ADR-018); <c>Charges.Read</c> yoksa <c>null</c>.</summary>
+/// <summary>
+/// <see cref="PendingChargeCount"/>: muayeneye bağlı "ücret bekliyor" kalemi sayısı (ADR-018); <see cref="ChargeCount"/>: muayeneye bağlı iptal
+/// edilmemiş ücret sayısı (ADR-056 K4; ikisi de sıfırsa kesinleştirme "ücret yok" uyarısı verir). <c>Charges.Read</c> yoksa ikisi de <c>null</c>.
+/// </summary>
 public sealed record ExaminationRelatedSummaryDto(
     Guid ExaminationId,
     Guid PetId,
@@ -21,7 +24,8 @@ public sealed record ExaminationRelatedSummaryDto(
     IReadOnlyList<ExaminationRelatedVaccinationItemDto> Vaccinations,
     IReadOnlyList<ExaminationRelatedImagingItemDto> Imaging,
     IReadOnlyList<ExaminationRelatedPaymentItemDto> Payments,
-    int? PendingChargeCount = null);
+    int? PendingChargeCount = null,
+    int? ChargeCount = null);
 
 public sealed record ExaminationRelatedTreatmentItemDto(
     Guid Id,

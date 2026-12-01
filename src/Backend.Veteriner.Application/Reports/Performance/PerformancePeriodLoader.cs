@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Reports.Access;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Reports.Appointments;
@@ -55,11 +56,12 @@ internal sealed class PerformancePeriodLoader
         var toUtcInclusive = filter.ToUtcExclusive.AddTicks(-1);
 
         DailyTransactionTotalsDto? charges = null;
-        if (_permissions.HasPermission(PermissionCatalog.Payments.Read) && _permissions.HasPermission(PermissionCatalog.Charges.Read))
+        if (_permissions.HasPermission(PermissionCatalog.Payments.Read) && _permissions.HasPermission(PermissionCatalog.Charges.Read)
+            && FinanceReportAccess.IsAllowed(_permissions))
             charges = (await _transactions.ReadAsync(filter, 0, 0, ct)).Totals;
 
         PerformanceCashDto? cash = null;
-        if (_permissions.HasPermission(PermissionCatalog.Payments.Read))
+        if (_permissions.HasPermission(PermissionCatalog.Payments.Read) && FinanceReportAccess.IsAllowed(_permissions))
         {
             var summary = await CashSummaryLoader.LoadAsync(_cashEvents, filter, from, to, ct);
             if (!summary.IsSuccess)

@@ -288,6 +288,7 @@ public sealed class CreateVaccinationCommandHandler : IRequestHandler<CreateVacc
                 LateEntryReason: request.LateEntryReason,
                 request.RequestId,
                 request.BatchId,
-                vaccinationId),
+                vaccinationId,
+                OfferShortageConfirmation: false),
             ct);
 }

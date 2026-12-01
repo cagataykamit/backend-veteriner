@@ -646,6 +646,21 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<DateTime?>("OverriddenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("OverriddenByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("OverriddenRules")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTime?>("OwnerConfirmedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -1002,6 +1017,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("HospitalizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LastEmailedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LastEmailedByUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("PetId")
@@ -2569,6 +2590,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateTime?>("AnonymizedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AnonymizedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("BillingAddressLine")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -3003,6 +3030,42 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ClinicAppointmentSettings", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicChargeSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DefaultExaminationFeeProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClinicId");
+
+                    b.HasIndex("DefaultExaminationFeeProductId");
+
+                    b.HasIndex("TenantId", "ClinicId")
+                        .IsUnique();
+
+                    b.ToTable("ClinicChargeSettings", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicKvkkFormTemplate", b =>
@@ -4419,6 +4482,149 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Hospitalizations.HospitalizationMedicationDose", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AdministrationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("HospitalizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("PerformedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("PerformedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ScheduledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SkipReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("VoidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("VoidedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdministrationId")
+                        .HasFilter("[AdministrationId] IS NOT NULL");
+
+                    b.HasIndex("OrderId", "ScheduledAtUtc")
+                        .IsUnique()
+                        .HasFilter("[VoidedAtUtc] IS NULL");
+
+                    b.HasIndex("TenantId", "HospitalizationId");
+
+                    b.ToTable("HospitalizationMedicationDoses", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Hospitalizations.HospitalizationMedicationOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("DoseQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("DoseText")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("EndsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FirstDoseAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("HospitalizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("IntervalHours")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("PetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("Route")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StopReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("StoppedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("StoppedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HospitalizationId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("TenantId", "HospitalizationId");
+
+                    b.ToTable("HospitalizationMedicationOrders", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Hospitalizations.HospitalizationRoom", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5233,6 +5439,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<bool>("InterpretationRequired")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("LabTestDefinitionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
@@ -5335,6 +5544,56 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.HasIndex("LabResultId", "ParameterKey");
 
                     b.ToTable("LabResultLines", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.LabResults.LabTestDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("CopiedFromId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("ServiceProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[TenantId] IS NULL AND [Code] IS NOT NULL");
+
+                    b.HasIndex("ServiceProductId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("LabTestDefinitions", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.Legal.LegalAcceptance", b =>
@@ -6045,8 +6304,16 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateTime?>("AnonymizedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date");
+
+                    b.Property<bool>("BirthDateIsApproximate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Breed")
                         .HasMaxLength(150)
@@ -6087,10 +6354,8 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<bool>("IsNeutered")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
+                    b.Property<bool?>("IsNeutered")
+                        .HasColumnType("bit");
 
                     b.Property<string>("MicrochipNumber")
                         .HasMaxLength(50)
@@ -6478,6 +6743,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<Guid>("ClinicId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CountRequiredSinceUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<decimal>("MinimumStockLevel")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -6600,6 +6868,69 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClinicId");
+
+                    b.HasIndex("TenantId", "ClinicId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCounts_OpenDraftPerClinic")
+                        .HasFilter("[Status] = 0");
+
+                    b.HasIndex("TenantId", "ClinicId", "CreatedAtUtc");
+
+                    b.ToTable("StockCounts", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6655,6 +6986,10 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
                     b.Property<Guid?>("ReversesMovementId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ShortageQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -7142,6 +7477,11 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<int>("FreeMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -7152,6 +7492,11 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("PriceLockMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<Guid>("SalesPartnerId")
                         .HasColumnType("uniqueidentifier");
@@ -7196,6 +7541,16 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<decimal>("DiscountPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("FreeMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("PriceLockMonths")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<DateTime>("RedeemedAtUtc")
                         .HasColumnType("datetime2");
@@ -7732,11 +8087,21 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<DateTime?>("CancelledAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("ComplimentaryUntilUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("LockedMonthlyPrices")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int>("PlanCode")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("PriceLockUntilUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -7871,6 +8236,13 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("ServiceProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ServiceQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -9285,6 +9657,66 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicChargeSettings", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultExaminationFeeProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.OwnsMany("Backend.Veteriner.Domain.Clinics.ReasonExaminationFee", "ReasonFees", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<Guid>("AppointmentReasonId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("ClinicChargeSettingsId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("AppointmentReasonId");
+
+                            b1.HasIndex("ProductId");
+
+                            b1.HasIndex("ClinicChargeSettingsId", "AppointmentReasonId")
+                                .IsUnique();
+
+                            b1.ToTable("ClinicReasonExaminationFees", (string)null);
+
+                            b1.HasOne("Backend.Veteriner.Domain.Appointments.AppointmentReason", null)
+                                .WithMany()
+                                .HasForeignKey("AppointmentReasonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+
+                            b1.WithOwner()
+                                .HasForeignKey("ClinicChargeSettingsId");
+
+                            b1.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                                .WithMany()
+                                .HasForeignKey("ProductId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+                        });
+
+                    b.Navigation("ReasonFees");
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Clinics.ClinicKvkkFormTemplate", b =>
                 {
                     b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
@@ -9501,6 +9933,29 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.Hospitalizations.HospitalizationMedicationDose", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Hospitalizations.HospitalizationMedicationOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Hospitalizations.HospitalizationMedicationOrder", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Hospitalizations.Hospitalization", null)
+                        .WithMany()
+                        .HasForeignKey("HospitalizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Hospitalizations.HospitalizationRoom", b =>
                 {
                     b.HasOne("Backend.Veteriner.Domain.Hospitalizations.HospitalizationWard", null)
@@ -9553,6 +10008,101 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasForeignKey("LabResultId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.LabResults.LabTestDefinition", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.OwnsMany("Backend.Veteriner.Domain.LabResults.LabTestParameter", "Parameters", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<string>("Code")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("nvarchar(50)");
+
+                            b1.Property<Guid>("LabTestDefinitionId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("nvarchar(200)");
+
+                            b1.Property<decimal?>("ReferenceHigh")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)");
+
+                            b1.Property<decimal?>("ReferenceLow")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)");
+
+                            b1.Property<int>("SortOrder")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("Unit")
+                                .HasMaxLength(50)
+                                .HasColumnType("nvarchar(50)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LabTestDefinitionId");
+
+                            b1.ToTable("LabTestParameters", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LabTestDefinitionId");
+                        });
+
+                    b.OwnsMany("Backend.Veteriner.Domain.LabResults.LabTestReferenceRange", "SpeciesRanges", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<decimal?>("High")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)");
+
+                            b1.Property<Guid>("LabTestDefinitionId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal?>("Low")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)");
+
+                            b1.Property<string>("ParameterCode")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("nvarchar(50)");
+
+                            b1.Property<Guid>("SpeciesId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LabTestDefinitionId");
+
+                            b1.ToTable("LabTestReferenceRanges", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LabTestDefinitionId");
+                        });
+
+                    b.Navigation("Parameters");
+
+                    b.Navigation("SpeciesRanges");
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.OwnerExplanations.OwnerExplanation", b =>
@@ -9760,6 +10310,76 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockCount", b =>
+                {
+                    b.HasOne("Backend.Veteriner.Domain.Clinics.Clinic", null)
+                        .WithMany()
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("Backend.Veteriner.Domain.Products.StockCountLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid?>("AppliedMovementId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid?>("BatchId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<DateTime?>("CountedAtUtc")
+                                .HasColumnType("datetime2");
+
+                            b1.Property<Guid?>("CountedByUserId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal?>("CountedQuantity")
+                                .HasPrecision(18, 3)
+                                .HasColumnType("decimal(18,3)");
+
+                            b1.Property<decimal>("ExpectedQuantity")
+                                .HasPrecision(18, 3)
+                                .HasColumnType("decimal(18,3)");
+
+                            b1.Property<DateOnly?>("ExpiryDate")
+                                .HasColumnType("date");
+
+                            b1.Property<bool>("IsFoundBatch")
+                                .HasColumnType("bit");
+
+                            b1.Property<string>("LotNumber")
+                                .HasMaxLength(100)
+                                .HasColumnType("nvarchar(100)");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<Guid>("StockCountId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ProductId");
+
+                            b1.HasIndex("StockCountId");
+
+                            b1.ToTable("StockCountLines", (string)null);
+
+                            b1.HasOne("Backend.Veteriner.Domain.Products.Product", null)
+                                .WithMany()
+                                .HasForeignKey("ProductId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+
+                            b1.WithOwner()
+                                .HasForeignKey("StockCountId");
+                        });
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Backend.Veteriner.Domain.Products.StockMovement", b =>

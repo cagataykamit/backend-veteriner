@@ -33,6 +33,12 @@ public sealed class StockMovement : IClinicScoped, ITenantOwned
     public decimal? BatchBalanceAfter { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
+    /// <summary>
+    /// Yalnız stoktan fazla uygulamada (ADR-056 K6): hareket anında eldeki miktarı aşan kısım. Miktarın tamamı partisiz bakiyeden düşülür;
+    /// ürün "sayım gerekli" olur. Raporlarda görünür.
+    /// </summary>
+    public decimal? ShortageQuantity { get; private set; }
+
     public Product? Product { get; private set; }
     public StockBatch? Batch { get; private set; }
 
@@ -90,6 +96,16 @@ public sealed class StockMovement : IClinicScoped, ITenantOwned
         Batch = batch;
         BatchId = batch.Id;
         BatchBalanceAfter = batch.RemainingQuantity;
+    }
+
+    public void MarkShortage(decimal shortageQuantity)
+    {
+        if (shortageQuantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(shortageQuantity), "Eksik miktar sıfırdan büyük olmalıdır.");
+        if (MovementType != StockMovementType.Out || BatchId is not null)
+            throw new InvalidOperationException("Eksik miktar yalnız partisiz çıkış hareketinde tutulur.");
+
+        ShortageQuantity = shortageQuantity;
     }
 
     /// <summary>Geri alınabilir: yalnız yönü bilinen hareketler (Adjustment hedef sayımdır, Reversal tekrar geri alınmaz).</summary>

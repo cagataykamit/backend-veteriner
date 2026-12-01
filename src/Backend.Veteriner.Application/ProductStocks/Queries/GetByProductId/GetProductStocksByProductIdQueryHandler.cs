@@ -125,7 +125,9 @@ public sealed class GetProductStocksByProductIdQueryHandler
                 available < s.MinimumStockLevel,
                 s.UpdatedAtUtc,
                 available,
-                expired);
+                expired,
+                s.CountRequired,
+                s.CountRequiredSinceUtc);
         }).ToList();
 
         return Result<IReadOnlyList<ProductStockDto>>.Success(items);

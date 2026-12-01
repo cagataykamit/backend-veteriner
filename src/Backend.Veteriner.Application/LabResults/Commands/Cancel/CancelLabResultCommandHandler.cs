@@ -25,6 +25,7 @@ public sealed class CancelLabResultCommandHandler
     private readonly IReadRepository<Tenant> _tenants;
     private readonly IRepository<LabResult> _labResultsWrite;
     private readonly StoredFileAccessCloser _fileCloser;
+    private readonly IRepository<Domain.ChargeSuggestions.ChargeSuggestion> _chargeSuggestions;
     private readonly TimeProvider _timeProvider;
 
     public CancelLabResultCommandHandler(
@@ -35,8 +36,10 @@ public sealed class CancelLabResultCommandHandler
         IReadRepository<Tenant> tenants,
         IRepository<LabResult> labResultsWrite,
         StoredFileAccessCloser fileCloser,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IRepository<Domain.ChargeSuggestions.ChargeSuggestion> chargeSuggestions)
     {
+        _chargeSuggestions = chargeSuggestions;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _clientContext = clientContext;
@@ -91,6 +94,12 @@ public sealed class CancelLabResultCommandHandler
         await _fileCloser.MarkOwnerFilesDeletedAsync(
             tenantId, StoredFileOwnerType.LabResult, existing.Id, userId, existing.CancelledAtUtc!.Value, ct);
         existing.SetExpectedRowVersion(expectedRowVersion);
+
+        // Lab ücreti bekleyen kalemi istemle birlikte düşer (ADR-018 K6, ADR-056 K5); çevrilmiş kalem değişmez.
+        var suggestion = await _chargeSuggestions.FirstOrDefaultAsync(
+            new ChargeSuggestions.Specs.ChargeSuggestionBySourceForUpdateSpec(tenantId, Domain.ChargeSuggestions.ChargeSuggestion.LabResultSource, existing.Id), ct);
+        if (suggestion is not null && suggestion.CancelForVoidedSource(userId, utcNow))
+            await _chargeSuggestions.UpdateAsync(suggestion, ct);
 
         try
         {

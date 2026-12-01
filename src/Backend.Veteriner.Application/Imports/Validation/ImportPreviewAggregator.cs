@@ -351,6 +351,23 @@ public static class ImportPreviewAggregator
             items.Count > MaxBalanceDifferenceItems);
     }
 
+    /// <summary>
+    /// Yeni oluşacak (<c>Create</c>) müşterilere açılacak devir: artı bakiye devir borcu, eksi devir alacağı (§12.5). Mükerrer kartın bakiyesi
+    /// ilk karta eklenmiştir; eşleşen müşterinin farkı ayrıca <see cref="BalanceDifferences"/>.
+    /// </summary>
+    public static ImportOpeningBalancesDto OpeningBalances(IEnumerable<string?> customerNormalizedJson)
+    {
+        var balances = customerNormalizedJson
+            .Select(json => ImportNormalizedJson.Parse(ImportTable.Customers, json) as ImportNormalizedCustomer)
+            .Where(c => c is { Action: ImportRowAction.Create, OpeningBalance: { } b } && b != 0)
+            .Select(c => c!.OpeningBalance!.Value)
+            .ToList();
+        return balances.Count == 0
+            ? ImportOpeningBalancesDto.None
+            : new ImportOpeningBalancesDto(
+                balances.Count(b => b > 0), balances.Where(b => b > 0).Sum(), balances.Count(b => b < 0), -balances.Where(b => b < 0).Sum());
+    }
+
     /// <summary>Bloklayan eşlenmemiş değer kodları (tür/aşı) — yalnız satırı olanlar.</summary>
     public static IReadOnlyList<string> BlockingCodes(IReadOnlyList<ImportUnmappedValueDto> unmapped)
         => unmapped

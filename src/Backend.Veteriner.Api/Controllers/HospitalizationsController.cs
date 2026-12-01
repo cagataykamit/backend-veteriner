@@ -12,6 +12,7 @@ using Backend.Veteriner.Application.Hospitalizations.Commands.Create;
 using Backend.Veteriner.Application.Hospitalizations.Commands.Discharge;
 using Backend.Veteriner.Application.Hospitalizations.Commands.Update;
 using Backend.Veteriner.Application.Hospitalizations.Contracts.Dtos;
+using Backend.Veteriner.Application.Hospitalizations.Medication;
 using Backend.Veteriner.Application.Hospitalizations.Queries.GetById;
 using Backend.Veteriner.Application.Hospitalizations.Queries.GetList;
 using Backend.Veteriner.Domain.Shared;
@@ -202,4 +203,92 @@ public sealed class HospitalizationsController : ControllerBase
             ct);
         return result.ToActionResult(this);
     }
+
+    /// <summary>Günlük uygulama çizelgesi (süreç denetimi bulgu 38): talimatlar ve günün planlı/uygulanan/atlanan dozları. Bkz. HOSPITALIZATION_MODEL_API_CONTRACT.md §12.</summary>
+    [HttpGet("{id:guid}/medication-chart")]
+    [Authorize(Policy = PermissionCatalog.Hospitalizations.Read)]
+    [ProducesResponseType(typeof(MedicationChartDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetMedicationChart([FromRoute] Guid id, [FromQuery] DateOnly? date, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(new GetHospitalizationMedicationChartQuery(id, date), ct)).ToActionResult(this);
+    }
+
+    /// <summary>Yatışa ilaç/tedavi talimatı ekler (ilk doz, aralık, isteğe bağlı bitiş).</summary>
+    [HttpPost("{id:guid}/medication-orders")]
+    [Authorize(Policy = PermissionCatalog.Hospitalizations.Update)]
+    [ProducesResponseType(typeof(MedicationOrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateMedicationOrder([FromRoute] Guid id, [FromBody] CreateMedicationOrderBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(
+            new CreateMedicationOrderCommand(id, body.ProductId, body.Name, body.DoseQuantity, body.DoseText, body.Route, body.IntervalHours,
+                body.FirstDoseAtUtc, body.EndsAtUtc, body.Notes),
+            ct)).ToActionResult(this);
+    }
+
+    /// <summary>Talimatı gerekçeyle durdurur; sonraki planlı dozlar çizelgeden kalkar.</summary>
+    [HttpPost("{id:guid}/medication-orders/{orderId:guid}/stop")]
+    [Authorize(Policy = PermissionCatalog.Hospitalizations.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> StopMedicationOrder([FromRoute] Guid id, [FromRoute] Guid orderId, [FromBody] ReasonBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(new StopMedicationOrderCommand(id, orderId, body.Reason), ct)).ToActionResult(this);
+    }
+
+    /// <summary>Planlı doz uygulandı ya da gerekçeyle atlandı; stoklu üründe uygulama kaydı ve stok düşümü aynı işlemde.</summary>
+    [HttpPost("{id:guid}/medication-orders/{orderId:guid}/doses")]
+    [Authorize(Policy = PermissionCatalog.Hospitalizations.Update)]
+    [ProducesResponseType(typeof(MedicationSlotDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RecordMedicationDose([FromRoute] Guid id, [FromRoute] Guid orderId, [FromBody] RecordMedicationDoseBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(
+            new RecordMedicationDoseCommand(id, orderId, body.ScheduledAtUtc, body.Action, body.AdministeredAtUtc, body.BatchId, body.SkipReason, body.Note),
+            ct)).ToActionResult(this);
+    }
+
+    /// <summary>Yanlış doz kaydını gerekçeyle geri alır; bağlı uygulama iptal edilir ve stok geri verilir.</summary>
+    [HttpPost("{id:guid}/medication-doses/{doseId:guid}/void")]
+    [Authorize(Policy = PermissionCatalog.Hospitalizations.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> VoidMedicationDose([FromRoute] Guid id, [FromRoute] Guid doseId, [FromBody] ReasonBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(new VoidMedicationDoseCommand(id, doseId, body.Reason), ct)).ToActionResult(this);
+    }
+
+    public sealed record CreateMedicationOrderBody(
+        Guid? ProductId,
+        string? Name,
+        decimal? DoseQuantity,
+        string? DoseText,
+        [property: System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))] Backend.Veteriner.Domain.Administrations.AdministrationRoute? Route,
+        int IntervalHours,
+        DateTime FirstDoseAtUtc,
+        DateTime? EndsAtUtc,
+        string? Notes);
+
+    public sealed record RecordMedicationDoseBody(
+        DateTime ScheduledAtUtc,
+        [property: System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))] MedicationDoseAction Action,
+        DateTime? AdministeredAtUtc,
+        Guid? BatchId,
+        string? SkipReason,
+        string? Note);
+
+    public sealed record ReasonBody(string? Reason);
 }

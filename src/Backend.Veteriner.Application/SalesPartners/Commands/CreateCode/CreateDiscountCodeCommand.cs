@@ -14,7 +14,9 @@ public sealed record CreateDiscountCodeCommand(
     decimal CommissionPercent,
     DateTime? ValidFromUtc,
     DateTime? ValidUntilUtc,
-    int? MaxRedemptions)
+    int? MaxRedemptions,
+    int FreeMonths = 0,
+    int PriceLockMonths = 0)
     : IRequest<Result<DiscountCodeDto>>, IAuditableRequest, IIgnoreTenantWriteSubscriptionGuard
 {
     public string AuditAction => "DiscountCode.Create";

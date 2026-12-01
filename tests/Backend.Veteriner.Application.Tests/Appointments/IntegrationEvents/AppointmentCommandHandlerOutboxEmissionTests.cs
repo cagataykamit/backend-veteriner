@@ -36,6 +36,8 @@ public sealed class AppointmentCommandHandlerOutboxEmissionTests
     private readonly Mock<IReadRepository<Pet>> _pets = new();
     private readonly Mock<IReadRepository<Appointment>> _appointmentsRead = new();
 
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
+
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
         _appointmentsRead.Object,
@@ -327,6 +329,7 @@ public sealed class AppointmentCommandHandlerOutboxEmissionTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     private UpdateAppointmentCommandHandler CreateUpdateHandler()
@@ -343,6 +346,7 @@ public sealed class AppointmentCommandHandlerOutboxEmissionTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     private RescheduleAppointmentCommandHandler CreateRescheduleHandler()
@@ -357,6 +361,7 @@ public sealed class AppointmentCommandHandlerOutboxEmissionTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     private CancelAppointmentCommandHandler CreateCancelHandler()

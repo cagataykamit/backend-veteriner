@@ -15,6 +15,8 @@ public sealed class StockBatchResolver
     public const string InsufficientStockCode = "StockMovements.InsufficientStock";
     public const string NotFoundCode = "StockBatches.NotFound";
     public const string ExpiredCode = "StockBatches.Expired";
+    /// <summary>Kullanılabilir toplam yeter ama tek parti (ya da partisiz bakiye) yetmez: kayıt bölünmelidir; eksik stok değildir.</summary>
+    public const string SplitRequiredCode = "StockBatches.SplitRequired";
 
     private readonly IRepository<StockBatch> _batches;
 
@@ -67,19 +69,21 @@ public sealed class StockBatchResolver
         {
             var expired = candidates.Where(b => b.IsExpiredOn(excludeDay)).Sum(b => b.RemainingQuantity);
             var available = ExpiredStockReader.Available(quantityOnHand, expired);
-            return Result<StockBatch?>.Failure(
-                InsufficientStockCode,
-                available < quantity
-                    ? ShortfallMessage(available, expired)
-                    : "Kullanılabilir bakiye yeterli ancak hiçbir parti bu miktarı tek başına karşılamıyor; miktarı bölüp ayrı kayıt girin.");
+            return available < quantity
+                ? Result<StockBatch?>.Failure(InsufficientStockCode, ShortfallMessage(available, expired))
+                : Result<StockBatch?>.Failure(
+                    SplitRequiredCode,
+                    "Kullanılabilir bakiye yeterli ancak tek bir parti bu miktarı karşılamıyor; miktarı partilere bölüp ayrı kayıt girin.");
         }
 
         return Result<StockBatch?>.Failure(InsufficientStockCode, "Yeterli parti bakiyesi yok.");
     }
 
-    /// <summary>Yetersiz bakiye mesajı: kullanılabilir ve süresi geçmiş (hariç) miktar (M3-6).</summary>
+    /// <summary>Yetersiz bakiye mesajı: kullanılabilir miktar; süresi geçmiş miktar yalnız varsa söylenir (M3-6, süreç denetimi 26).</summary>
     private static string ShortfallMessage(decimal available, decimal expired)
-        => $"Yetersiz bakiye: kullanılabilir {Format(available)}, süresi geçmiş {Format(expired)} (hariç)";
+        => expired > 0
+            ? $"Yetersiz bakiye: kullanılabilir {Format(available)}, süresi geçmiş {Format(expired)} (hariç)"
+            : $"Yetersiz bakiye: kullanılabilir {Format(available)}";
 
     private static string Format(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 

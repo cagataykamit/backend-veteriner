@@ -279,13 +279,15 @@ public sealed class OutstandingBalancesReportIntegrationTests : IClassFixture<Cu
         await env.SeedChargeAsync(a, 10m);
         var anonymous = _factory.CreateClient();
         var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Clients.Read]);
-        var readOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Charges.Read]);
+        var readOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Charges.Read, PermissionCatalog.CashRegisters.Read]);
+        var veterinarianLike = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Charges.Read, PermissionCatalog.Payments.Read]);
 
         foreach (var suffix in new[] { "", "/export", "/export-xlsx" })
         {
             (await anonymous.GetAsync($"{Url}{suffix}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
             (await paymentsOnly.GetAsync($"{Url}{suffix}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await readOnly.GetAsync($"{Url}{suffix}")).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await veterinarianLike.GetAsync($"{Url}{suffix}")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "bulgu 64");
         }
 
         var ok = await readOnly.GetFromJsonAsync<OutstandingBalancesReportResultDto>(Url);

@@ -211,9 +211,9 @@ public sealed class ImportValueParsersTests
     [InlineData("Hayır", false, true)]
     [InlineData("H", false, true)]
     [InlineData("0", false, true)]
-    [InlineData("", false, true)]
-    [InlineData("belki", false, false)]
-    public void Neutered_Should_Parse_Common_Values(string input, bool value, bool recognized)
+    [InlineData("", null, true)]
+    [InlineData("belki", null, false)]
+    public void Neutered_Should_Parse_Common_Values(string input, bool? value, bool recognized)
     {
         ImportValueParsers.ParseNeutered(input).Should().Be((value, recognized));
     }

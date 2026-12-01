@@ -2,8 +2,10 @@ using Backend.Veteriner.Domain.Administrations;
 using Backend.Veteriner.Domain.Catalog;
 using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Examinations;
+using Backend.Veteriner.Domain.LabResults;
 using Backend.Veteriner.Domain.Products;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Treatments;
 
 namespace Backend.Veteriner.Domain.ChargeSuggestions;
 
@@ -30,6 +32,20 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
     /// </summary>
     public const string ExaminationPackageSource = "ExaminationPackage";
 
+    /// <summary>
+    /// Kaynak türü: hizmet kataloğundan seçilen tedavi (ADR-056 K3, süreç denetimi 16). Tedavi iptal edilirse bekleyen kalem düşer.
+    /// </summary>
+    public const string TreatmentSource = "Treatment";
+
+    /// <summary>
+    /// Kaynak türü: muayene ücreti (ADR-056 K4, süreç denetimi 29). Muayeneyle aynı işlemde klinik ücret kuralından (<c>ClinicChargeSettings</c>) doğar;
+    /// muayenede en çok bir bekleyen ücret kalemi olur. Ücret değiştirilince bekleyen kalem düşer ve yenisi doğar (<see cref="SourceId"/> = <see cref="Id"/>).
+    /// </summary>
+    public const string ExaminationFeeSource = "ExaminationFee";
+
+    /// <summary>Kaynak türü: ücret hizmetine bağlı lab test tanımından istem (ADR-056 K5, süreç denetimi 29). İstem iptal edilince bekleyen kalem düşer.</summary>
+    public const string LabResultSource = "LabResult";
+
     public const string PackageUnit = "Paket";
 
     public const int MaxSourceTypeLength = 50;
@@ -38,6 +54,8 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
     public const string AlreadyConvertedCode = "ChargeSuggestions.AlreadyConverted";
     public const string AlreadyWaivedCode = "ChargeSuggestions.AlreadyWaived";
     public const string SourceVoidedCode = "ChargeSuggestions.SourceAlreadyVoided";
+    /// <summary>Fiyatsız kalem toplu çevrilemez; tutar tek tek girilir (ADR-056 K1).</summary>
+    public const string PriceRequiredCode = "ChargeSuggestions.PriceRequired";
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid TenantId { get; private set; }
@@ -187,6 +205,86 @@ public sealed class ChargeSuggestion : AggregateRoot, IClinicScoped, ITenantOwne
         };
         suggestion.SourceId = suggestion.Id;
         return Result<ChargeSuggestion>.Success(suggestion);
+    }
+
+    /// <summary>Muayene ücreti kalemi (miktar 1); fiyat hizmet kataloğundan. Bedelsiz hizmet kalem doğurmaz (çağıran <see cref="IsChargeable(Product)"/> ile denetler).</summary>
+    public static Result<ChargeSuggestion> ForExaminationFee(Examination examination, Product service, DateTime nowUtc)
+    {
+        if (service.Kind != ProductKind.Service || examination.TenantId != service.TenantId)
+            return Result<ChargeSuggestion>.Failure("ChargeSuggestions.Validation", "Muayene ücreti yalnız kiracının hizmet ürünüyle oluşur.");
+
+        var occurredAtUtc = NormalizeUtc(nowUtc);
+        var suggestion = new ChargeSuggestion
+        {
+            TenantId = examination.TenantId,
+            ClinicId = examination.ClinicId,
+            PetId = examination.PetId,
+            ExaminationId = examination.Id,
+            VisitId = examination.VisitId,
+            SourceType = ExaminationFeeSource,
+            ProductId = service.Id,
+            Description = Truncate(service.Name, Charge.MaxDescriptionLength),
+            Quantity = 1,
+            Unit = Truncate(service.Unit, MaxUnitLength),
+            SuggestedUnitPrice = CatalogPrice(service),
+            OccurredAtUtc = occurredAtUtc,
+            CreatedAtUtc = occurredAtUtc,
+            Status = ChargeSuggestionStatus.Pending,
+        };
+        suggestion.SourceId = suggestion.Id;
+        return Result<ChargeSuggestion>.Success(suggestion);
+    }
+
+    /// <summary>Lab isteminden kalem (miktar 1); fiyat tanımın ücret hizmetinden. Bedelsiz hizmet kalem doğurmaz (çağıran denetler).</summary>
+    public static Result<ChargeSuggestion> ForLabResult(LabResult labResult, Product service, Guid? visitId)
+    {
+        if (service.Kind != ProductKind.Service || labResult.TenantId != service.TenantId)
+            return Result<ChargeSuggestion>.Failure("ChargeSuggestions.Validation", "Lab ücreti yalnız kiracının hizmet ürünüyle oluşur.");
+
+        return Result<ChargeSuggestion>.Success(new ChargeSuggestion
+        {
+            TenantId = labResult.TenantId,
+            ClinicId = labResult.ClinicId,
+            PetId = labResult.PetId,
+            ExaminationId = labResult.ExaminationId,
+            VisitId = visitId == Guid.Empty ? null : visitId,
+            SourceType = LabResultSource,
+            SourceId = labResult.Id,
+            ProductId = service.Id,
+            Description = Truncate(labResult.TestName, Charge.MaxDescriptionLength),
+            Quantity = 1,
+            Unit = Truncate(service.Unit, MaxUnitLength),
+            SuggestedUnitPrice = CatalogPrice(service),
+            OccurredAtUtc = labResult.RequestedAtUtc,
+            CreatedAtUtc = labResult.CreatedAtUtc,
+            Status = ChargeSuggestionStatus.Pending,
+        });
+    }
+
+    /// <summary>Hizmet seçilen tedaviden kalem üretir; fiyat hizmet kataloğundan (kalem doğduğu andaki). Bedelsiz hizmet kalem doğurmaz (çağıran denetler).</summary>
+    public static Result<ChargeSuggestion> ForTreatment(Treatment treatment, Product service, Guid? visitId)
+    {
+        if (treatment.ServiceProductId != service.Id || treatment.ServiceQuantity is not { } quantity || treatment.TenantId != service.TenantId)
+            return Result<ChargeSuggestion>.Failure("ChargeSuggestions.Validation", "Tedavi ile hizmet uyuşmuyor.");
+
+        return Result<ChargeSuggestion>.Success(new ChargeSuggestion
+        {
+            TenantId = treatment.TenantId,
+            ClinicId = treatment.ClinicId,
+            PetId = treatment.PetId,
+            ExaminationId = treatment.ExaminationId,
+            VisitId = visitId == Guid.Empty ? null : visitId,
+            SourceType = TreatmentSource,
+            SourceId = treatment.Id,
+            ProductId = service.Id,
+            Description = Truncate(service.Name, Charge.MaxDescriptionLength),
+            Quantity = quantity,
+            Unit = Truncate(service.Unit, MaxUnitLength),
+            SuggestedUnitPrice = CatalogPrice(service),
+            OccurredAtUtc = treatment.TreatmentDateUtc,
+            CreatedAtUtc = treatment.CreatedAtUtc,
+            Status = ChargeSuggestionStatus.Pending,
+        });
     }
 
     /// <summary>Kalem hâlâ karar bekliyor mu; değilse son duruma göre tek hata kodu.</summary>

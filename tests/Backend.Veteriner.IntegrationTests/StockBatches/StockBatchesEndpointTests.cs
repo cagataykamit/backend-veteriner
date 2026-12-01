@@ -414,8 +414,9 @@ public sealed class StockBatchesEndpointTests : IClassFixture<CustomWebApplicati
 
         explicitExpired.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ReadProblemCodeAsync(explicitExpired)).Should().Be("Administrations.BatchExpired");
-        onlyExpiredAvailable.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ReadProblemCodeAsync(onlyExpiredAvailable)).Should().Be("Administrations.BatchExpired");
+        // ADR-056 K6: parti seçilmemişse kullanılabilir bakiye yokluğu onay ister (409); onaysız kayıt yok.
+        onlyExpiredAvailable.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ReadProblemCodeAsync(onlyExpiredAvailable)).Should().Be("Administrations.StockShortageConfirmationRequired");
         (await RemainingAsync(expired)).Should().Be(10m);
         (await GetStockAsync(ctx)).Should().Be(10m);
         (await AdministrationCountAsync(ctx)).Should().Be(0);
@@ -469,9 +470,9 @@ public sealed class StockBatchesEndpointTests : IClassFixture<CustomWebApplicati
 
         var response = await PostAdministrationAsync(client, ctx, 6m);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
-        problem.GetProperty("code").GetString().Should().Be("Administrations.InsufficientStock");
+        problem.GetProperty("code").GetString().Should().Be("Administrations.StockShortageConfirmationRequired");
         problem.GetProperty("detail").GetString().Should().Contain("Yetersiz bakiye: kullanılabilir 5, süresi geçmiş 3 (hariç)");
     }
 

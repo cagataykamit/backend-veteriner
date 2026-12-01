@@ -105,6 +105,13 @@ public sealed class OwnerAccountClientLink : ITenantOwned
         return closed;
     }
 
+    /// <summary>Klinik müşteriyi anonimleştirdi (ADR-055 K2); bağ satırı ve aydınlatma onay zamanı korunur.</summary>
+    public void CloseByClientAnonymization(Guid closedByUserId, DateTime utcNow)
+    {
+        if (Close(closedByUserId, utcNow).IsSuccess)
+            CloseReason = OwnerAccountClientLinkCloseReason.ClientAnonymized;
+    }
+
     /// <summary>İlk onay zamanı yazılır; tekrar çağrı değiştirmez.</summary>
     public void AcknowledgeDisclosure(DateTime utcNow)
         => DisclosureAcknowledgedAtUtc ??= ToUtc(utcNow);

@@ -160,7 +160,9 @@ public sealed class ApplyExaminationTemplateCommandHandler
                         Notes: null,
                         LateEntryReason: null,
                         RequestId: null,
-                        PackageChargeSuggestionId: packageSuggestionId),
+                        PackageChargeSuggestionId: packageSuggestionId,
+                        // Şablon tek seferde uygulanır, eksik stok onayı sorulamaz (ADR-056 K6): ürün Uygulama kaydet ile eklenir.
+                        OfferShortageConfirmation: false),
                     ct);
                 if (!administration.IsSuccess)
                     return Fail(WithProduct(administration.Error, product.Id));

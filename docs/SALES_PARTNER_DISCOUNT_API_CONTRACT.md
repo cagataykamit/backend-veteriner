@@ -223,3 +223,30 @@ Tablolar: `SalesPartners`, `DiscountCodes` (benzersiz `NormalizedCode`), `Discou
 - Yıllık ödeme (ürün kararı var) faturalandırmada yok: dönem (1 yıl), yıllık fiyat (10 × aylık, `SubscriptionPricing` hazır), checkout'ta dönem seçimi ve `ActivatePaidPlan`'da yıllık pencere ayrı iş; checkout dönemi `Yearly` geçince indirim/komisyon kuralı hazır.
 - KDV ödeme tutarına eklenirse komisyon tabanı KDV'siz kalmalı.
 - Ortağın kendi satışını görmesi sonraki sürüm (ADR-037 madde 7).
+
+## 9. Kurucu klinik (2026-11-30, dal `feature/kurucu-klinik`)
+
+Kaynak: ürün deposu ADR-035 ve ADR-037 2026-11-30 ekleri (kullanıcı kararı: ilk 10 klinik, 14 günlük denemeye ek 3 ay ücretsiz, 2 yıl fiyat kilidi). Migration `AddFounderClinicOffer` (yalnız sütun ekler; yalnız yerel DB'ye uygulandı). Yeni izin ve yeni uç yok.
+
+**Kod koşulları.** `DiscountCode` iki koşul kazandı (varsayılan 0, eski kodlar etkilenmez): `freeMonths` (0–12, denemeye ek ödemesiz ay) ve `priceLockMonths` (0–60, kullanım anındaki paket fiyatlarının sabit kalacağı ay). Kod kullanımı (`DiscountRedemption`) ikisini yüzdeler gibi kullanım anında kopyalar. "İlk 10 klinik" mevcut `maxRedemptions` (kullanım limiti) ile uygulanır; limit dolunca kod tek tip `DiscountCodes.Invalid` döner. Örnek tanım: `code = "KURUCU10"`, `discountPercent = 0`, `commissionPercent = 0`, `maxRedemptions = 10`, `freeMonths = 3`, `priceLockMonths = 24`; ortak olarak Vetinity'nin kendisi (komisyon 0).
+
+| Alan | Nerede |
+|---|---|
+| `freeMonths`, `priceLockMonths` | §5 kod gövdesi (`POST/PUT …/codes`, isteğe bağlı) ve kod yanıtı; §2 doğrulama yanıtı (`null` geçersizde); §3 kayıt yanıtı `discount`; §4 `subscription-discount` |
+
+**Aboneliğe işlenmesi (tek yer: `DiscountCodeRedemptionService.ApplySubscriptionBenefits`).** Kayıtta (§3) ya da ilk ödemeden önce panelde (§4) kod kullanılırken:
+
+1. `freeMonths > 0` ve abonelik hiç etkinleşmemişse (`Trialing`): `TenantSubscription.GrantComplimentaryMonths`. Abonelik **`Active`** olur (deneme kısıtları uygulanmaz, `TRIAL_LIMITS_API_CONTRACT.md`), `activatedAtUtc` = kullanım anı, `complimentaryUntilUtc` = deneme bitişi (geçmişse kullanım anı) + `freeMonths` ay. Bu dönemin bitişi `PaidPeriodEndUtc`'dir; dönem bitince ilk ödeme normal checkout'la yapılır, yeni dönem ödemeyle başlar.
+2. `priceLockMonths > 0`: `TenantSubscription.LockPrices`. Kullanım anındaki tüm paketlerin aylık katalog fiyatı (`SubscriptionPlanPrices.MonthlyCatalog`) `lockedMonthlyPrices` olarak, bitiş `priceLockUntilUtc` = kullanım anı + `priceLockMonths` ay yazılır.
+
+**Fiyat (tek yer: `SubscriptionPlanPrices.TryGetMonthlyPriceMinor(options, subscription, plan, now)`).** Kilit geçerliyse aylık fiyat `min(katalog, kilitli)`; kilitte olmayan paket katalog fiyatıyla. Checkout (yenileme, yükseltme farkı, aylıktan yıllığa) ve `subscription-summary` `availablePlans[]` bu kuraldan okur. Yıllık = aylık (kilitli) × `YearlyBilledMonths`. Kod indirimi kilitli fiyatın üzerine uygulanır.
+
+**Kesinti (tek yer: `TenantSubscription.HasLapsed`).** Kilit, abonelik kesilince kalıcı düşer: iptal ya da erişimin bitişinden (deneme sonu / etkin dönem sonu, ücretsiz dönem dahil) **7 gün** (`ContinuityGraceDays`) geçip yenilenmemesi. Otomatik yenileme olmadığı ve aynı paket dönem bitmeden yenilenemediği için bu pay gerekir (çalışma varsayımı). Pay geçtikten sonraki ödemede `ActivatePaidPlan` kilidi siler.
+
+**Ücretsiz dönemde checkout (2026-11-29 kullanıcı kararı: "Ücretsiz dönemde isterse ödeme yapsın insanlar").** Ödeme alınmamışken üst pakete geçiş ödemesizdir (denemedeki yol, `trialPlanChangeApplied = true`); alt pakete geçiş dönem sonuna planlanır. **Mevcut paket için** aylık ya da yıllık ödeme başlatılabilir: tam dönem fiyatı (kilitli) çekilir ve ödenen dönem **ücretsiz dönemin bittiği gün başlar**; kalan ücretsiz günler kaybolmaz (1. ayda yıllık ödeyen klinik ücretsiz sürenin üstüne 12 ay alır). Kural tek yerde: `TenantSubscription.ActivatePaidPlan` ücretsiz dönemdeki her ödemede dönem başlangıcını ücretsiz dönemin sonuna koyar (`HasPaidAfterComplimentary`). Ödemeden sonra ücretsiz günler sürer; yükseltme ödemelidir ve başlamamış dönem için farkın tamamı çekilir; aynı paket `Subscriptions.SamePlanAlreadyActive`. Fiyat kilidi değişmez (kayıt gününden).
+
+**`subscription-summary` (BACKEND-CONTRACT-STANDARD §20) yeni alanlar.** `complimentaryUntilUtc` (ücretsiz dönem sürüyorsa bitişi, yoksa `null`), `priceLockedUntilUtc` (kilit geçerliyse bitişi, yoksa ya da düştüyse `null`), `paidPeriodStartsAtUtc` (ücretsiz dönemde ödeme alındıysa ödenen dönemin başlangıcı = `complimentaryUntilUtc`, yoksa `null`). Ücretsiz dönemde `status = Active`; ödeme yoksa `currentPeriodEndUtc` = `complimentaryUntilUtc`, ödeme varsa `currentPeriodStartUtc`/`currentPeriodEndUtc` ödenen dönemdir.
+
+**Canlıda tanımlama.** Yönetici ekranı yeterli (Platform → Satış ortakları): ortak "Vetinity" (e-posta Vetinity adresi) → Yeni kod: `KURUCU10`, indirim %0, komisyon %0, kullanım limiti 10, Ücretsiz ay 3, Fiyat kilidi 24. Önce migration `AddFounderClinicOffer` canlı veritabanına uygulanmalı. Komut ya da seed gerekmez.
+
+**Testler.** Domain: `FounderClinicOfferTests` (kod koşulları ve aralık, limit, ücretsiz dönemin `Active` ve süresi, deneme bittikten sonra kullanım, ücretsiz dönemde ödemesiz paket değişimi, ilk ödemede yeni dönem, kilitli fiyat ve 24 ay sonu, pay içinde yenilemede kilidin sürmesi, kesintide düşmesi). Application: `PublicOwnerSignupCommandHandlerTests` (kurucu kodla kayıt), `ApplySubscriptionDiscountCodeCommandHandlerTests` (panelde kod), `StartSubscriptionCheckoutCommandHandlerTests` (ücretsiz dönemde ödemesiz yükseltme, ücretsiz dönemde aylık ve yıllık ödeme, ödeme sonrası yükseltme farkı, kilitli fiyatla yenileme, kesintide katalog fiyatı, katalog düşerse düşük fiyat), `GetTenantSubscriptionSummaryQueryHandlerTests` (özet alanları ve kilitli fiyatlar). Entegrasyon: `SalesPartnerIntegrationTests.Founder_Code_Should_Start_Free_Period_Lock_Prices_And_Stop_At_Limit`.

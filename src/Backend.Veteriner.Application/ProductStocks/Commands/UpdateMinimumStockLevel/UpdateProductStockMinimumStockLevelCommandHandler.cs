@@ -120,6 +120,8 @@ public sealed class UpdateProductStockMinimumStockLevelCommandHandler
             available < stock.MinimumStockLevel,
             stock.UpdatedAtUtc,
             available,
-            expired);
+            expired,
+            stock.CountRequired,
+            stock.CountRequiredSinceUtc);
     }
 }

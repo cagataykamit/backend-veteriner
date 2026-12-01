@@ -70,7 +70,8 @@ public sealed class AdministrationsController : ControllerBase
                 body.RequestId,
                 body.BatchId,
                 Route: body.Route,
-                Site: body.Site),
+                Site: body.Site,
+                AcceptStockShortage: body.AcceptStockShortage),
             ct);
         if (!result.IsSuccess)
             return result.ToActionResult(this);

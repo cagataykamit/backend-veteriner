@@ -118,6 +118,25 @@ public sealed class VaccinationDueRuleTests
             .Evaluate([old]).Should().ContainSingle();
     }
 
+    [Fact]
+    public void All_Scope_Should_Include_Overdue_Older_Than_One_Month_But_Not_Today()
+    {
+        // ADR-028 eki (2026-11-30): 1 ay yalnız uyarılarda; gecikmiş listesinde "tümü" ve hasta kartı eski vadeleri de gösterir.
+        var old = Scheduled(TodayStartUtc.AddYears(-2));
+        var today = Scheduled(TodayStartUtc);
+        var all = VaccinationDueRule.OverdueWindow(NowUtc, VaccinationOverdueScope.All);
+
+        all.BeforeUtc.Should().Be(TodayStartUtc);
+        VaccinationDueRule.IsOverdueAt(old.DueAtUtc!.Value, all).Should().BeTrue();
+        VaccinationDueRule.IsOverdueAt(today.DueAtUtc!.Value, all).Should().BeFalse("bugün vadeli aşı gecikmiş değildir");
+        VaccinationDueRule.OverdueWindow(NowUtc, VaccinationOverdueScope.Recent).Should().Be(VaccinationDueRule.OverdueWindow(NowUtc));
+        new VaccinationsFilteredPagedSpec(_tenantId, _clinicId, null, null, null, null, null, null, 1, 20, null, [], onlyOverdue: true,
+                listAsOfUtc: NowUtc, overdueScope: VaccinationOverdueScope.All)
+            .Evaluate([old, today]).Should().ContainSingle();
+        new VaccinationsFilteredCountSpec(_tenantId, _clinicId, null, null, null, null, null, null, null, [], onlyOverdue: true, listAsOfUtc: NowUtc)
+            .Evaluate([old]).Should().BeEmpty("varsayılan son 1 ay");
+    }
+
     [Theory]
     [InlineData(0, true)] // bugün 00:00
     [InlineData(9 * 60, true)] // bugün saati geçmiş

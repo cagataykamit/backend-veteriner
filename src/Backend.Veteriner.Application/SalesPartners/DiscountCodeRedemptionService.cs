@@ -1,13 +1,18 @@
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Billing;
+using Backend.Veteriner.Application.Common.Options;
 using Backend.Veteriner.Application.SalesPartners.Specs;
 using Backend.Veteriner.Domain.SalesPartners;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Tenants;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Veteriner.Application.SalesPartners;
 
 /// <summary>
 /// Kodun bulunması ve kiracı için kullanılması (ADR-037): doğrulama ucu, kayıt ve abonelik akışı aynı yolu kullanır;
-/// kural domain'dedir (<see cref="DiscountCode.IsRedeemable"/>, <see cref="DiscountRedemption.Redeem"/>).
+/// kural domain'dedir (<see cref="DiscountCode.IsRedeemable"/>, <see cref="DiscountRedemption.Redeem"/>). Kodun abonelik
+/// ayrıcalıkları (kurucu klinik: ücretsiz ay, fiyat kilidi) da yalnız burada aboneliğe işlenir (<see cref="ApplySubscriptionBenefits"/>).
 /// </summary>
 public sealed class DiscountCodeRedemptionService
 {
@@ -15,17 +20,33 @@ public sealed class DiscountCodeRedemptionService
     private readonly IReadRepository<SalesPartner> _partners;
     private readonly ITenantScope _tenantScope;
     private readonly IReadRepository<DiscountRedemption> _redemptions;
+    private readonly IOptions<BillingOptions> _billing;
 
     public DiscountCodeRedemptionService(
         IReadRepository<DiscountCode> codes,
         IReadRepository<SalesPartner> partners,
         ITenantScope tenantScope,
-        IReadRepository<DiscountRedemption> redemptions)
+        IReadRepository<DiscountRedemption> redemptions,
+        IOptions<BillingOptions> billing)
     {
         _codes = codes;
         _partners = partners;
         _tenantScope = tenantScope;
         _redemptions = redemptions;
+        _billing = billing;
+    }
+
+    /// <summary>
+    /// Kurucu klinik (2026-11-30): kodun ücretsiz ayını ve fiyat kilidini kod kullanımıyla aynı anda aboneliğe işler. Ücretsiz ay
+    /// yalnız hiç etkinleşmemiş (deneme) abonelikte verilir; kilit kullanım anındaki katalog fiyatlarını sabitler.
+    /// </summary>
+    public void ApplySubscriptionBenefits(TenantSubscription subscription, DiscountRedemption redemption, DateTime utcNow)
+    {
+        if (redemption.FreeMonths > 0 && subscription.ActivatedAtUtc is null && subscription.Status == TenantSubscriptionStatus.Trialing)
+            subscription.GrantComplimentaryMonths(redemption.FreeMonths, utcNow);
+
+        if (redemption.PriceLockMonths > 0)
+            subscription.LockPrices(SubscriptionPlanPrices.MonthlyCatalog(_billing.Value), redemption.PriceLockMonths, utcNow);
     }
 
     /// <summary>Kod şu an kullanılabiliyorsa kodu döner; biçimsiz, olmayan, pasif, süresi dolmuş, limiti dolmuş kodda <c>null</c>.</summary>

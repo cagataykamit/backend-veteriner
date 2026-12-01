@@ -15,6 +15,9 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
     public const int MaxAlertNoteLength = 200;
     public const int MaxHbsAnimalIdLength = 50;
 
+    /// <summary>En büyük yaklaşık yaş (ay); daha büyüğü yazım hatası sayılır.</summary>
+    public const int MaxApproximateAgeMonths = 50 * 12;
+
     /// <summary>
     /// Aynı müşteri + ad + tür mükerreri için karşılaştırma anahtarı (yalnız karşılaştırma; saklanan <see cref="Name"/> değişmez).
     /// Müşteri adıyla aynı tek kural: <see cref="Clients.Client.NormalizeFullNameForDuplicateCheck"/>.
@@ -41,6 +44,12 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
 
     public DateOnly? BirthDate { get; private set; }
 
+    /// <summary>
+    /// Doğum tarihi yaklaşık yaştan hesaplandı; sahip tam tarihi bilmiyor. Yalnız <see cref="BirthDate"/> doluyken true olabilir.
+    /// Hesap kuralı tek yerde: <see cref="BirthDateFromApproximateAge"/>.
+    /// </summary>
+    public bool BirthDateIsApproximate { get; private set; }
+
     /// <summary>Klinik kayıtlarda hayvanın ağırlığı (ör. kilogram); opsiyonel.</summary>
     public decimal? Weight { get; private set; }
 
@@ -59,8 +68,8 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
     /// <summary>HBS (Hayvan Bilgi Sistemi) hayvan kimlik numarası (ADR-036); opsiyonel serbest metin. Yalnız <see cref="ApplyHbsAnimalId"/> ile değişir.</summary>
     public string? HbsAnimalId { get; private set; }
 
-    /// <summary>Kısırlaştırılmış mı; varsayılan false.</summary>
-    public bool IsNeutered { get; private set; }
+    /// <summary>Kısırlaştırılmış mı: <c>true</c> evet, <c>false</c> hayır, <c>null</c> bilinmiyor (varsayılan).</summary>
+    public bool? IsNeutered { get; private set; }
 
     /// <summary>Kalıcı klinik güvenlik uyarıları; varsayılan <see cref="PetAlertFlags.None"/> (uyarı yok).</summary>
     public PetAlertFlags AlertFlags { get; private set; }
@@ -84,6 +93,12 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
     public bool DeletedWithClient { get; private set; }
 
     public bool IsDeleted => DeletedAtUtc is not null;
+
+    /// <summary>KVKK anonimleştirme anı (ADR-055); müşteriyle birlikte, geri alınamaz.</summary>
+    public DateTime? AnonymizedAtUtc { get; private set; }
+
+    public bool IsAnonymized => AnonymizedAtUtc is not null;
+
 
     /// <summary>Silinmemiş hasta koşulu (tek kural; liste, arama, seçici ve sayım sorguları bunu kullanır, ADR-054 K2).</summary>
     public static readonly Expression<Func<Pet, bool>> NotDeleted = p => p.DeletedAtUtc == null;
@@ -130,8 +145,9 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
         string? microchipNumber = null,
         string? passportOrTagNumber = null,
         string? specialProtocolNumber = null,
-        bool isNeutered = false,
-        Guid? patternId = null)
+        bool? isNeutered = null,
+        Guid? patternId = null,
+        bool birthDateIsApproximate = false)
     {
         if (tenantId == Guid.Empty)
             throw new ArgumentException("TenantId geçersiz.", nameof(tenantId));
@@ -148,6 +164,7 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
         SpeciesId = speciesId;
         Breed = string.IsNullOrWhiteSpace(breed) ? null : breed.Trim();
         BirthDate = birthDate;
+        BirthDateIsApproximate = birthDate.HasValue && birthDateIsApproximate;
         BreedId = breedId;
         Gender = gender;
         ColorId = colorId;
@@ -158,6 +175,18 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
         PassportOrTagNumber = NormalizeOptionalIdentityNumber(passportOrTagNumber);
         SpecialProtocolNumber = NormalizeOptionalIdentityNumber(specialProtocolNumber);
         IsNeutered = isNeutered;
+    }
+
+    /// <summary>
+    /// Yaklaşık yaştan doğum tarihi (tek kural): bugünden yaş kadar ay geri. Gün bilgisi anlamsız olduğundan ayın ilk günü
+    /// alınır; sonuç <see cref="BirthDateIsApproximate"/> ile işaretlenmelidir.
+    /// </summary>
+    public static DateOnly BirthDateFromApproximateAge(int ageMonths, DateOnly today)
+    {
+        if (ageMonths < 0 || ageMonths > MaxApproximateAgeMonths)
+            throw new ArgumentOutOfRangeException(nameof(ageMonths));
+        var month = today.AddMonths(-ageMonths);
+        return new DateOnly(month.Year, month.Month, 1);
     }
 
     public void UpdateDetails(
@@ -173,8 +202,9 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
         string? microchipNumber = null,
         string? passportOrTagNumber = null,
         string? specialProtocolNumber = null,
-        bool isNeutered = false,
-        Guid? patternId = null)
+        bool? isNeutered = null,
+        Guid? patternId = null,
+        bool? birthDateIsApproximate = null)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Hayvan adı boş olamaz.", nameof(name));
@@ -183,6 +213,9 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
         Name = name.Trim();
         SpeciesId = speciesId;
         Breed = string.IsNullOrWhiteSpace(breed) ? null : breed.Trim();
+        // Yaklaşık işareti gönderilmezse tarih aynı kaldıkça korunur; tarih değişirse tam tarih sayılır.
+        BirthDateIsApproximate = birthDate.HasValue
+            && (birthDateIsApproximate ?? (BirthDateIsApproximate && birthDate == BirthDate));
         BirthDate = birthDate;
         BreedId = breedId;
         Gender = gender;
@@ -332,6 +365,8 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
     /// </summary>
     public Result Restore(bool clientIsDeleted)
     {
+        if (IsAnonymized)
+            return Result.Failure("Pets.Anonymized", "Hasta KVKK talebiyle anonimleştirildi; geri yüklenemez.");
         if (!IsDeleted)
             return Result.Success();
         if (clientIsDeleted)
@@ -339,6 +374,27 @@ public sealed class Pet : AggregateRoot, ITenantOwned, IChangeTracked
 
         ClearDeletion();
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Müşteri anonimleştirilirken çağrılır (ADR-055 K2): ad sabit değere döner; notlar ve sahibine götüren kimlik numaraları silinir;
+    /// tür, ırk, cinsiyet, doğum tarihi, renk, kilo, kısırlaştırma, uyarı bayrakları ve yaşam durumu klinik veri olarak kalır.
+    /// Silinmemişse müşteriyle birlikte silinir. Zaten anonimse değişiklik yapılmaz.
+    /// </summary>
+    public void Anonymize(Guid userId, DateTime utcNow)
+    {
+        if (IsAnonymized)
+            return;
+
+        Name = AnonymizedValues.PetName;
+        Notes = null;
+        AlertNote = null;
+        MicrochipNumber = null;
+        PassportOrTagNumber = null;
+        SpecialProtocolNumber = null;
+        HbsAnimalId = null;
+        DeleteWithClient(userId, utcNow);
+        AnonymizedAtUtc = utcNow;
     }
 
     /// <summary>Müşteri geri yüklenince yalnız onunla birlikte silinen hastalar geri gelir (ADR-054 K6).</summary>

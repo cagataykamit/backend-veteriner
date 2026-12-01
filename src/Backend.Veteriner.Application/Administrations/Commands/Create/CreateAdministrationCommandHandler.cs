@@ -254,10 +254,11 @@ public sealed class CreateAdministrationCommandHandler
                 Notes: null,
                 BatchId: request.BatchId,
                 // Uygulama süresi geçmiş partiden düşemez; manuel çıkış (imha) bu kısıtı taşımaz.
-                NotExpiredOn: OperationDayBounds.ToLocalDate(administeredAtUtc)),
+                NotExpiredOn: OperationDayBounds.ToLocalDate(administeredAtUtc),
+                AllowShortage: request.AcceptStockShortage),
             ct);
         if (!stockMovement.IsSuccess)
-            return Result<AdministrationCreateResultDto>.Failure(MapStockError(stockMovement.Error));
+            return Result<AdministrationCreateResultDto>.Failure(MapStockError(stockMovement.Error, request, product));
 
         // Stok adımında seçilen parti (null = partisiz bakiye) uygulamaya bağlanır; aynı transaction'da yazılır.
         StockBatch? batch = null;
@@ -326,13 +327,32 @@ public sealed class CreateAdministrationCommandHandler
             new AdministrationCreateResultDto(false, existing.ToDto(product, batch), stock!.ToDto(expired)));
     }
 
-    private static Error MapStockError(Error error)
-        => error.Code switch
+    /// <summary>
+    /// Bakiye yetmezliği (ADR-056 K6): parti seçilmemiş, lot/SKT zorunlu olmayan üründe onay istenir (kullanıcı uyguladığını kaydedebilir);
+    /// lot/SKT zorunlu üründe ya da seçilen partide engel kalır.
+    /// </summary>
+    private static Error MapStockError(Error error, CreateAdministrationCommand request, Product product)
+    {
+        if (CreateStockMovementCommandHandler.IsShortfall(error) && request.OfferShortageConfirmation && !request.AcceptStockShortage
+            && request.BatchId is null && !product.RequiresLotAndExpiry)
         {
-            StockBatchResolver.InsufficientStockCode => new Error("Administrations.InsufficientStock", error.Message),
+            return new Error(
+                StockShortageConfirmationRequiredCode,
+                $"{error.Message}. Ürünü uyguladıysanız yine de kaydedebilirsiniz; eksik miktar \"sayım gerekli\" olarak işaretlenir.");
+        }
+
+        return error.Code switch
+        {
+            StockBatchResolver.InsufficientStockCode when product.RequiresLotAndExpiry && request.BatchId is null => new Error(
+                "Administrations.InsufficientStock",
+                $"{error.Message}. Bu ürün seri/lot takipli olduğundan eksik stokla kaydedilemez; önce mal kabulünü girin."),
+            StockBatchResolver.InsufficientStockCode or StockBatchResolver.SplitRequiredCode => new Error("Administrations.InsufficientStock", error.Message),
             StockBatchResolver.ExpiredCode => new Error("Administrations.BatchExpired", error.Message),
             _ => error,
         };
+    }
+
+    public const string StockShortageConfirmationRequiredCode = "Administrations.StockShortageConfirmationRequired";
 
     private static Result<AdministrationCreateResultDto> Fail(string code, string message)
         => Result<AdministrationCreateResultDto>.Failure(code, message);

@@ -8,7 +8,8 @@ public sealed record ImportExistingClient(Guid Id, string FullName, string? Phon
 
 public sealed record ImportExistingPet(Guid Id, Guid ClientId, string Name, Guid SpeciesId, string? Microchip, DateOnly? BirthDate);
 
-public sealed record ImportExistingVaccination(Guid PetId, Guid VaccineDefinitionId, DateTime? AppliedAtUtc);
+/// <summary>Kiracıdaki uygulanmış ya da planlı aşı; planlıda <see cref="DueAtUtc"/> planlanan tarihtir.</summary>
+public sealed record ImportExistingVaccination(Guid PetId, Guid VaccineDefinitionId, DateTime? AppliedAtUtc, DateTime? DueAtUtc = null, bool Scheduled = false);
 
 /// <summary>Daha önce içe aktarılmış klinik geçmiş kaydı (mükerrer anahtarı için tarih + içerik, hekim ve ölçümler).</summary>
 public sealed record ImportExistingClinicalRecord(

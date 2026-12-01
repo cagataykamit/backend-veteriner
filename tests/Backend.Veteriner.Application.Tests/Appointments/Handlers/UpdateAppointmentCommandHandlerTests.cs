@@ -25,6 +25,8 @@ public sealed class UpdateAppointmentCommandHandlerTests
     private readonly Mock<IClinicReadScopeResolver> _scopeResolver = ClinicReadScopeResolverMock.Default();
     private readonly Mock<IReadRepository<Appointment>> _appointmentsRead = new();
 
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
+
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
         _appointmentsRead.Object,
@@ -63,6 +65,7 @@ public sealed class UpdateAppointmentCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
     }
 

@@ -47,7 +47,7 @@ public sealed record PortalPetDetailDto(
     string? MicrochipNumber,
     decimal? WeightKg,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetStatus Status,
-    bool IsNeutered,
+    bool? IsNeutered,
     string? ColorName);
 
 public sealed record PortalVaccinationHistoryItemDto(

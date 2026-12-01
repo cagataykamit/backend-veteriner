@@ -10,7 +10,14 @@ public sealed partial class ImportValidationEngine
 {
     private const int MaxVaccinationNotesLength = 4000;
 
-    private readonly HashSet<(string PetKey, Guid DefinitionId, DateOnly Date)> _fileVaccinations = new();
+    /// <summary>Dosyadaki uygulanmış aşılar: hasta + tanım + gün + doz numarası (<see cref="ImportValueResolver.VaccineDoseNumber"/>).</summary>
+    private readonly HashSet<(string PetKey, Guid DefinitionId, DateOnly Date, int? Dose)> _fileVaccinations = new();
+
+    /// <summary>Kiracıdaki aynı gün kayıtlarından dosya satırlarıyla eşleştirilmiş olanlar (her kayıt bir satırı karşılar).</summary>
+    private readonly Dictionary<(Guid PetId, Guid DefinitionId, DateOnly Date), int> _dbVaccinationsMatched = new();
+
+    /// <summary>Dosyadaki planlı aşılar (hasta + tanım + planlanan gün).</summary>
+    private readonly HashSet<(string PetKey, Guid DefinitionId, DateOnly Date)> _filePlannedVaccinations = new();
 
     /// <summary>HayvanNo bağlantısı yalnız hasta tablosu varsa ve orada HayvanNo eşlenmişse geçerlidir.</summary>
     private bool PetReferenceUsable
@@ -76,23 +83,42 @@ public sealed partial class ImportValidationEngine
         return species.ToDictionary(kv => kv.Key, kv => kv.Value.Count == 1 ? kv.Value.First() : (Guid?)null, StringComparer.Ordinal);
     }
 
-    /// <summary>Aşının türü: eşlenen tanımın türü, yoksa adında geçen tür (<c>KÖPEK KARMA 1</c>); türe özgü değilse null.</summary>
+    /// <summary>
+    /// Aşının türü: adında geçen tür (<c>KÖPEK KARMA 1</c>), yoksa eşlenen tanımın türü; ad türe göre farklı tanıma gidiyorsa (<c>Karma</c>)
+    /// ya da türe özgü değilse null (tür tahmin edilmez).
+    /// </summary>
     private Guid? VaccineSpeciesOf(string? rawVaccine)
     {
-        var vaccine = _resolver.Resolve(ImportValueKind.Vaccine, rawVaccine);
-        if (vaccine.Kind == ImportValueResolutionKind.Resolved && _vaccinesById[vaccine.TargetId!.Value].ParentId is { } species)
-            return species;
+        var named = NamedVaccineSpecies(rawVaccine);
+        if (named is not null)
+            return named;
 
-        return ImportValueResolver.VaccineSpecies(rawVaccine) is { } named
-               && _resolver.Resolve(ImportValueKind.Species, named) is { Kind: ImportValueResolutionKind.Resolved, TargetId: { } id }
+        var vaccine = _resolver.ResolveVaccineForUnknownSpecies(rawVaccine, null);
+        return vaccine.Kind == ImportValueResolutionKind.Resolved ? _vaccinesById[vaccine.TargetId!.Value].ParentId : null;
+    }
+
+    /// <summary>Aşı adında geçen türün katalog kimliği (<see cref="ImportValueResolver.VaccineSpecies"/>); yoksa null.</summary>
+    private Guid? NamedVaccineSpecies(string? rawVaccine)
+        => ImportValueResolver.VaccineSpecies(rawVaccine) is { } named
+           && _resolver.Resolve(ImportValueKind.Species, named) is { Kind: ImportValueResolutionKind.Resolved, TargetId: { } id }
             ? id
             : null;
-    }
 
     private ImportRowResult ProcessVaccination(ImportRowReader reader)
     {
         var issues = new List<ImportIssue>();
 
+        // Dönüştürücünün kaynakta görüp aktarmadığı satır (ör. aynı seride fazladan yapılacak aşı): hiçbir kayıt sessizce düşmesin diye
+        // satır olarak gelir ve nedeniyle atlanır (doğrulama ekranında ve atlananlar dosyasında listelenir).
+        if (ImportValueParsers.NormalizeText(reader.Raw(ImportCanonicalSchema.VaccinationNotTransferredField)) is { } notTransferred)
+        {
+            issues.Add(ImportRules.SourceRowNotTransferred.At(ImportCanonicalSchema.VaccinationNotTransferredField, notTransferred));
+            return Finish(ImportTable.Vaccinations, reader.RowNumber, issues,
+                new ImportNormalizedVaccination(null, null, false, null, null, null, null, null, null, null), ImportRowAction.Skip);
+        }
+
+        var scheduled = ImportTextFolding.Fold(reader.Raw(ImportCanonicalSchema.VaccinationStatusField))
+                        == ImportTextFolding.Fold(ImportCanonicalSchema.ScheduledVaccinationStatus);
         var (pet, petSkip) = ResolvePetLink(reader, issues);
 
         // Aşı tanımı (hastanın türüne göre; türü bilinmeyen hastada tür süzmeden)
@@ -102,7 +128,9 @@ public sealed partial class ImportValidationEngine
         var speciesUnverified = false;
         var unknownSpecies = pet is not null && IsUnknownSpecies(pet.SpeciesId);
         var rawVaccine = reader.Raw("AsiAdi");
-        var vaccine = _resolver.Resolve(ImportValueKind.Vaccine, rawVaccine, unknownSpecies ? null : pet?.SpeciesId);
+        var vaccine = unknownSpecies
+            ? _resolver.ResolveVaccineForUnknownSpecies(rawVaccine, NamedVaccineSpecies(rawVaccine))
+            : _resolver.Resolve(ImportValueKind.Vaccine, rawVaccine, pet?.SpeciesId);
         switch (vaccine.Kind)
         {
             case ImportValueResolutionKind.Resolved:
@@ -133,6 +161,9 @@ public sealed partial class ImportValidationEngine
                 issues.Add(ImportRules.RequiredMissing.At("AsiAdi"));
                 break;
         }
+
+        if (scheduled)
+            return ProcessScheduledVaccination(reader, issues, pet, petSkip, definitionId, vaccineName, vaccineSkipped, speciesUnverified, rawVaccine);
 
         // Tarihler
         var rawApplied = reader.Raw("UygulamaTarihi");
@@ -192,10 +223,7 @@ public sealed partial class ImportValidationEngine
             }
         }
 
-        // Not: Seri / Uygulayan / Not birleşimi (aşı varlığında ayrı alan yok)
-        var notes = BuildNotes(reader.Raw("Seri"), reader.Raw("Uygulayan"), reader.Raw("Not"));
-        if (notes is { Length: > MaxVaccinationNotesLength })
-            issues.Add(ImportRules.FieldTooLong.At("Not", $"Not (seri/uygulayan ile birlikte) en fazla {MaxVaccinationNotesLength} karakter olabilir."));
+        var notes = ReadVaccinationNotes(reader, rawVaccine, vaccineName, issues);
 
         var normalized = new ImportNormalizedVaccination(
             pet?.Key,
@@ -227,16 +255,138 @@ public sealed partial class ImportValidationEngine
             return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Skip);
         }
 
-        // Mükerrer aşı: aynı hasta + aynı tanım + aynı uygulama günü (dosyada veya kiracıda).
-        var key = (pet!.Key, definitionId!.Value, appliedAt!.Value);
-        var existsInDb = pet.PetId is { } petId && _dbVaccinations.Contains((petId, key.Item2, key.Item3));
-        if (existsInDb || !_fileVaccinations.Add(key))
+        // Mükerrer aşı: aynı hasta + tanım + uygulama günü + doz numarası dosyada iki kez, ya da kiracıda o gün o tanımla kayıt var.
+        // Farklı doz (Lösemi 1 ve Lösemi 2 aynı gün) mükerrer değildir. Kiracıdaki her kayıt dosyanın bir satırını karşılar: o gün
+        // tek kaydı olan hastada iki dozdan ilki atlanır, ikincisi gelir (eski aktarmada kaybolan doz güncellemede tamamlanır).
+        if (!_fileVaccinations.Add((pet!.Key, definitionId!.Value, appliedAt!.Value, ImportValueResolver.VaccineDoseNumber(rawVaccine))))
+            return Duplicate();
+
+        var sameDayInDb = 0;
+        if (pet.PetId is { } petId)
+        {
+            var dbKey = (petId, definitionId.Value, appliedAt.Value);
+            sameDayInDb = _dbVaccinations.GetValueOrDefault(dbKey);
+            var matched = _dbVaccinationsMatched.GetValueOrDefault(dbKey);
+            if (matched < sameDayInDb)
+            {
+                _dbVaccinationsMatched[dbKey] = matched + 1;
+                return Duplicate();
+            }
+        }
+
+        return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized with { SameDayInVetinity = sameDayInDb }, ImportRowAction.Create);
+
+        ImportRowResult Duplicate()
+        {
+            issues.Add(ImportRules.DuplicateVaccination.At());
+            return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Skip);
+        }
+    }
+
+    /// <summary>
+    /// Planlı aşı (<c>Durum = Planlı</c>, yalnız dönüştürücüler): eski programda yapılmamış aşı; tarihi <c>SonrakiAsiTarihi</c>. Geçmişteyse
+    /// gecikmiş planlı aşı olur (<c>Imports.ScheduledVaccinationOverdue</c>). Kiracıda aynı aşı o gün ya da sonra yapılmışsa veya aynı güne
+    /// planlıysa plan aktarılmaz (<c>Imports.PlannedVaccineCovered</c>); dosyada aynı hasta + tanım + günde ikinci plan mükerrerdir.
+    /// </summary>
+    private ImportRowResult ProcessScheduledVaccination(
+        ImportRowReader reader,
+        List<ImportIssue> issues,
+        PetRef? pet,
+        ImportIssue? petSkip,
+        Guid? definitionId,
+        string? vaccineName,
+        bool vaccineSkipped,
+        bool speciesUnverified,
+        string? rawVaccine)
+    {
+        var rawDue = reader.Raw("SonrakiAsiTarihi");
+        var (dueAt, _) = ReadDate(reader, "SonrakiAsiTarihi", issues);
+        if (rawDue is null)
+        {
+            issues.Add(ImportRules.RequiredMissing.At("SonrakiAsiTarihi", "Planlı aşının tarihi boş."));
+        }
+        else if (dueAt is { } planned
+                 && (planned < ImportValueParsers.MinVaccinationDate || planned > _today.AddYears(VaccinationDueAtWindow.MaxFutureYears)))
+        {
+            issues.Add(ImportRules.DateOutOfRange.At("SonrakiAsiTarihi", value: rawDue));
+            dueAt = null;
+        }
+
+        if (dueAt < _today)
+            issues.Add(ImportRules.ScheduledVaccinationOverdue.At("SonrakiAsiTarihi", value: rawDue));
+
+        var dueTime = ImportValueParsers.TimeOfDayIn(rawDue);
+        DateTime? dueAtUtc = dueAt is not { } due
+            ? null
+            : dueTime is { } time ? OperationDayBounds.FromLocal(due.ToDateTime(time)) : OperationDayBounds.NoonUtcForLocalDate(due);
+
+        var normalized = new ImportNormalizedVaccination(
+            pet?.Key,
+            pet?.Owner.Key,
+            pet?.Owner.HasEmail ?? false,
+            definitionId,
+            vaccineName,
+            AppliedAt: null,
+            dueAt,
+            AppliedAtUtc: null,
+            dueAtUtc,
+            ReadVaccinationNotes(reader, rawVaccine, vaccineName, issues),
+            speciesUnverified,
+            DueTimeSpecified: dueAtUtc is not null && dueTime is not null,
+            Scheduled: true);
+
+        if (HasError(issues))
+            return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized);
+
+        if (petSkip is { } skip)
+        {
+            issues.Add(skip);
+            return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Skip);
+        }
+
+        if (vaccineSkipped)
+        {
+            issues.Add(ImportRules.ValueSkipped.At("AsiAdi", value: rawVaccine));
+            return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Skip);
+        }
+
+        if (!_filePlannedVaccinations.Add((pet!.Key, definitionId!.Value, dueAt!.Value)))
         {
             issues.Add(ImportRules.DuplicateVaccination.At());
             return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Skip);
         }
 
+        if (pet.PetId is { } petId && IsPlanCoveredInDb(petId, definitionId.Value, dueAt.Value))
+        {
+            issues.Add(ImportRules.PlannedVaccineCovered.At());
+            return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Skip);
+        }
+
         return Finish(ImportTable.Vaccinations, reader.RowNumber, issues, normalized, ImportRowAction.Create);
+    }
+
+    /// <summary>Plan kiracıda karşılanmış: aynı tanım plan günü ya da sonra uygulanmış veya aynı güne planlı (kural tek yer, uygulama da kullanır).</summary>
+    internal static bool IsPlanCovered(IEnumerable<(DateOnly Day, bool Scheduled)> existing, DateOnly planned)
+        => existing.Any(v => v.Scheduled ? v.Day == planned : v.Day >= planned);
+
+    private bool IsPlanCoveredInDb(Guid petId, Guid definitionId, DateOnly planned)
+        => _dbVaccinationDays.TryGetValue((petId, definitionId), out var days) && IsPlanCovered(days, planned);
+
+    /// <summary>
+    /// Aşı notu: dosyadaki ad katalog adından farklıysa <c>Eski programdaki ad: …</c> (doz numarası ve ürün adı korunur: <c>Lösemi 2 Aşısı</c>,
+    /// <c>ic-dis multi</c>), sonra Seri / Uygulayan / Not (aşı varlığında ayrı alan yok).
+    /// </summary>
+    private static string? ReadVaccinationNotes(ImportRowReader reader, string? rawVaccine, string? vaccineName, List<ImportIssue> issues)
+    {
+        var sourceName = ImportValueParsers.NormalizeText(rawVaccine);
+        var notes = BuildNotes(
+            sourceName is not null && vaccineName is not null && ImportTextFolding.Fold(sourceName) != ImportTextFolding.Fold(vaccineName)
+                ? sourceName
+                : null,
+            reader.Raw("Seri"), reader.Raw("Uygulayan"), reader.Raw("Not"));
+        if (notes is { Length: > MaxVaccinationNotesLength })
+            issues.Add(ImportRules.FieldTooLong.At("Not", $"Not (seri/uygulayan ile birlikte) en fazla {MaxVaccinationNotesLength} karakter olabilir."));
+        return notes;
     }
 
     /// <summary>
@@ -343,10 +493,12 @@ public sealed partial class ImportValidationEngine
         return null;
     }
 
-    /// <summary><c>Seri: …; Uygulayan: …; &lt;Not&gt;</c> (dolu olanlar); hepsi boşsa null.</summary>
-    private static string? BuildNotes(string? serial, string? administeredBy, string? note)
+    /// <summary><c>Eski programdaki ad: …; Seri: …; Uygulayan: …; &lt;Not&gt;</c> (dolu olanlar); hepsi boşsa null.</summary>
+    private static string? BuildNotes(string? sourceName, string? serial, string? administeredBy, string? note)
     {
         var parts = new List<string>();
+        if (sourceName is not null)
+            parts.Add($"Eski programdaki ad: {sourceName}");
         if (serial is not null)
             parts.Add($"Seri: {serial}");
         if (administeredBy is not null)

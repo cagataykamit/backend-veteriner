@@ -359,7 +359,7 @@ public sealed class AppointmentsController : ControllerBase
         }
 
         var result = await _mediator.Send(
-            new RescheduleAppointmentCommand(id, body.ScheduledAtUtc),
+            new RescheduleAppointmentCommand(id, body.ScheduledAtUtc, body.OverrideReason),
             ct);
         return result.ToActionResult(this);
     }

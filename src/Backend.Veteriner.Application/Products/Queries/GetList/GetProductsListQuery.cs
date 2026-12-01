@@ -1,3 +1,4 @@
+using Backend.Veteriner.Domain.Products;
 using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Products.Contracts.Dtos;
 using Backend.Veteriner.Domain.Shared;
@@ -10,5 +11,6 @@ public sealed record GetProductsListQuery(
     PageRequest PageRequest,
     Guid? ProductCategoryId = null,
     bool? IsActive = null,
-    string? Barcode = null)
+    string? Barcode = null,
+    ProductKind? Kind = null)
     : IRequest<Result<PagedResult<ProductDto>>>;

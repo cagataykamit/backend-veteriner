@@ -30,7 +30,7 @@ namespace Backend.IntegrationTests.Clients;
 /// yükleme, portal bağı ve izin. HTTP + gerçek SQL Server (LocalDB).
 /// </summary>
 [Collection("pilot-smoke-api")]
-public sealed class ClientPetSoftDeleteIntegrationTests : IClassFixture<CustomWebApplicationFactory>
+public sealed partial class ClientPetSoftDeleteIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private static readonly string[] ManagerPermissions =
     [
@@ -317,7 +317,7 @@ public sealed class ClientPetSoftDeleteIntegrationTests : IClassFixture<CustomWe
         return http;
     }
 
-    private sealed class DeletionTestContext(
+    private sealed partial class DeletionTestContext(
         ClientPetSoftDeleteIntegrationTests owner,
         HttpClient http,
         Guid tenantId,

@@ -19,7 +19,7 @@ public sealed class ApplySubscriptionDiscountCodeCommandHandler
     private readonly ITenantContext _tenantContext;
     private readonly IClientContext _clientContext;
     private readonly IUserReadRepository _users;
-    private readonly IReadRepository<TenantSubscription> _subscriptions;
+    private readonly IRepository<TenantSubscription> _subscriptions;
     private readonly DiscountCodeRedemptionService _discountCodes;
     private readonly IRepository<DiscountRedemption> _redemptions;
     private readonly TimeProvider _timeProvider;
@@ -28,7 +28,7 @@ public sealed class ApplySubscriptionDiscountCodeCommandHandler
         ITenantContext tenantContext,
         IClientContext clientContext,
         IUserReadRepository users,
-        IReadRepository<TenantSubscription> subscriptions,
+        IRepository<TenantSubscription> subscriptions,
         DiscountCodeRedemptionService discountCodes,
         IRepository<DiscountRedemption> redemptions,
         TimeProvider timeProvider)
@@ -57,13 +57,18 @@ public sealed class ApplySubscriptionDiscountCodeCommandHandler
         if (_clientContext.UserId is { } userId)
             email = (await _users.FirstOrDefaultAsync(new UserByIdWithRolesSpec(userId), ct))?.Email;
 
-        var redeemed = await _discountCodes.RedeemAsync(tenantId, email, request.Code, _timeProvider.GetUtcNow().UtcDateTime, ct);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var redeemed = await _discountCodes.RedeemAsync(tenantId, email, request.Code, utcNow, ct);
         if (!redeemed.IsSuccess)
             return Result<SubscriptionDiscountDto>.Failure(redeemed.Error);
+
+        // Kurucu klinik: ücretsiz ay ve fiyat kilidi kod kullanımıyla aynı işlemde aboneliğe yazılır.
+        _discountCodes.ApplySubscriptionBenefits(subscription, redeemed.Value!, utcNow);
 
         try
         {
             await _redemptions.AddAsync(redeemed.Value!, ct);
+            await _subscriptions.UpdateAsync(subscription, ct);
             await _redemptions.SaveChangesAsync(ct);
         }
         catch (DbUpdateException ex) when (SalesPartnerErrors.IsUniqueViolation(ex, TenantIndexName))

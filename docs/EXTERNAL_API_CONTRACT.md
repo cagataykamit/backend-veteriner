@@ -87,7 +87,7 @@ Alanlar varlıktan doğrudan değil, tek tek seçilerek verilir (`ExternalReadFe
 | `breed` | string? | Katalog ırkı, yoksa serbest metin |
 | `gender` | `Male` \| `Female` \| null | |
 | `birthDate` | tarih? | |
-| `isNeutered` | bool | |
+| `isNeutered` | bool? | `null` = bilinmiyor |
 | `status` | `Active` \| `Deceased` | |
 | `changedAtUtc` | tarih-saat | |
 | `deletedAtUtc` | tarih-saat? | Doluysa hasta silinmiştir (ADR-054); vefat `status` ile ayrıdır |

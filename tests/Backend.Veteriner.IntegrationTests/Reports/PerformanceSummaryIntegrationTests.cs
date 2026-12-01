@@ -24,6 +24,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
     [
         PermissionCatalog.Payments.Read,
         PermissionCatalog.Charges.Read,
+        PermissionCatalog.Payments.Create,
         PermissionCatalog.Examinations.Read,
         PermissionCatalog.Vaccinations.Read,
         PermissionCatalog.Appointments.Read,
@@ -80,7 +81,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
     public async Task Performance_Summary_Should_Hide_Sections_Without_Permission_And_Enforce_Ranges()
     {
         var env = await SeedTenantAsync();
-        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read]);
+        var paymentsOnly = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Payments.Read, PermissionCatalog.Payments.Create]);
         var range = $"from={Today.AddDays(-29):yyyy-MM-dd}&to={Today:yyyy-MM-dd}";
 
         var summary = await paymentsOnly.GetFromJsonAsync<PerformanceSummaryDto>($"{Performance}?{range}");

@@ -109,6 +109,14 @@ public sealed class Client : AggregateRoot, ITenantOwned, IChangeTracked
 
     public bool IsDeleted => DeletedAtUtc is not null;
 
+    /// <summary>KVKK anonimleştirme anı (ADR-055); kalıcı işlem izidir, geri alınamaz.</summary>
+    public DateTime? AnonymizedAtUtc { get; private set; }
+
+    /// <summary>Anonimleştiren kullanıcı; yalnız <see cref="AnonymizedAtUtc"/> doluyken dolu.</summary>
+    public Guid? AnonymizedByUserId { get; private set; }
+
+    public bool IsAnonymized => AnonymizedAtUtc is not null;
+
     /// <summary>Silinmemiş müşteri koşulu (tek kural; liste, arama, seçici ve sayım sorguları bunu kullanır, ADR-054 K2).</summary>
     public static readonly Expression<Func<Client, bool>> NotDeleted = c => c.DeletedAtUtc == null;
 
@@ -349,16 +357,67 @@ public sealed class Client : AggregateRoot, ITenantOwned, IChangeTracked
         return Result.Success();
     }
 
-    /// <summary>Silinmiş müşteriyi geri yükler (ADR-054 K6; süre sınırı yok). Silinmemişse değişiklik yapılmaz.</summary>
-    public void Restore(DateTime utcNow)
+    /// <summary>
+    /// Silinmiş müşteriyi geri yükler (ADR-054 K6; süre sınırı yok). Silinmemişse değişiklik yapılmaz. Anonimleştirilmiş müşteri
+    /// geri yüklenemez (ADR-055 K1).
+    /// </summary>
+    public Result Restore(DateTime utcNow)
     {
+        if (IsAnonymized)
+            return Result.Failure("Clients.Anonymized", "Müşteri KVKK talebiyle anonimleştirildi; geri yüklenemez.");
         if (!IsDeleted)
-            return;
+            return Result.Success();
 
         DeletedAtUtc = null;
         DeletedByUserId = null;
         UpdatedAtUtc = utcNow;
+        return Result.Success();
     }
+
+    /// <summary>
+    /// KVKK anonimleştirme (ADR-055 K1-K3): kişisel alanlar silinir, ad sabit değere döner, kayıt yumuşak silinir (silinmemişse) ve
+    /// işlem izi yazılır. Peşin müşteri anonimleştirilemez; açık iş varsa (<paramref name="blockers"/>) nedenlerin tamamıyla
+    /// reddedilir; zaten anonimse değişiklik yapılmaz. KVKK rıza kaydı ispat için kalır. Hastalar ve kopyalar çağıranın işidir.
+    /// </summary>
+    public Result Anonymize(Guid userId, DateTime utcNow, RecordDeletionBlockers blockers)
+    {
+        if (IsWalkIn)
+            return Result.Failure("Clients.WalkInReadOnly", "Peşin müşteri sistem kaydıdır; anonimleştirilemez.");
+        if (IsAnonymized)
+            return Result.Success();
+        if (userId == Guid.Empty)
+            return Result.Failure("Clients.Validation", "Kullanıcı geçersiz.");
+        if (blockers.IsBlocking)
+            return Result.Failure(blockers.ToError("Clients.AnonymizeBlocked", "Müşteri", "anonimleştirilemez"));
+
+        FullName = AnonymizedValues.ClientFullName;
+        Email = null;
+        Phone = null;
+        PhoneNormalized = null;
+        Address = null;
+        Notes = null;
+        PersonType = null;
+        NationalId = null;
+        TaxNumber = null;
+        TaxOffice = null;
+        LegalName = null;
+        BillingProvince = null;
+        BillingDistrict = null;
+        BillingAddressLine = null;
+        PreferredContactChannel = ContactChannel.None;
+        RemindersOptedOut = true;
+        if (!IsDeleted)
+        {
+            DeletedAtUtc = utcNow;
+            DeletedByUserId = userId;
+        }
+
+        AnonymizedAtUtc = utcNow;
+        AnonymizedByUserId = userId;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
+    }
+
 
     /// <summary>Silinen müşteriye yeni iş ve düzenleme yazılmaz (ADR-054 K3).</summary>
     public Result EnsureNotDeleted()

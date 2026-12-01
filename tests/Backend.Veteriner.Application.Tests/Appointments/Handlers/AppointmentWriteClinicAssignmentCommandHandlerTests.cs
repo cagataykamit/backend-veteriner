@@ -36,6 +36,8 @@ public sealed class AppointmentWriteClinicAssignmentCommandHandlerTests
     private readonly Mock<IReadRepository<Pet>> _pets = new();
     private readonly Mock<IReadRepository<Appointment>> _appointmentsRead = new();
 
+    private AppointmentScheduleOverridePolicy OverridePolicy { get; set; } = AppointmentOverridePolicyStub.Create();
+
     private AppointmentAssignment AssignmentRules() => new(
         new Mock<IReadRepository<AppointmentReason>>().Object,
         _appointmentsRead.Object,
@@ -87,6 +89,7 @@ public sealed class AppointmentWriteClinicAssignmentCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     private UpdateAppointmentCommandHandler CreateUpdateHandler(IClinicReadScopeResolver? resolver = null)
@@ -103,6 +106,7 @@ public sealed class AppointmentWriteClinicAssignmentCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     private CancelAppointmentCommandHandler CreateCancelHandler(IClinicReadScopeResolver? resolver = null)
@@ -139,6 +143,7 @@ public sealed class AppointmentWriteClinicAssignmentCommandHandlerTests
             _snapshotFactory.Object,
             _eventOutbox.Object,
             AssignmentRules(),
+            OverridePolicy,
             TimeProvider.System);
 
     private void SetupTenantAndClinic(Guid tid, Guid cid)

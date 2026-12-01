@@ -210,7 +210,7 @@ public sealed class PetHistoryAiContextBuilder
         {
             var applied = await _vaccinations.ListAsync(new AppliedVaccinationsForPetAiSpec(tenantId, clinicId, petId, TakePerType, clinicIds), ct);
             var scheduled = await _vaccinations.ListAsync(new ScheduledVaccinationsForPetAiSpec(tenantId, clinicId, petId, ScheduledVaccinationsTake, clinicIds), ct);
-            var overdueWindow = VaccinationDueRule.OverdueWindow(today);
+            var overdueWindow = VaccinationDueRule.OverdueWindow(today, VaccinationOverdueScope.All);
             // Uygulanmış aşının karşılanmamış sonraki tarihi de gecikmiş olabilir (VaccinationDueRule).
             var fulfilled = (await _vaccinations.FulfilledNextDueIdsAsync(
                 tenantId, clinicId, clinicIds, overdueWindow.FromUtc, overdueWindow.BeforeUtc, ct, petIds: [petId]));

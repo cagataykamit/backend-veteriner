@@ -12,12 +12,16 @@ namespace Backend.Veteriner.Application.Tenants;
 /// Deneme kullanım kotası (TRIAL-006): deneme kiracısında toplam müşteri, hasta ve dosya depolama tavanı. Kayıt oluşturan
 /// komutlar yazmadan önce çağırır; ücretli kiracıda sorgu yapmadan başarı döner. Tavanlar <see cref="TrialLimits"/> içindedir.
 /// Eşzamanlı iki istek tavanı bir kayıt aşabilir (kilitsiz sayım; kötüye kullanım sınırı için yeterli, bilinçli seçim).
+/// İçe aktarmanın açtığı müşteri ve hasta kotaya bakmaz (<c>fromImport</c>; kullanıcı kararı 2026-11-30, ADR-001 eki): klinik eski verisini
+/// denemede tam taşır; elle açılan yeni kayıt kotada kalır. Kural yalnız burada yaşar.
 /// </summary>
 public interface ITrialQuotaGuard
 {
-    Task<Result> EnsureCanAddClientAsync(Guid tenantId, CancellationToken ct);
+    /// <param name="fromImport">İçe aktarmanın açtığı kayıt: kota uygulanmaz.</param>
+    Task<Result> EnsureCanAddClientAsync(Guid tenantId, CancellationToken ct, bool fromImport = false);
 
-    Task<Result> EnsureCanAddPetAsync(Guid tenantId, CancellationToken ct);
+    /// <param name="fromImport">İçe aktarmanın açtığı kayıt: kota uygulanmaz.</param>
+    Task<Result> EnsureCanAddPetAsync(Guid tenantId, CancellationToken ct, bool fromImport = false);
 
     /// <summary><paramref name="incomingBytes"/>: yüklenecek dosyanın bildirilen boyutu.</summary>
     Task<Result> EnsureCanStoreAsync(Guid tenantId, long incomingBytes, CancellationToken ct);
@@ -45,18 +49,18 @@ public sealed class TrialQuotaGuard : ITrialQuotaGuard
         _siteImages = siteImages;
     }
 
-    public async Task<Result> EnsureCanAddClientAsync(Guid tenantId, CancellationToken ct)
+    public async Task<Result> EnsureCanAddClientAsync(Guid tenantId, CancellationToken ct, bool fromImport = false)
     {
-        if (!await _policy.IsTrialAsync(tenantId, ct))
+        if (fromImport || !await _policy.IsTrialAsync(tenantId, ct))
             return Result.Success();
 
         var count = await _clients.CountAsync(new TenantClientsCountSpec(tenantId), ct);
         return count < TrialLimits.MaxClients ? Result.Success() : Result.Failure(TrialLimits.ClientQuotaExceeded());
     }
 
-    public async Task<Result> EnsureCanAddPetAsync(Guid tenantId, CancellationToken ct)
+    public async Task<Result> EnsureCanAddPetAsync(Guid tenantId, CancellationToken ct, bool fromImport = false)
     {
-        if (!await _policy.IsTrialAsync(tenantId, ct))
+        if (fromImport || !await _policy.IsTrialAsync(tenantId, ct))
             return Result.Success();
 
         var count = await _pets.CountAsync(new TenantPetsCountSpec(tenantId), ct);

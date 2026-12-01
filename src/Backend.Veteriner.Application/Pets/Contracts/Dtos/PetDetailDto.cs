@@ -24,7 +24,7 @@ public sealed record PetDetailDto(
     string? MicrochipNumber,
     string? PassportOrTagNumber,
     string? SpecialProtocolNumber,
-    bool IsNeutered,
+    bool? IsNeutered,
     PetAlertsDto PetAlerts,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PetStatus Status,
     DateOnly? DeceasedOn,
@@ -35,4 +35,5 @@ public sealed record PetDetailDto(
     DateTime? DeletedAtUtc = null,
     bool DeletedWithClient = false,
     Guid? DeletedByUserId = null,
-    string? DeletedByUserName = null);
+    string? DeletedByUserName = null,
+    bool BirthDateIsApproximate = false);

@@ -23,7 +23,7 @@ namespace Backend.IntegrationTests.Administrations;
 /// requestId tekrarı/yarışı, yetersiz stok geri alma, kesinleşmiş muayeneye gerekçeli sonradan ekleme ve iptal (stok iadesi / zarar, pasif ürün).
 /// </summary>
 [Collection("products-api")]
-public sealed class AdministrationsEndpointTests : IClassFixture<CustomWebApplicationFactory>
+public sealed partial class AdministrationsEndpointTests : IClassFixture<CustomWebApplicationFactory>
 {
     private static readonly string[] AllPermissions =
     {
@@ -163,28 +163,29 @@ public sealed class AdministrationsEndpointTests : IClassFixture<CustomWebApplic
     }
 
     [Fact]
-    public async Task Post_InsufficientStock_Should_Return400_And_Leave_No_Record()
+    public async Task Post_InsufficientStock_Should_Ask_Confirmation_And_Leave_No_Record()
     {
         var ctx = await SeedAsync(stock: 2m);
 
         var response = await PostAsync(ClientFor(ctx), ctx, 5m);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ReadProblemCodeAsync(response)).Should().Be("Administrations.InsufficientStock");
+        // ADR-056 K6: onaysız istek kaydetmez, onay ister (409).
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ReadProblemCodeAsync(response)).Should().Be("Administrations.StockShortageConfirmationRequired");
         (await GetStockAsync(ctx)).Should().Be(2m);
         (await AdministrationCountAsync(ctx)).Should().Be(0);
         (await OutMovementCountAsync(ctx)).Should().Be(0);
     }
 
     [Fact]
-    public async Task Post_WithoutStockRow_Should_Return400_InsufficientStock_And_Leave_No_Record()
+    public async Task Post_WithoutStockRow_Should_Ask_Confirmation_And_Leave_No_Record()
     {
         var ctx = await SeedAsync(stock: null);
 
         var response = await PostAsync(ClientFor(ctx), ctx, 1m);
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ReadProblemCodeAsync(response)).Should().Be("Administrations.InsufficientStock");
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await ReadProblemCodeAsync(response)).Should().Be("Administrations.StockShortageConfirmationRequired");
         (await AdministrationCountAsync(ctx)).Should().Be(0);
     }
 

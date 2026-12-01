@@ -148,17 +148,21 @@ internal static class EVetNotes
         };
     }
 
-    public static ImportReadWarning TaskConversion(int vaccinations, int appointments, int dueDates)
+    /// <param name="overdue">Seride uygulaması olmayan, tarihi geçmiş yapılacak aşı görevi → gecikmiş planlı aşı.</param>
+    public static ImportReadWarning TaskConversion(int vaccinations, int appointments, int dueDates, int overdue = 0)
         => new(TaskConversionCode, ImportTable.Vaccinations,
-            $"Randevu Listesi: {vaccinations} tamamlanmış aşı aşı geçmişine, {appointments} gelecek görev randevuya dönüşecek; "
-            + $"{dueDates} aşının sonraki aşı tarihi E-vet'teki yapılacak aşı görevinden alındı.")
+            $"Randevu Listesi: {vaccinations} tamamlanmış aşı aşı geçmişine, {appointments} gelecek görev randevuya"
+            + (overdue > 0 ? $", {overdue} yapılmamış ve tarihi geçmiş aşı görevi gecikmiş planlı aşıya" : "")
+            + $" dönüşecek; {dueDates} aşının sonraki aşı tarihi E-vet'teki yapılacak aşı görevinden alındı.")
         {
             Severity = ImportNoteSeverity.Info,
-            Count = vaccinations + appointments,
+            Count = vaccinations + appointments + overdue,
             Unit = "görev",
             Title = "aşı geçmişine ve randevuya dönüşecek",
             Source = TaskList,
-            Parts = [new("Tamamlanmış aşı → aşı geçmişi", vaccinations), new("Gelecek görev → randevu", appointments)],
+            Parts = overdue > 0
+                ? [new("Tamamlanmış aşı → aşı geçmişi", vaccinations), new("Yapılmamış, tarihi geçmiş aşı → gecikmiş planlı aşı", overdue), new("Gelecek görev → randevu", appointments)]
+                : [new("Tamamlanmış aşı → aşı geçmişi", vaccinations), new("Gelecek görev → randevu", appointments)],
             Outcome = dueDates > 0 ? $"{N(dueDates)} aşının sonraki aşı tarihi E-vet'teki yapılacak aşı görevinden alındı." : null,
         };
 

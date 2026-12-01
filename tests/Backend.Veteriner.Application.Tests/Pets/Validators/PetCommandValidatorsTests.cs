@@ -79,4 +79,26 @@ public sealed class PetCommandValidatorsTests
 
         result.IsValid.Should().BeFalse();
     }
+
+    [Fact]
+    public void Create_And_Update_Should_Reject_Birth_Date_Together_With_Approximate_Age()
+    {
+        var birth = new DateOnly(2024, 1, 1);
+
+        _createValidator.Validate(new CreatePetCommand(Guid.NewGuid(), "Pamuk", TestSpeciesIds.Cat, BirthDate: birth, ApproximateAgeMonths: 12))
+            .Errors.Should().Contain(e => e.PropertyName == nameof(CreatePetCommand.ApproximateAgeMonths));
+        _updateValidator.Validate(new UpdatePetCommand(Guid.NewGuid(), Guid.NewGuid(), "Pamuk", TestSpeciesIds.Cat, BirthDate: birth, ApproximateAgeMonths: 12))
+            .Errors.Should().Contain(e => e.PropertyName == nameof(UpdatePetCommand.ApproximateAgeMonths));
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(Pet.MaxApproximateAgeMonths, true)]
+    [InlineData(Pet.MaxApproximateAgeMonths + 1, false)]
+    public void Create_Should_Check_Approximate_Age_Range(int months, bool valid)
+    {
+        _createValidator.Validate(new CreatePetCommand(Guid.NewGuid(), "Pamuk", TestSpeciesIds.Cat, ApproximateAgeMonths: months))
+            .IsValid.Should().Be(valid);
+    }
 }

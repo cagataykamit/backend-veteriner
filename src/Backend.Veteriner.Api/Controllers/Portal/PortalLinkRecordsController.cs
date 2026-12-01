@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalPetCareInstructions;
 using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
@@ -67,6 +68,14 @@ public sealed class PortalLinkRecordsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public Task<IActionResult> GetPetVaccinations([FromRoute] Guid linkId, [FromRoute] Guid petId, CancellationToken ct)
         => SendAsync(ownerAccountId => new GetPortalPetVaccinationsQuery(ownerAccountId, linkId, petId), ct);
+
+    /// <summary>Hayvanın bakım ve taburcu talimatları, en yeni önce (süreç denetimi bulgu 41).</summary>
+    [HttpGet("pets/{petId:guid}/care-instructions")]
+    [ProducesResponseType(typeof(IReadOnlyList<PortalCareInstructionDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetPetCareInstructions([FromRoute] Guid linkId, [FromRoute] Guid petId, CancellationToken ct)
+        => SendAsync(ownerAccountId => new GetPortalPetCareInstructionsQuery(ownerAccountId, linkId, petId), ct);
 
     /// <summary>Randevular: <c>scope=upcoming</c> (varsayılan) veya <c>past</c> (son 12 ay; <c>includeOlder=true</c> ile tamamı).</summary>
     [HttpGet("appointments")]

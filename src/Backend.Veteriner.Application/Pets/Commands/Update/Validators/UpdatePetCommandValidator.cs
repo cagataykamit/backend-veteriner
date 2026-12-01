@@ -26,6 +26,12 @@ public sealed class UpdatePetCommandValidator : AbstractValidator<UpdatePetComma
         RuleFor(x => x.BirthDate)
             .Must(d => !d.HasValue || d.Value <= DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime))
             .WithMessage("Doğum tarihi gelecekte olamaz.");
+        RuleFor(x => x.ApproximateAgeMonths)
+            .InclusiveBetween(0, Pet.MaxApproximateAgeMonths).When(x => x.ApproximateAgeMonths.HasValue)
+            .WithMessage(PetBirthDateInput.AgeRangeMessage);
+        RuleFor(x => x.ApproximateAgeMonths)
+            .Null().When(x => x.BirthDate.HasValue)
+            .WithMessage(PetBirthDateInput.BothGivenMessage);
         RuleFor(x => x.Weight)
             .GreaterThanOrEqualTo(0).When(x => x.Weight.HasValue)
             .WithMessage("Kilo negatif olamaz.");

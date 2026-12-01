@@ -125,8 +125,10 @@ public sealed class Vaccination : AggregateRoot, IClinicScoped, ITenantOwned, IC
     }
 
     /// <summary>
-    /// İçe aktarılan geçmiş aşı (ADR-019): her zaman <see cref="VaccinationStatus.Applied"/>, muayenesiz, partiye bağlı.
-    /// Stok/uygulama kaydı oluşmaz. Tarih kuralları çağıran içe aktarma yolunda mevcut kural sınıflarıyla denetlenir.
+    /// İçe aktarılan aşı (ADR-019): muayenesiz, partiye bağlı; stok/uygulama kaydı oluşmaz. Uygulama tarihi varsa
+    /// <see cref="VaccinationStatus.Applied"/> (geçmiş aşı); yoksa eski programda yapılmamış aşıdır ve
+    /// <see cref="VaccinationStatus.Scheduled"/> olur, <paramref name="dueAtUtc"/> planlanan tarihtir (geçmişte kalmışsa gecikmiş planlı aşı;
+    /// günlük girişin "planlı aşı geçmişe girilemez" kuralı aktarmada uygulanmaz). Tarih kuralları çağıran içe aktarma yolunda denetlenir.
     /// </summary>
     public static Vaccination CreateImported(
         Guid tenantId,
@@ -134,7 +136,7 @@ public sealed class Vaccination : AggregateRoot, IClinicScoped, ITenantOwned, IC
         Guid clinicId,
         Guid vaccineDefinitionId,
         string vaccineNameSnapshot,
-        DateTime appliedAtUtc,
+        DateTime? appliedAtUtc,
         DateTime? dueAtUtc,
         string? notes,
         Guid importBatchId,
@@ -143,10 +145,12 @@ public sealed class Vaccination : AggregateRoot, IClinicScoped, ITenantOwned, IC
     {
         if (importBatchId == Guid.Empty)
             throw new ArgumentException("ImportBatchId geçersiz.", nameof(importBatchId));
+        if (appliedAtUtc is null && dueAtUtc is null)
+            throw new ArgumentException("Planlı aşının planlanan tarihi zorunludur.", nameof(dueAtUtc));
 
         return new Vaccination(
             tenantId, petId, clinicId, examinationId: null, vaccineDefinitionId, vaccineNameSnapshot,
-            VaccinationStatus.Applied, appliedAtUtc, dueAtUtc, notes, utcNow, dueTimeSpecified)
+            appliedAtUtc is null ? VaccinationStatus.Scheduled : VaccinationStatus.Applied, appliedAtUtc, dueAtUtc, notes, utcNow, dueTimeSpecified)
         {
             ImportBatchId = importBatchId,
         };

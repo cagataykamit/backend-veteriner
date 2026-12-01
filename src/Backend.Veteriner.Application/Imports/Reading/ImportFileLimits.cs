@@ -1,30 +1,12 @@
-using Backend.Veteriner.Application.Tenants;
-
 namespace Backend.Veteriner.Application.Imports.Reading;
 
 /// <summary>
 /// Dosya okuma tavanları (IMPORT_API_CONTRACT.md §4.1). Tavanlar dosya belleğe açılmadan önce ve okuma sırasında
-/// denetlenir; <c>Imports:Limits</c> yapılandırmasıyla değiştirilebilir. Deneme kiracısı için <see cref="ForTrial"/>.
+/// denetlenir; <c>Imports:Limits</c> yapılandırmasıyla değiştirilebilir. Yalnız teknik güvenlik tavanıdır: deneme ve ücretli kiracıda
+/// aynıdır (kullanıcı kararı 2026-11-30: deneme kiracısında içe aktarma satır sınırı yok; önceki 500 satır sınırı kalktı).
 /// </summary>
 public sealed class ImportFileLimits
 {
-    /// <summary>Deneme kiracısı tavanları (TRIAL-004): yalnız <see cref="MaxRowsPerTable"/> düşer, aşımda <c>Trial.ImportLimitExceeded</c>.</summary>
-    public ImportFileLimits ForTrial() => new()
-    {
-        MaxFileBytes = MaxFileBytes,
-        MaxRowsPerTable = Math.Min(MaxRowsPerTable, TrialLimits.ImportMaxRowsPerTable),
-        MaxTotalRows = MaxTotalRows,
-        MaxColumns = MaxColumns,
-        MaxCellChars = MaxCellChars,
-        MaxSheets = MaxSheets,
-        MaxZipEntries = MaxZipEntries,
-        MaxUncompressedBytes = MaxUncompressedBytes,
-        IsTrial = true,
-    };
-
-    /// <summary>Tablo satır tavanı deneme sınırından geliyor mu (yapılandırmadan bağlanmaz).</summary>
-    public bool IsTrial { get; private init; }
-
     public const string SectionName = "Imports:Limits";
 
     /// <summary>Yedi dosyalı CSV yüklemesi (tablo başına ≤ 10 MB) için istek gövdesi üst sınırı (taşıma katmanında 413).</summary>

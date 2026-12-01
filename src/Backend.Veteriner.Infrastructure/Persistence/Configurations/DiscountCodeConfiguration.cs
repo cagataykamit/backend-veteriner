@@ -22,6 +22,8 @@ public sealed class DiscountCodeConfiguration : IEntityTypeConfiguration<Discoun
         b.Property(x => x.ValidFromUtc);
         b.Property(x => x.ValidUntilUtc);
         b.Property(x => x.MaxRedemptions);
+        b.Property(x => x.FreeMonths).IsRequired().HasDefaultValue(0);
+        b.Property(x => x.PriceLockMonths).IsRequired().HasDefaultValue(0);
         b.Property(x => x.IsActive).IsRequired();
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.UpdatedAtUtc);
