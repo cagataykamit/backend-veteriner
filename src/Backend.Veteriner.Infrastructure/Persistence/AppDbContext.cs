@@ -46,6 +46,7 @@ using Backend.Veteriner.Domain.Users;
 using Backend.Veteriner.Domain.Vaccinations;
 using Backend.Veteriner.Infrastructure.Persistence.Entities;
 using Backend.Veteriner.Domain.Waitlist;
+using Backend.Veteriner.Domain.WhatsApp;
 using Backend.Veteriner.Infrastructure.Web;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -178,6 +179,8 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<EDocumentLine> EDocumentLines => Set<EDocumentLine>();
     public DbSet<EDocumentConnection> EDocumentConnections => Set<EDocumentConnection>();
     public DbSet<ClinicEDocumentSettings> ClinicEDocumentSettings => Set<ClinicEDocumentSettings>();
+    public DbSet<WhatsAppConnection> WhatsAppConnections => Set<WhatsAppConnection>();
+    public DbSet<WhatsAppMessage> WhatsAppMessages => Set<WhatsAppMessage>();
     public DbSet<AiUsageRecord> AiUsageRecords => Set<AiUsageRecord>();
     public DbSet<ClinicAiSettings> ClinicAiSettings => Set<ClinicAiSettings>();
     public DbSet<AiDraft> AiDrafts => Set<AiDraft>();

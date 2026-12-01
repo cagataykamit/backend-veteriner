@@ -38,11 +38,16 @@ public sealed class GetClientByIdQueryHandler : IRequestHandler<GetClientByIdQue
         if (client is null)
             return Result<ClientDetailDto>.Failure("Clients.NotFound", "Müşteri bulunamadı.");
 
-        // Rızayı işaretleyen ve silen kullanıcının adı tek çağrıyla ("Silinenler" listesiyle aynı ad çözümü, ADR-054).
-        Guid[] userIds = [.. new[] { client.KvkkConsentRecordedByUserId, client.DeletedByUserId }.OfType<Guid>().Distinct()];
+        // Rızayı / WhatsApp iznini işaretleyen ve silen kullanıcının adı tek çağrıyla ("Silinenler" listesiyle aynı ad çözümü, ADR-054).
+        Guid[] userIds =
+        [
+            .. new[] { client.KvkkConsentRecordedByUserId, client.DeletedByUserId, client.WhatsAppConsentChangedByUserId }
+                .OfType<Guid>().Distinct(),
+        ];
         var names = userIds.Length == 0 ? new Dictionary<Guid, string?>() : await _userNames.GetNamesAsync(userIds, ct);
         var kvkkRecordedByName = client.KvkkConsentRecordedByUserId is { } recordedBy ? names.GetValueOrDefault(recordedBy) : null;
         var deletedByName = client.DeletedByUserId is { } deletedBy ? names.GetValueOrDefault(deletedBy) : null;
+        var whatsAppChangedByName = client.WhatsAppConsentChangedByUserId is { } changedBy ? names.GetValueOrDefault(changedBy) : null;
 
         var dto = new ClientDetailDto(
             client.Id,
@@ -67,7 +72,13 @@ public sealed class GetClientByIdQueryHandler : IRequestHandler<GetClientByIdQue
             client.DeletedAtUtc,
             client.DeletedByUserId,
             deletedByName,
-            client.AnonymizedAtUtc);
+            client.AnonymizedAtUtc,
+            new ClientWhatsAppConsentDto(
+                client.WhatsAppRemindersAllowed,
+                client.WhatsAppConsentChangedAtUtc,
+                client.WhatsAppConsentChangedByUserId,
+                whatsAppChangedByName,
+                client.WhatsAppConsentSource));
         return Result<ClientDetailDto>.Success(dto);
     }
 }

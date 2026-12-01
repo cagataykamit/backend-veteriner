@@ -4,10 +4,12 @@ using Backend.Veteriner.Application.Notifications;
 using Backend.Veteriner.Application.OwnerPortal.Access;
 using Backend.Veteriner.Application.OwnerPortal.Specs;
 using Backend.Veteriner.Application.Reminders.Marketing;
+using Backend.Veteriner.Application.WhatsApp;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Notifications;
 using Backend.Veteriner.Domain.OwnerPortal;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.WhatsApp;
 using FluentValidation;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
@@ -19,13 +21,17 @@ public sealed record PortalPushPreferenceDto(bool Enabled, bool Available, int D
 
 public sealed record PortalAccountNotificationPreferencesDto(PortalPushPreferenceDto Push);
 
-/// <summary>Bağ düzeyi tercih (§10.2): hatırlatma (müşteri kaydı) ve ticari ileti onayı (bağ).</summary>
+/// <summary>Bağ düzeyi tercih (§10.2): hatırlatma ve WhatsApp izni (müşteri kaydı), ticari ileti onayı (bağ).</summary>
+/// <param name="WhatsAppRemindersAllowed">WhatsApp'tan hatırlatma izni (ADR-057 K7).</param>
+/// <param name="WhatsAppSendingEnabled">Bağın kliniği WhatsApp'tan otomatik hatırlatma gönderiyor mu; kapalıysa istemci seçeneği göstermez.</param>
 public sealed record PortalLinkNotificationPreferencesDto(
     bool RemindersOptedOut,
     bool CanEnableReminders,
     bool MarketingConsented,
     DateTime? MarketingConsentedAtUtc,
-    bool MarketingSendingEnabled);
+    bool MarketingSendingEnabled,
+    bool WhatsAppRemindersAllowed,
+    bool WhatsAppSendingEnabled);
 
 public sealed record GetPortalAccountNotificationPreferencesQuery(Guid OwnerAccountId)
     : IRequest<Result<PortalAccountNotificationPreferencesDto>>;
@@ -44,8 +50,10 @@ public sealed record GetPortalLinkNotificationPreferencesQuery(Guid OwnerAccount
     public string? AuditTarget => $"OwnerAccountId={OwnerAccountId};LinkId={LinkId}";
 }
 
-/// <summary>Kısmi güncelleme: <c>null</c> alan dokunulmaz; ikisi de boşsa 400. Kiracı salt okunur olsa da sahip tercihini değiştirir.</summary>
-public sealed record UpdatePortalLinkNotificationPreferencesCommand(Guid OwnerAccountId, Guid LinkId, bool? RemindersOptedOut, bool? MarketingConsented)
+/// <summary>Kısmi güncelleme: <c>null</c> alan dokunulmaz; hepsi boşsa 400. Kiracı salt okunur olsa da sahip tercihini değiştirir.</summary>
+/// <param name="WhatsAppRemindersAllowed">WhatsApp izni; değişirse kaynak "portal" (ADR-057 K7).</param>
+public sealed record UpdatePortalLinkNotificationPreferencesCommand(
+    Guid OwnerAccountId, Guid LinkId, bool? RemindersOptedOut, bool? MarketingConsented, bool? WhatsAppRemindersAllowed = null)
     : IRequest<Result<PortalLinkNotificationPreferencesDto>>, IAuditableRequest, IIgnoreTenantWriteSubscriptionGuard
 {
     public string AuditAction => "Portal.NotificationPreferences.Update";
@@ -61,7 +69,7 @@ public sealed class UpdatePortalAccountNotificationPreferencesCommandValidator :
 public sealed class UpdatePortalLinkNotificationPreferencesCommandValidator : AbstractValidator<UpdatePortalLinkNotificationPreferencesCommand>
 {
     public UpdatePortalLinkNotificationPreferencesCommandValidator()
-        => RuleFor(x => x).Must(x => x.RemindersOptedOut.HasValue || x.MarketingConsented.HasValue)
+        => RuleFor(x => x).Must(x => x.RemindersOptedOut.HasValue || x.MarketingConsented.HasValue || x.WhatsAppRemindersAllowed.HasValue)
             .WithMessage("En az bir tercih gönderilmelidir.");
 }
 
@@ -70,14 +78,27 @@ internal static class PortalNotificationPreferencesMapping
     public static PortalAccountNotificationPreferencesDto ToDto(OwnerAccount account, IPushNotificationSender push, int deviceCount)
         => new(new PortalPushPreferenceDto(account.PushEnabled, push.IsConfigured, deviceCount));
 
-    /// <summary><paramref name="marketingSendingEnabled"/>: bağın kliniğinde ticari ileti kapısı açık mı (ADR-046).</summary>
-    public static PortalLinkNotificationPreferencesDto ToDto(Client client, OwnerAccountClientLink link, bool marketingSendingEnabled)
+    /// <summary>
+    /// <paramref name="marketingSendingEnabled"/>: bağın kliniğinde ticari ileti kapısı açık mı (ADR-046); <paramref name="whatsAppSendingEnabled"/>:
+    /// klinik WhatsApp'tan otomatik hatırlatma gönderiyor mu (ADR-057).
+    /// </summary>
+    public static PortalLinkNotificationPreferencesDto ToDto(
+        Client client, OwnerAccountClientLink link, bool marketingSendingEnabled, bool whatsAppSendingEnabled)
         => new(
             client.RemindersOptedOut,
             client.OwnerCanEnableReminders,
             link.MarketingConsentAtUtc.HasValue,
             link.MarketingConsentAtUtc,
-            marketingSendingEnabled);
+            marketingSendingEnabled,
+            client.WhatsAppRemindersAllowed,
+            whatsAppSendingEnabled);
+
+    public static async Task<bool> WhatsAppSendingEnabledAsync(
+        IReadRepository<WhatsAppConnection> connections, Guid tenantId, Guid clinicId, CancellationToken ct)
+    {
+        var connection = await connections.FirstOrDefaultAsync(new WhatsAppConnectionByClinicSpec(tenantId, clinicId), ct);
+        return connection?.CanSendReminders == true;
+    }
 }
 
 public sealed class GetPortalAccountNotificationPreferencesQueryHandler
@@ -152,17 +173,20 @@ public sealed class GetPortalLinkNotificationPreferencesQueryHandler
     private readonly IReadRepository<Client> _clients;
     private readonly IReadRepository<OwnerAccountClientLink> _links;
     private readonly ClinicMarketingGate _marketing;
+    private readonly IReadRepository<WhatsAppConnection> _whatsApp;
 
     public GetPortalLinkNotificationPreferencesQueryHandler(
         OwnerPortalAccess access,
         IReadRepository<Client> clients,
         IReadRepository<OwnerAccountClientLink> links,
-        ClinicMarketingGate marketing)
+        ClinicMarketingGate marketing,
+        IReadRepository<WhatsAppConnection> whatsApp)
     {
         _access = access;
         _clients = clients;
         _links = links;
         _marketing = marketing;
+        _whatsApp = whatsApp;
     }
 
     public async ValueTask<Result<PortalLinkNotificationPreferencesDto>> Handle(GetPortalLinkNotificationPreferencesQuery request, CancellationToken ct)
@@ -177,7 +201,8 @@ public sealed class GetPortalLinkNotificationPreferencesQueryHandler
             return Result<PortalLinkNotificationPreferencesDto>.Failure("Portal.Links.NotFound", "Kayıt bulunamadı.");
 
         var marketingOpen = await _marketing.IsOpenAsync(scope.Value.TenantId, scope.Value.ClinicId, ct);
-        return Result<PortalLinkNotificationPreferencesDto>.Success(PortalNotificationPreferencesMapping.ToDto(client, link, marketingOpen));
+        var whatsAppOpen = await PortalNotificationPreferencesMapping.WhatsAppSendingEnabledAsync(_whatsApp, scope.Value.TenantId, scope.Value.ClinicId, ct);
+        return Result<PortalLinkNotificationPreferencesDto>.Success(PortalNotificationPreferencesMapping.ToDto(client, link, marketingOpen, whatsAppOpen));
     }
 }
 
@@ -188,6 +213,7 @@ public sealed class UpdatePortalLinkNotificationPreferencesCommandHandler
     private readonly IRepository<Client> _clients;
     private readonly IRepository<OwnerAccountClientLink> _links;
     private readonly ClinicMarketingGate _marketing;
+    private readonly IReadRepository<WhatsAppConnection> _whatsApp;
     private readonly TimeProvider _timeProvider;
 
     public UpdatePortalLinkNotificationPreferencesCommandHandler(
@@ -195,12 +221,14 @@ public sealed class UpdatePortalLinkNotificationPreferencesCommandHandler
         IRepository<Client> clients,
         IRepository<OwnerAccountClientLink> links,
         ClinicMarketingGate marketing,
+        IReadRepository<WhatsAppConnection> whatsApp,
         TimeProvider timeProvider)
     {
         _access = access;
         _clients = clients;
         _links = links;
         _marketing = marketing;
+        _whatsApp = whatsApp;
         _timeProvider = timeProvider;
     }
 
@@ -227,6 +255,9 @@ public sealed class UpdatePortalLinkNotificationPreferencesCommandHandler
         if (request.MarketingConsented is { } consented)
             link.SetMarketingConsent(consented, utcNow);
 
+        if (request.WhatsAppRemindersAllowed is { } whatsAppAllowed)
+            client.SetWhatsAppConsent(whatsAppAllowed, WhatsAppConsentSource.Portal, null, utcNow);
+
         try
         {
             await _clients.SaveChangesAsync(ct);
@@ -239,6 +270,7 @@ public sealed class UpdatePortalLinkNotificationPreferencesCommandHandler
         }
 
         var marketingOpen = await _marketing.IsOpenAsync(scope.Value.TenantId, scope.Value.ClinicId, ct);
-        return Result<PortalLinkNotificationPreferencesDto>.Success(PortalNotificationPreferencesMapping.ToDto(client, link, marketingOpen));
+        var whatsAppOpen = await PortalNotificationPreferencesMapping.WhatsAppSendingEnabledAsync(_whatsApp, scope.Value.TenantId, scope.Value.ClinicId, ct);
+        return Result<PortalLinkNotificationPreferencesDto>.Success(PortalNotificationPreferencesMapping.ToDto(client, link, marketingOpen, whatsAppOpen));
     }
 }

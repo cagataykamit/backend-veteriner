@@ -149,6 +149,16 @@ public static class DependencyInjection
         services.AddScoped<EDocuments.Connections.EDocumentConnectionService>();
         services.AddScoped<RegisterReportRunner>();
 
+        // WhatsApp Cloud API (ADR-057): belirteç kaynağı tek arayüz arkasında (bugün kliniğin girdiği belirteç; Embedded Signup sonra
+        // ikinci IWhatsAppCredentialSource olarak eklenir). Meta istemcisi Infrastructure'da.
+        services.AddScoped<WhatsApp.ClinicOwnedTokenCredentialSource>();
+        services.AddScoped<WhatsApp.IWhatsAppCredentialSource>(sp => sp.GetRequiredService<WhatsApp.ClinicOwnedTokenCredentialSource>());
+        services.AddScoped<WhatsApp.WhatsAppCredentials>();
+        services.AddScoped<WhatsApp.WhatsAppConnectionService>();
+        services.AddScoped<WhatsApp.WhatsAppMessageSender>();
+        // Gelen ileti adımları (K8): bugün yalnız "İPTAL" / "DUR"; gelen kutusu gelirse ikinci adım olarak eklenir.
+        services.AddScoped<WhatsApp.IWhatsAppInboundMessageHandler, WhatsApp.WhatsAppStopWordConsentHandler>();
+
         // AI (ADR-008, ADR-044): kredi hesabı (AI-007), sınır denetimi ve hasta geçmişi özeti girdisi; sağlayıcı istemcisi Infrastructure'da.
         services.AddScoped<Ai.AiCreditAccount>();
         services.AddScoped<Ai.AiUsageGuard>();

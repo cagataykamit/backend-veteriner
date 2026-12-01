@@ -11,7 +11,7 @@ namespace Backend.Veteriner.Infrastructure.Reminders;
 
 /// <summary>
 /// Otomatik hatırlatıcı kuralları (TIER-003; docs/AUTOMATED_REMINDERS_API_CONTRACT.md). Aday dışlama mevcut kuraldır
-/// (<see cref="ReminderEligiblePetIds"/>, <see cref="Client.AcceptsReminders"/>); dışlanan kayıt günlüğe yazılmaz, durum geri alınırsa yeniden
+/// (<see cref="ReminderCandidates.EligiblePetIds"/>, <see cref="Client.AcceptsReminders"/>); dışlanan kayıt günlüğe yazılmaz, durum geri alınırsa yeniden
 /// aday olur. Tekrar gönderim <see cref="ReminderDispatchLog.DedupeKey"/> benzersiz indeksiyle engellenir. Metin asgari veri taşır:
 /// teşhis, tedavi adı ve tutar yazılmaz.
 /// </summary>
@@ -59,7 +59,7 @@ public sealed partial class ReminderProcessorService
     {
         var tenantId = rule.TenantId;
         var maxDueUtc = nowUtc.AddDays(rule.Days);
-        var eligiblePetIds = ReminderEligiblePetIds(tenantId);
+        var eligiblePetIds = ReminderCandidates.EligiblePetIds(_db, tenantId);
 
         var candidates = await _db.Treatments
             .AsNoTracking()
@@ -129,7 +129,7 @@ public sealed partial class ReminderProcessorService
         var clinicId = rule.ClinicId;
         var dueCutoffUtc = nowUtc.AddDays(-rule.Days);
         var floorUtc = enabledAtUtc.AddDays(-rule.Days);
-        var eligiblePetIds = ReminderEligiblePetIds(tenantId);
+        var eligiblePetIds = ReminderCandidates.EligiblePetIds(_db, tenantId);
         var acceptingClientIds = _db.Clients.Where(c => c.TenantId == tenantId).Where(Client.AcceptsReminders).Select(c => c.Id);
 
         var inWindow = _db.Charges.Where(c => c.TenantId == tenantId
@@ -218,7 +218,7 @@ public sealed partial class ReminderProcessorService
         var clinicId = rule.ClinicId;
         var dueCutoffUtc = nowUtc.AddDays(-rule.Days);
         var floorUtc = enabledAtUtc.AddDays(-rule.Days);
-        var eligiblePetIds = ReminderEligiblePetIds(tenantId);
+        var eligiblePetIds = ReminderCandidates.EligiblePetIds(_db, tenantId);
         var consentedClientIds = _db.OwnerAccountClientLinks
             .Where(l => l.TenantId == tenantId
                 && l.ClinicId == clinicId

@@ -14,6 +14,7 @@ namespace Backend.Veteriner.Application.Clients.Commands.QuickRegister;
 /// handler'larından gelir; burada yeniden yazılmaz. Başarısız sonuçta işlem geri alınır (yarım kayıt kalmaz).
 /// </summary>
 /// <param name="IsNeutered"><c>null</c> = bilinmiyor.</param>
+/// <param name="WhatsAppRemindersAllowed">WhatsApp'tan hatırlatma izni (ADR-057 K7); verilmezse kapalı.</param>
 /// <param name="ApproximateAgeMonths">Doğum tarihi bilinmiyorsa yaklaşık yaş (ay); <paramref name="BirthDate"/> ile birlikte gelemez.</param>
 public sealed record QuickRegisterClientCommand(
     string FullName,
@@ -27,7 +28,8 @@ public sealed record QuickRegisterClientCommand(
     string? MicrochipNumber = null,
     bool? IsNeutered = null,
     string? Email = null,
-    int? ApproximateAgeMonths = null)
+    int? ApproximateAgeMonths = null,
+    bool? WhatsAppRemindersAllowed = null)
     : IRequest<Result<QuickRegisterClientResultDto>>, ITransactionalRollbackOnFailureRequest, IActivationSignalRequest
 {
     public ActivationSignalKind ActivationSignal => ActivationSignalKind.ClientCreated;

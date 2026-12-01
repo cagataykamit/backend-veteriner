@@ -115,7 +115,8 @@ public sealed class PortalPreferencesController : ControllerBase
             return problem!;
 
         var result = await _mediator.Send(
-            new UpdatePortalLinkNotificationPreferencesCommand(ownerAccountId, linkId, body.RemindersOptedOut, body.MarketingConsented), ct);
+            new UpdatePortalLinkNotificationPreferencesCommand(
+                ownerAccountId, linkId, body.RemindersOptedOut, body.MarketingConsented, body.WhatsAppRemindersAllowed), ct);
         return result.ToActionResult(this);
     }
 
@@ -170,7 +171,7 @@ public sealed class PortalPreferencesController : ControllerBase
 
 public sealed record PortalAccountPreferencesBody(bool? PushEnabled);
 
-public sealed record PortalLinkPreferencesBody(bool? RemindersOptedOut, bool? MarketingConsented);
+public sealed record PortalLinkPreferencesBody(bool? RemindersOptedOut, bool? MarketingConsented, bool? WhatsAppRemindersAllowed = null);
 
 public sealed record PortalPushDeviceBody(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] OwnerPushPlatform? Platform,

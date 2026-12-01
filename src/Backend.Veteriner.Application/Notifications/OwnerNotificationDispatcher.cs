@@ -39,7 +39,8 @@ public sealed record OwnerNotificationDispatchResult(bool EmailQueued, bool Push
 
 /// <summary>
 /// Hasta sahibi bildirimini tür × kanal kuralına (<see cref="OwnerNotificationChannelPolicy"/>) göre gönderir: e-posta ve push
-/// outbox'a çağıranın işlemiyle aynı commit'te yazılır. WhatsApp sistem kanalı değildir (personel bağlantısı).
+/// outbox'a çağıranın işlemiyle aynı commit'te yazılır. WhatsApp bu dağıtıcıdan gitmez: randevu ve aşı hatırlatmasının
+/// WhatsApp gönderimi kliniğin numarasıyla hatırlatma işindedir (ADR-057, WhatsAppReminderProcessor).
 /// </summary>
 public interface IOwnerNotificationDispatcher
 {

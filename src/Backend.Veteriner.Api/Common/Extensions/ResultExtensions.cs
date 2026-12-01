@@ -131,6 +131,23 @@ public static class ResultExtensions
             return (StatusCodes.Status502BadGateway, "https://httpstatuses.io/502");
         }
 
+        // WhatsApp (WHATSAPP_API_CONTRACT.md §2): bağlantı durumu 409, Meta erişilemez 503. Meta reddi 422: kullanıcının düzelteceği
+        // Türkçe neden taşır (şablon, alıcı, ödeme); panel 5xx metnini göstermez.
+        if (normalized is "whatsapp.notconnected" or "whatsapp.invalidstate" or "whatsapp.concurrencyconflict")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
+        if (normalized is "whatsapp.providerunavailable")
+        {
+            return (StatusCodes.Status503ServiceUnavailable, "https://httpstatuses.io/503");
+        }
+
+        if (normalized is "whatsapp.providerrejected")
+        {
+            return (StatusCodes.Status422UnprocessableEntity, "https://httpstatuses.io/422");
+        }
+
         // AI (AI_HISTORY_SUMMARY_API_CONTRACT.md §5): kliniğe kapalı 403, hız/kota 429, yapılandırma/bütçe/erişim 503,
         // sağlayıcı reddi veya geçersiz çıktı 502, modelin yanıtlamaması 422. "ai.clinicnotfound" genel 404 dalına düşer.
         switch (normalized)
@@ -268,7 +285,8 @@ public static class ResultExtensions
         }
 
         if (normalized is "portal.datarequests.toomanyopen" or "portalinbox.invalidstatustransition"
-            or "ownerportal.clinicportaldisabled" or "clients.remindersoptedout" or "clients.whatsappphoneinvalid")
+            or "ownerportal.clinicportaldisabled" or "clients.remindersoptedout" or "clients.whatsappphoneinvalid"
+            or "reminders.whatsappautosent")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }

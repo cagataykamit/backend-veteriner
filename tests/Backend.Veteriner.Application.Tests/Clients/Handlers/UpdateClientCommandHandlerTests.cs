@@ -20,7 +20,7 @@ public sealed class UpdateClientCommandHandlerTests
     private readonly Mock<IClientIntegrationEventOutbox> _eventOutbox = new();
 
     private UpdateClientCommandHandler CreateHandler()
-        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System);
+        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System, Mock.Of<IClientContext>());
 
     private static void AlignTenantId(Tenant tenant, Guid id)
         => typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, id);

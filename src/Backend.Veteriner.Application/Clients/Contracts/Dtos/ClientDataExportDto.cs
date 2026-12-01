@@ -67,7 +67,8 @@ public sealed record ClientDataExportClientDto(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] ContactChannel PreferredContactChannel,
     bool RemindersOptedOut,
     ClientInvoicingSummaryDto Invoicing,
-    string? Notes);
+    string? Notes,
+    ClientWhatsAppConsentDto? WhatsAppConsent = null);
 
 public sealed record ClientDataExportKvkkConsentDto(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] KvkkConsentStatus Status,

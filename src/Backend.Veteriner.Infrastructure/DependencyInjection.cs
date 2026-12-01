@@ -82,6 +82,8 @@ using Backend.Veteriner.Infrastructure.Persistence.Repositories.Outbox;
 using Backend.Veteriner.Infrastructure.Persistence.Repositories.Permissions;
 using Backend.Veteriner.Infrastructure.Persistence.Repositories.UserOperationClaims;
 using Backend.Veteriner.Infrastructure.Reminders;
+using Backend.Veteriner.Infrastructure.WhatsApp;
+using Backend.Veteriner.Application.WhatsApp;
 using Backend.Veteriner.Infrastructure.Waitlist;
 using Backend.Veteriner.Application.Imports;
 using Backend.Veteriner.Application.Imports.Commit;
@@ -459,6 +461,16 @@ public static class DependencyInjection
         services.AddScoped<IReminderEmailOutboxEnqueuer, ReminderEmailOutboxEnqueuer>();
         services.AddScoped<ReminderProcessorService>();
         services.AddHostedService<ReminderProcessorHostedService>();
+
+        // ===== WhatsApp Cloud API (ADR-057): kliniğin kendi numarası; belirteç başlıkta, alıcı telefonu gövdede =====
+        // Varsayılan HttpClient günlükleri kapalı (istemci yalnız yöntem, yol şablonu ve durum kodunu yazar).
+        services.Configure<WhatsAppOptions>(configuration.GetSection(WhatsAppOptions.SectionName));
+        services.AddHttpClient(WhatsAppCloudApiClient.HttpClientName, (sp, client) =>
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(sp.GetRequiredService<IOptions<WhatsAppOptions>>().Value.TimeoutSeconds, 5, 120)))
+            .RemoveAllLoggers();
+        services.AddScoped<IWhatsAppCloudApi, WhatsAppCloudApiClient>();
+        services.AddScoped<WhatsAppReminderProcessor>();
+        services.AddHostedService<WhatsAppReminderHostedService>();
 
         // Bekleme listesi (TIER-018): süresi dolan teklif ve boşalan saate otomatik teklif.
         services.Configure<WaitlistOfferProcessorOptions>(configuration.GetSection("Waitlist:Processor"));

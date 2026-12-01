@@ -59,6 +59,34 @@ public sealed partial class OwnerPortalIntegrationTests
     }
 
     [Fact]
+    public async Task Owner_Can_Toggle_WhatsApp_Consent_From_Portal_And_Source_Is_Portal()
+    {
+        var staff = await SeedStaffAsync();
+        var portal = await InviteAndAcceptAsync(staff);
+        var url = $"/api/portal/v1/links/{portal.LinkId}/notification-preferences";
+
+        var initial = await (await SendAsync(HttpMethod.Get, url, portal.AccessToken)).Content.ReadFromJsonAsync<JsonElement>();
+        initial.GetProperty("whatsAppRemindersAllowed").GetBoolean().Should().BeFalse("mevcut müşteri izinsiz başlar");
+        initial.GetProperty("whatsAppSendingEnabled").GetBoolean().Should().BeFalse("klinik WhatsApp bağlamadı");
+
+        var granted = await SendAsync(HttpMethod.Put, url, portal.AccessToken, new { whatsAppRemindersAllowed = true });
+        granted.StatusCode.Should().Be(HttpStatusCode.OK, await granted.Content.ReadAsStringAsync());
+        (await granted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("whatsAppRemindersAllowed").GetBoolean().Should().BeTrue();
+
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var client = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Clients.AsNoTracking().SingleAsync(c => c.Id == portal.ClientId);
+            client.WhatsAppRemindersAllowed.Should().BeTrue();
+            client.WhatsAppConsentSource.Should().Be(Backend.Veteriner.Domain.Clients.WhatsAppConsentSource.Portal);
+            client.WhatsAppConsentChangedByUserId.Should().BeNull("hasta sahibi personel değildir");
+        }
+
+        var revoked = await (await SendAsync(HttpMethod.Put, url, portal.AccessToken, new { whatsAppRemindersAllowed = false }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        revoked.GetProperty("whatsAppRemindersAllowed").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Data_Request_Flows_To_Clinic_Inbox_And_Answer_Is_Emailed_To_Owner()
     {
         var staff = await SeedStaffAsync(PortalAdminPermissions);

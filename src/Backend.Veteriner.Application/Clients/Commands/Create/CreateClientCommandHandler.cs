@@ -19,6 +19,7 @@ public sealed class CreateClientCommandHandler : IRequestHandler<CreateClientCom
     private readonly IRepository<Client> _clientsWrite;
     private readonly IClientIntegrationEventOutbox _eventOutbox;
     private readonly TimeProvider _timeProvider;
+    private readonly IClientContext _clientContext;
     private readonly ITrialQuotaGuard _trialQuota;
 
     public CreateClientCommandHandler(
@@ -28,7 +29,8 @@ public sealed class CreateClientCommandHandler : IRequestHandler<CreateClientCom
         IRepository<Client> clientsWrite,
         IClientIntegrationEventOutbox eventOutbox,
         TimeProvider timeProvider,
-        ITrialQuotaGuard trialQuota)
+        ITrialQuotaGuard trialQuota,
+        IClientContext clientContext)
     {
         _tenantContext = tenantContext;
         _tenants = tenants;
@@ -36,6 +38,7 @@ public sealed class CreateClientCommandHandler : IRequestHandler<CreateClientCom
         _clientsWrite = clientsWrite;
         _eventOutbox = eventOutbox;
         _timeProvider = timeProvider;
+        _clientContext = clientContext;
         _trialQuota = trialQuota;
     }
 
@@ -112,6 +115,9 @@ public sealed class CreateClientCommandHandler : IRequestHandler<CreateClientCom
         var notes = client.ApplyNotes(request.Notes);
         if (!notes.IsSuccess)
             return Result<ClientCreatedDto>.Failure(notes.Error);
+
+        if (request.WhatsAppRemindersAllowed is { } whatsAppAllowed)
+            client.SetWhatsAppConsent(whatsAppAllowed, WhatsAppConsentSource.Staff, _clientContext.UserId, utcNow);
 
         await _clientsWrite.AddAsync(client, ct);
 

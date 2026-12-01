@@ -14,6 +14,7 @@ namespace Backend.Veteriner.Application.Clients.Commands.Update;
 /// Denetim kaydında TCKN/VKN maskelenir.
 /// </param>
 /// <param name="Notes">Müşteri iç notu: <c>null</c> = dokunma, <c>""</c> = temizle; denetim kaydında metin yerine <c>***</c>.</param>
+/// <param name="WhatsAppRemindersAllowed">WhatsApp'tan hatırlatma izni (ADR-057 K7): <c>null</c> = dokunma; değişirse kaynak personel.</param>
 public sealed record UpdateClientCommand(
     Guid Id,
     string FullName,
@@ -23,7 +24,8 @@ public sealed record UpdateClientCommand(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] ContactChannel? PreferredContactChannel = null,
     bool? RemindersOptedOut = null,
     ClientInvoicingIdentityDto? InvoicingIdentity = null,
-    string? Notes = null)
+    string? Notes = null,
+    bool? WhatsAppRemindersAllowed = null)
     : IRequest<Result>, IAuditableRequest
 {
     public string AuditAction => "Client.Update";

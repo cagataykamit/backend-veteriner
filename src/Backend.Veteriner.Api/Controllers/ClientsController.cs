@@ -16,6 +16,7 @@ using Backend.Veteriner.Application.Clients.Queries.GetInvoicingIdentity;
 using Backend.Veteriner.Application.Clients.Queries.GetList;
 using Backend.Veteriner.Application.Clients.Queries.GetPaymentSummary;
 using Backend.Veteriner.Application.Clients.Queries.GetRecentSummary;
+using Backend.Veteriner.Application.Clients.WhatsAppConsent;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.ImportedRecords;
@@ -387,6 +388,49 @@ public sealed class ClientsController : ControllerBase
         return (await _mediator.Send(
             new AnonymizeClientCommand(id, body.ConfirmationName, body.RowVersion, body.DataRequestId, body.ResponseNote), ct))
             .ToActionResult(this);
+    }
+
+    /// <summary>
+    /// WhatsApp hatırlatma izni listesi (ADR-057 K7): <c>allowed</c> (true/false, verilmezse hepsi), <c>preferredWhatsAppOnly</c>; tercih
+    /// ettiği kanal WhatsApp olanlar her zaman önce gelir. <c>search</c> müşteri listesiyle aynı kural. Bkz. docs/WHATSAPP_API_CONTRACT.md §8.
+    /// </summary>
+    [HttpGet("whatsapp-consent")]
+    [Authorize(Policy = PermissionCatalog.Clients.Read)]
+    [ProducesResponseType(typeof(PagedResult<ClientWhatsAppConsentListItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetWhatsAppConsentList(
+        [FromQuery] PageRequest page,
+        [FromQuery] string? search = null,
+        [FromQuery] bool? allowed = null,
+        [FromQuery] bool preferredWhatsAppOnly = false,
+        CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        var paging = PageRequestQuery.BindFromQuery(Request.Query, page);
+        var result = await _mediator.Send(
+            new GetClientWhatsAppConsentListQuery(PageRequestQuery.WithMergedSearch(paging, search), allowed, preferredWhatsAppOnly), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Seçilen müşterilerde WhatsApp hatırlatma iznini açar (en çok 200). <c>declarationAccepted</c> zorunlu ("Bu müşterilerden WhatsApp ile
+    /// hatırlatma izni aldığımızı beyan ederiz."); yoksa 400 <c>Clients.WhatsAppConsent.DeclarationRequired</c>. "Hatırlatma istemiyor" müşteri
+    /// atlanır. Kim, ne zaman ve kaç müşteri denetim kaydına yazılır.
+    /// </summary>
+    [HttpPost("whatsapp-consent/bulk")]
+    [Authorize(Policy = PermissionCatalog.Clients.Update)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(ClientWhatsAppConsentBulkResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GrantWhatsAppConsentBulk([FromBody] GrantClientWhatsAppConsentBulkCommand cmd, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        var result = await _mediator.Send(cmd, ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>"Silinenler": silinen müşteriler, en son silinen önce; <c>search</c> müşteri listesiyle aynı kural.</summary>

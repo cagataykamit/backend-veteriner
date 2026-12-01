@@ -52,6 +52,12 @@ public enum OwnerNotificationChannel
 
     /// <summary>Personelin açtığı wa.me bağlantısı; sistem göndermez (AK-6).</summary>
     WhatsAppLink = 2,
+
+    /// <summary>
+    /// Kliniğin kendi WhatsApp Business numarasından sistemin gönderdiği şablon iletisi (ADR-057). Klinik bağlantıyı kurup gönderimi
+    /// açmadıkça çalışmaz; bu koşul klinik ayarıdır, kanal kuralı yalnız hangi türün gidebileceğini söyler.
+    /// </summary>
+    WhatsApp = 3,
 }
 
 /// <summary>Bir kanalın bir tür için çalışma biçimi.</summary>
@@ -74,7 +80,8 @@ public enum OwnerNotificationChannelMode
 
 /// <summary>
 /// Bildirim türü × kanal kuralı — tek yer (PORTAL-010; ADR-031 K7). E-posta işlemsel iletide her zaman, hatırlatmada tercihe bağlı;
-/// push tercih + sağlayıcı ister, gizli bilgi (kod, davet bağlantısı) push'a yazılmaz; WhatsApp yalnız personel bağlantısıdır.
+/// push tercih + sağlayıcı ister, gizli bilgi (kod, davet bağlantısı) push'a yazılmaz; WhatsApp bağlantısı personelindir, sistem WhatsApp'ı
+/// yalnız randevu ve aşı hatırlatmasında, kliniğin kendi numarası bağlıysa kullanır (ADR-057; gönderim hatırlatma işinde, dağıtıcıda değil).
 /// Ticari ileti yalnız e-postadır: alıcının o klinik için onayı (bağ) ve kliniğin ticari ileti kapısı (<c>ClinicMarketingSettings</c>,
 /// ADR-046) ister; kapı varsayılan kapalıdır. Hatırlatmalar kapıdan bağımsızdır.
 /// </summary>
@@ -111,6 +118,9 @@ public static class OwnerNotificationChannelPolicy
             OwnerNotificationChannel.WhatsAppLink => (category == OwnerNotificationCategory.Reminder && !IsEmailOnly(type)) || type == OwnerNotificationType.PortalInvite
                 ? OwnerNotificationChannelMode.StaffManual
                 : OwnerNotificationChannelMode.Disabled,
+            OwnerNotificationChannel.WhatsApp => SendsViaWhatsApp(type)
+                ? OwnerNotificationChannelMode.Preference
+                : OwnerNotificationChannelMode.Disabled,
             _ => OwnerNotificationChannelMode.Disabled,
         };
     }
@@ -129,8 +139,15 @@ public static class OwnerNotificationChannelPolicy
         };
 
     /// <summary>
-    /// Otomatik hatırlatıcılar şimdilik yalnız e-posta (TIER-003); push ve WhatsApp entegrasyonla gelir. Bekleme listesi teklifi
-    /// (TIER-018) tek kullanımlık kabul bağlantısı taşıdığı için yalnız e-postadır.
+    /// Kliniğin WhatsApp numarasından sistemin gönderdiği türler (ADR-057 K3): yalnız alınmış randevunun ve hekimin planladığı aşının
+    /// hatırlatması (utility şablonu). Kod, davet bağlantısı, ticari ileti ve diğer hatırlatıcılar WhatsApp'tan gitmez.
+    /// </summary>
+    private static bool SendsViaWhatsApp(OwnerNotificationType type)
+        => type is OwnerNotificationType.AppointmentReminder or OwnerNotificationType.VaccinationReminder;
+
+    /// <summary>
+    /// Otomatik hatırlatıcılar şimdilik yalnız e-posta (TIER-003); push entegrasyonla gelir, WhatsApp yalnız randevu ve aşıdır
+    /// (<see cref="SendsViaWhatsApp"/>). Bekleme listesi teklifi (TIER-018) tek kullanımlık kabul bağlantısı taşıdığı için yalnız e-postadır.
     /// </summary>
     private static bool IsEmailOnly(OwnerNotificationType type)
         => type is OwnerNotificationType.FollowUpReminder or OwnerNotificationType.DebtReminder or OwnerNotificationType.NoReturnReminder

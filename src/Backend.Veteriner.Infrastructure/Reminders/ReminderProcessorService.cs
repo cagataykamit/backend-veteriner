@@ -163,26 +163,15 @@ public sealed partial class ReminderProcessorService
         DailyEmailBudget dailyBudget,
         CancellationToken ct)
     {
-        // Reminder due = ScheduledAtUtc - hoursBefore. Include "missed window": reminder time may be in the past
-        // as long as the appointment is still in the future and within the lookahead (ScheduledAtUtc <= now + hoursBefore).
-        var maxScheduledUtc = nowUtc.AddHours(hoursBefore);
+        // Aday kuralı kanaldan bağımsız tek yerdedir (ReminderCandidates); burada yalnız e-postanın tekrar engeli eklenir.
         var dedupeSuffix = AppointmentDedupeSuffix(hoursBefore);
-        var eligiblePetIds = ReminderEligiblePetIds(tenantId);
 
         // Günlüğü yazılmış aday tur sınırına (batchSize) sayılmaz: aksi halde pencerede batchSize'dan fazla aday varken
         // aynı ilk adaylar her turda yeniden seçilir ve kalanlar hiç değerlendirilmez.
         // Tekrar engeli randevu saatine de bağlıdır: yeniden zamanlanan randevuya yeni saat için bir hatırlatma (yeni bağlantılarla)
         // gider; eski saatin günlüğü kalır. Saat anahtara eklenmeden önce yazılmış günlükler ScheduledForUtc ile eşleşir.
-        var candidates = await _db.Appointments
-            .AsNoTracking()
-            .Where(a => a.TenantId == tenantId
-                && a.Status == AppointmentStatus.Scheduled
-                && a.ScheduledAtUtc > nowUtc
-                && a.ScheduledAtUtc <= maxScheduledUtc
-                && eligiblePetIds.Contains(a.PetId)
-                && (a.ImportBatchId == null
-                    || _db.ImportBatches.Any(b => b.Id == a.ImportBatchId && b.RemindersReleasedAtUtc != null))
-                && !_db.ReminderDispatchLogs.Any(l => l.TenantId == tenantId
+        var candidates = await ReminderCandidates.DueAppointments(_db, tenantId, nowUtc, hoursBefore)
+            .Where(a => !_db.ReminderDispatchLogs.Any(l => l.TenantId == tenantId
                     && l.SourceEntityType == ReminderSourceEntityType.Appointment
                     && l.SourceEntityId == a.Id
                     && l.ScheduledForUtc == a.ScheduledAtUtc
@@ -344,29 +333,13 @@ public sealed partial class ReminderProcessorService
         DailyEmailBudget dailyBudget,
         CancellationToken ct)
     {
-        // Reminder due = DueAtUtc - daysBefore. Include "missed window": reminder time may be in the past
-        // as long as DueAtUtc is still in the future and within the lookahead (DueAtUtc <= now + daysBefore).
-        var maxDueUtc = nowUtc.AddDays(daysBefore);
+        // Aday kuralı kanaldan bağımsız tek yerdedir (ReminderCandidates: içe aktarma serbest bırakma, karşılanmış sonraki doz);
+        // burada yalnız e-postanın tekrar engeli eklenir. Günlüğü yazılmış aday tur sınırına sayılmaz (randevu ile aynı gerekçe).
         var dedupeSuffix = VaccinationDedupeSuffix(daysBefore);
-        var eligiblePetIds = ReminderEligiblePetIds(tenantId);
-        var excludedNextDueIds = await NextDueIdsWithoutReminderAsync(tenantId, nowUtc, maxDueUtc, ct);
+        var excludedNextDueIds = await ReminderCandidates.NextDueIdsWithoutReminderAsync(_db, tenantId, nowUtc, daysBefore, ct);
 
-        // ADR-019 K3 (dışlamanın tek yeri): içe aktarılan aşı, partisinin hatırlatmaları yönetici tarafından serbest
-        // bırakılana kadar aday değildir; dışlanan kayıt için dispatch log da yazılmaz. Günlüğü yazılmış aday tur
-        // sınırına sayılmaz (randevu ile aynı gerekçe; içe aktarılan aşıların vadesi aynı ana düşer).
-        // Vadeli aşı tanımı VaccinationDueRule: planlı aşı ve karşılanmamış sonraki tarih (dışlananlar NextDueIdsWithoutReminderAsync).
-        var candidates = await _db.Vaccinations
-            .AsNoTracking()
-            .Where(v => v.TenantId == tenantId
-                && (v.Status == VaccinationStatus.Scheduled
-                    || (v.Status == VaccinationStatus.Applied && v.AppliedAtUtc != null && !excludedNextDueIds.Contains(v.Id)))
-                && v.DueAtUtc.HasValue
-                && v.DueAtUtc.Value > nowUtc
-                && v.DueAtUtc.Value <= maxDueUtc
-                && eligiblePetIds.Contains(v.PetId)
-                && (v.ImportBatchId == null
-                    || _db.ImportBatches.Any(b => b.Id == v.ImportBatchId && b.RemindersReleasedAtUtc != null))
-                && !_db.ReminderDispatchLogs.Any(l => l.TenantId == tenantId
+        var candidates = await ReminderCandidates.DueVaccinations(_db, tenantId, nowUtc, daysBefore, excludedNextDueIds)
+            .Where(v => !_db.ReminderDispatchLogs.Any(l => l.TenantId == tenantId
                     && l.SourceEntityType == ReminderSourceEntityType.Vaccination
                     && l.SourceEntityId == v.Id
                     && l.DedupeKey.EndsWith(dedupeSuffix)))
@@ -502,53 +475,6 @@ public sealed partial class ReminderProcessorService
             if (await TryInsertLogAsync(log, ct, detachOutboxMessageIdOnConflict: log.OutboxMessageId))
                 dedupeSet.Add(dedupeKey);
         }
-    }
-
-    /// <summary>
-    /// Vadesi <c>(nowUtc, maxDueUtc]</c> içindeki sonraki tarihlerden hatırlatılmayacak olanlar: aynı aşı hayvana sonra uygulanmış ya da
-    /// planlanmışsa karşılanmıştır (<see cref="VaccinationDueRule.IsNextDueFulfilled"/>; aynı aşı iki kez hatırlatılmaz, hatırlatma planlı
-    /// kayıttan gider).
-    /// </summary>
-    private async Task<HashSet<Guid>> NextDueIdsWithoutReminderAsync(Guid tenantId, DateTime nowUtc, DateTime maxDueUtc, CancellationToken ct)
-    {
-        var sources = await _db.Vaccinations
-            .AsNoTracking()
-            .Where(v => v.TenantId == tenantId
-                && v.Status == VaccinationStatus.Applied
-                && v.AppliedAtUtc != null
-                && v.DueAtUtc > nowUtc
-                && v.DueAtUtc <= maxDueUtc)
-            .Select(v => new VaccinationDose(v.Id, v.PetId, v.VaccineDefinitionId, v.VaccineName, v.AppliedAtUtc!.Value))
-            .ToListAsync(ct);
-        if (sources.Count == 0)
-            return [];
-
-        var petIds = sources.Select(s => s.PetId).Distinct().ToArray();
-        var closing = await _db.Vaccinations
-            .WithSpecification(
-                new NextDueClosingDosesForPetsSpec(tenantId, petIds, sources.Min(s => s.AtUtc)),
-                TenantSafeSpecificationEvaluator.Instance)
-            .ToListAsync(ct);
-
-        return VaccinationDueRule.FulfilledNextDueIds(sources, closing);
-    }
-
-    /// <summary>
-    /// ADR-020 S5 (dışlamanın tek yeri): vefat eden hayvan (<see cref="Pet.ReceivesCare"/>) ve hatırlatma istemeyen müşteri
-    /// (<see cref="Client.AcceptsReminders"/>) aday değildir. Süzgeç aday sorgusunun içindedir: dışlanan kayıt tur sınırına
-    /// (batchSize) sayılmaz ve dispatch log yazılmaz; durum geri alınırsa kayıt yeniden aday olur.
-    /// </summary>
-    private IQueryable<Guid> ReminderEligiblePetIds(Guid tenantId)
-    {
-        var acceptingClientIds = _db.Clients
-            .Where(c => c.TenantId == tenantId)
-            .Where(Client.AcceptsReminders)
-            .Select(c => c.Id);
-
-        return _db.Pets
-            .Where(p => p.TenantId == tenantId && acceptingClientIds.Contains(p.ClientId))
-            .Where(Pet.ReceivesCare)
-            .Select(p => p.Id);
     }
 
     /// <summary>

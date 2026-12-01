@@ -42,10 +42,10 @@ public sealed class ClientNotesHandlerTests
     }
 
     private UpdateClientCommandHandler UpdateHandler()
-        => new(_tenantContext.Object, _tenants.Object, _clientsRead.Object, _clientsWrite.Object, _outbox.Object, TimeProvider.System);
+        => new(_tenantContext.Object, _tenants.Object, _clientsRead.Object, _clientsWrite.Object, _outbox.Object, TimeProvider.System, Mock.Of<IClientContext>());
 
     private CreateClientCommandHandler CreateHandler()
-        => new(_tenantContext.Object, _tenants.Object, _clientsRead.Object, _clientsWrite.Object, _outbox.Object, TimeProvider.System, TrialQuotaGuardStub.Open);
+        => new(_tenantContext.Object, _tenants.Object, _clientsRead.Object, _clientsWrite.Object, _outbox.Object, TimeProvider.System, TrialQuotaGuardStub.Open, Mock.Of<IClientContext>());
 
     [Fact]
     public async Task Create_Should_Store_Trimmed_Note()

@@ -64,6 +64,8 @@ public sealed class TenantIsolationArchitectureTests
         ["Backend.Veteriner.Infrastructure/EDocuments/EDocumentStatusProcessor.cs"] = "Bekleyen e-belgeler: sonucu gelmeyen ve iptali süren belgelerin taraması",
         ["Backend.Veteriner.Infrastructure/EDocuments/EDocumentAutomationProcessor.cs"] = "Otomatik e-belge ve gün sonu özeti: bağlı kliniklerin taraması",
         ["Backend.Veteriner.Infrastructure/Reminders/ReminderProcessorService.cs"] = "Hatırlatması açık kiracılar ve günlük uzlaştırması",
+        ["Backend.Veteriner.Infrastructure/WhatsApp/WhatsAppReminderProcessor.cs"] = "WhatsApp hatırlatma: gönderimi açık bağlantılar ve takılı iletilerin taraması",
+        ["Backend.Veteriner.Application/WhatsApp/WhatsAppWebhookFeatures.cs"] = "WhatsApp webhook: bağlantı adresteki anahtarla aranır; anahtar tüm kiracılarda benzersiz",
         ["Backend.Veteriner.Infrastructure/Projections/Appointments/AppointmentProjectionRebuildService.cs"] = "Okuma modelini yeniden kurma",
         ["Backend.Veteriner.Infrastructure/Projections/Clients/ClientReadModelBackfillService.cs"] = "Okuma modeli doldurma (kiracısız çağrı)",
         ["Backend.Veteriner.Infrastructure/Projections/Payments/PaymentFinanceBackfillService.cs"] = "Okuma modeli doldurma (kiracısız çağrı)",

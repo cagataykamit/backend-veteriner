@@ -126,6 +126,13 @@ public sealed class OwnerPortalPreferencesAndDataRequestTests
     [InlineData(OwnerNotificationType.DebtReminder, OwnerNotificationChannel.WhatsAppLink, OwnerNotificationChannelMode.Disabled)]
     [InlineData(OwnerNotificationType.NoReturnReminder, OwnerNotificationChannel.Email, OwnerNotificationChannelMode.Preference)]
     [InlineData(OwnerNotificationType.NoReturnReminder, OwnerNotificationChannel.Push, OwnerNotificationChannelMode.Disabled)]
+    [InlineData(OwnerNotificationType.AppointmentReminder, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Preference)]
+    [InlineData(OwnerNotificationType.VaccinationReminder, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Preference)]
+    [InlineData(OwnerNotificationType.SignInCode, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Disabled)]
+    [InlineData(OwnerNotificationType.PortalInvite, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Disabled)]
+    [InlineData(OwnerNotificationType.DebtReminder, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Disabled)]
+    [InlineData(OwnerNotificationType.NoReturnReminder, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Disabled)]
+    [InlineData(OwnerNotificationType.Marketing, OwnerNotificationChannel.WhatsApp, OwnerNotificationChannelMode.Disabled)]
     public void Channel_Policy_Matrix(OwnerNotificationType type, OwnerNotificationChannel channel, OwnerNotificationChannelMode expected)
         => OwnerNotificationChannelPolicy.ModeOf(type, channel, pushConfigured: false).Should().Be(expected);
 

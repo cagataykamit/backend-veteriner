@@ -22,7 +22,7 @@ public sealed class CreateClientCommandHandlerTests
     private readonly Mock<IClientIntegrationEventOutbox> _eventOutbox = new();
 
     private CreateClientCommandHandler CreateHandler(ITrialQuotaGuard? quota = null)
-        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System, quota ?? TrialQuotaGuardStub.Open);
+        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System, quota ?? TrialQuotaGuardStub.Open, Mock.Of<IClientContext>());
 
     private static void AlignTenantId(Tenant tenant, Guid id)
         => typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, id);

@@ -21,10 +21,10 @@ public sealed class ClientCommandHandlerOutboxEmissionTests
     private readonly Mock<IClientIntegrationEventOutbox> _eventOutbox = new();
 
     private CreateClientCommandHandler CreateCreateHandler()
-        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System, TrialQuotaGuardStub.Open);
+        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System, TrialQuotaGuardStub.Open, Mock.Of<IClientContext>());
 
     private UpdateClientCommandHandler CreateUpdateHandler()
-        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System);
+        => new(_tenantContext.Object, _tenantsRead.Object, _clientsRead.Object, _clientsWrite.Object, _eventOutbox.Object, TimeProvider.System, Mock.Of<IClientContext>());
 
     private static Tenant ActiveTenant(Guid tid)
     {

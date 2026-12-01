@@ -14,6 +14,7 @@ using Backend.Veteriner.Domain.Reminders;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Users;
 using Backend.Veteriner.Domain.Vaccinations;
+using Backend.Veteriner.Domain.WhatsApp;
 using FluentValidation;
 using Mediator;
 
@@ -30,10 +31,22 @@ public enum WhatsAppReminderBlock
 
     /// <summary>Müşteri hatırlatma istemiyor (<c>Client.RemindersOptedOut</c>).</summary>
     RemindersOptedOut = 1,
+
+    /// <summary>Bu hatırlatma WhatsApp'tan otomatik gönderildi ya da sırada (ADR-057); elle ikinci kez gönderilmez.</summary>
+    AutoSent = 2,
 }
 
 /// <summary>Son WhatsApp hatırlatması: kim, ne zaman.</summary>
 public sealed record WhatsAppReminderSentDto(DateTime SentAtUtc, string SentByName);
+
+/// <summary>
+/// Otomatik (Meta Cloud API) hatırlatmanın durumu (ADR-057): <see cref="AtUtc"/> Meta'nın kabul ettiği an, kabul yoksa iletinin yazıldığı an.
+/// Başarısızsa <see cref="ErrorMessage"/> Türkçe nedendir ve satır elle gönderime açıktır.
+/// </summary>
+public sealed record WhatsAppReminderAutoSentDto(
+    DateTime AtUtc,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] WhatsAppMessageStatus Status,
+    string? ErrorMessage);
 
 /// <summary>
 /// Hatırlatma satırı. <see cref="AtUtc"/>: randevuda başlangıç, aşıda vade. <see cref="Title"/>: aşıda aşı adı; randevuda boş
@@ -51,7 +64,8 @@ public sealed record WhatsAppReminderItemDto(
     string? Title,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] AppointmentType? AppointmentType,
     WhatsAppReminderBlock? Blocked,
-    WhatsAppReminderSentDto? LastSent);
+    WhatsAppReminderSentDto? LastSent,
+    WhatsAppReminderAutoSentDto? AutoSent = null);
 
 /// <summary>Bölüm, kullanıcının o kayıt türünü okuma izni yoksa <c>null</c>.</summary>
 public sealed record WhatsAppReminderListDto(
@@ -76,10 +90,23 @@ public static class WhatsAppReminderRules
 
     public const int DefaultVaccinationDays = 7;
 
-    public static WhatsAppReminderBlock? BlockOf(string? phone, bool remindersOptedOut)
+    public static WhatsAppReminderBlock? BlockOf(string? phone, bool remindersOptedOut, WhatsAppMessage? autoMessage = null)
         => !TurkishMobilePhone.TryNormalize(phone, out var digits) || digits is null ? WhatsAppReminderBlock.PhoneMissing
             : remindersOptedOut ? WhatsAppReminderBlock.RemindersOptedOut
+            : autoMessage?.CoversReminder == true ? WhatsAppReminderBlock.AutoSent
             : null;
+
+    public const string AutoSentCode = "Reminders.WhatsAppAutoSent";
+
+    /// <summary>Hedefin şimdiki zamanına (randevu saati / aşı vadesi) yazılmış otomatik iletiler; yeniden zamanlanınca eskisi sayılmaz.</summary>
+    public static WhatsAppMessageKind KindOf(WhatsAppReminderTarget target)
+        => target == WhatsAppReminderTarget.Appointment ? WhatsAppMessageKind.AppointmentReminder : WhatsAppMessageKind.VaccinationReminder;
+
+    public static WhatsAppReminderAutoSentDto? AutoSentOf(WhatsAppMessage? message)
+        => message is null || message.Status == WhatsAppMessageStatus.Skipped
+            ? null
+            : new WhatsAppReminderAutoSentDto(message.AcceptedAtUtc ?? message.CreatedAtUtc, message.Status,
+                message.Status == WhatsAppMessageStatus.Failed ? message.LastErrorMessage : null);
 }
 
 // ---------------------------------------------------------------- Gönderim
@@ -115,6 +142,7 @@ public sealed class SendWhatsAppReminderCommandHandler : IRequestHandler<SendWha
     private readonly IReadRepository<Vaccination> _vaccinations;
     private readonly IReadRepository<User> _users;
     private readonly IRepository<WhatsAppReminderSend> _sends;
+    private readonly IReadRepository<WhatsAppMessage> _autoMessages;
     private readonly TimeProvider _timeProvider;
 
     public SendWhatsAppReminderCommandHandler(
@@ -126,6 +154,7 @@ public sealed class SendWhatsAppReminderCommandHandler : IRequestHandler<SendWha
         IReadRepository<Vaccination> vaccinations,
         IReadRepository<User> users,
         IRepository<WhatsAppReminderSend> sends,
+        IReadRepository<WhatsAppMessage> autoMessages,
         TimeProvider timeProvider)
     {
         _mediator = mediator;
@@ -136,6 +165,7 @@ public sealed class SendWhatsAppReminderCommandHandler : IRequestHandler<SendWha
         _vaccinations = vaccinations;
         _users = users;
         _sends = sends;
+        _autoMessages = autoMessages;
         _timeProvider = timeProvider;
     }
 
@@ -164,6 +194,19 @@ public sealed class SendWhatsAppReminderCommandHandler : IRequestHandler<SendWha
         var scope = await _clinicScopeResolver.ResolveAsync(tenantId, targetClinicId, ct);
         if (!scope.IsSuccess)
             return Result<WhatsAppReminderSendResultDto>.Failure(scope.Error);
+
+        // ADR-057: otomatik hatırlatma gitti ya da sıradaysa personel aynı hatırlatmayı ikinci kez göndermez.
+        var at = request.TargetType == WhatsAppReminderTarget.Appointment
+            ? await _appointments.FirstOrDefaultAsync(new WhatsAppReminderAppointmentTimeSpec(request.TargetId), ct)
+            : await _vaccinations.FirstOrDefaultAsync(new WhatsAppReminderVaccinationTimeSpec(request.TargetId), ct);
+        var auto = (await _autoMessages.ListAsync(
+                new WhatsAppAutoRemindersByTargetsSpec(tenantId, WhatsAppReminderRules.KindOf(request.TargetType), [request.TargetId]), ct))
+            .FirstOrDefault(m => m.ExpiresAtUtc == at && m.CoversReminder);
+        if (auto is not null)
+        {
+            return Result<WhatsAppReminderSendResultDto>.Failure(
+                WhatsAppReminderRules.AutoSentCode, "Bu hatırlatma WhatsApp'tan otomatik gönderildi; ikinci kez gönderilmez.");
+        }
 
         var userId = _clientContext.UserId;
         var user = userId is { } uid ? await _users.FirstOrDefaultAsync(new WhatsAppReminderUserSpec(uid), ct) : null;
@@ -214,6 +257,7 @@ public sealed class GetWhatsAppReminderListQueryHandler : IRequestHandler<GetWha
     private readonly IReadRepository<Pet> _pets;
     private readonly IReadRepository<Client> _clients;
     private readonly IReadRepository<WhatsAppReminderSend> _sends;
+    private readonly IReadRepository<WhatsAppMessage> _autoMessages;
     private readonly TimeProvider _timeProvider;
 
     public GetWhatsAppReminderListQueryHandler(
@@ -226,6 +270,7 @@ public sealed class GetWhatsAppReminderListQueryHandler : IRequestHandler<GetWha
         IReadRepository<Pet> pets,
         IReadRepository<Client> clients,
         IReadRepository<WhatsAppReminderSend> sends,
+        IReadRepository<WhatsAppMessage> autoMessages,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -237,6 +282,7 @@ public sealed class GetWhatsAppReminderListQueryHandler : IRequestHandler<GetWha
         _pets = pets;
         _clients = clients;
         _sends = sends;
+        _autoMessages = autoMessages;
         _timeProvider = timeProvider;
     }
 
@@ -304,6 +350,16 @@ public sealed class GetWhatsAppReminderListQueryHandler : IRequestHandler<GetWha
             : (await _sends.ListAsync(new WhatsAppReminderSendsByTargetsSpec(all.Select(r => r.Id).ToArray()), ct))
                 .GroupBy(s => (s.TargetType, s.TargetId))
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.SentAtUtc).First());
+        // Otomatik ileti hedefin şimdiki zamanına yazılmışsa sayılır (yeniden zamanlanan randevunun eski iletisi sayılmaz).
+        var atOf = all.ToDictionary(r => (r.Type, r.Id), r => r.At);
+        var autoSent = all.Count == 0
+            ? new Dictionary<(WhatsAppReminderTarget, Guid), WhatsAppMessage>()
+            : (await _autoMessages.ListAsync(new WhatsAppAutoRemindersByTargetsSpec(tenantId, null, all.Select(r => r.Id).ToArray()), ct))
+                .Select(m => (Key: (m.Kind == WhatsAppMessageKind.AppointmentReminder ? WhatsAppReminderTarget.Appointment : WhatsAppReminderTarget.Vaccination,
+                    m.SourceEntityId!.Value), Message: m))
+                .Where(x => atOf.TryGetValue(x.Key, out var at) && x.Message.ExpiresAtUtc == at)
+                .GroupBy(x => x.Key)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Message).OrderByDescending(m => m.CreatedAtUtc).First());
 
         List<WhatsAppReminderItemDto>? Map(List<(WhatsAppReminderTarget Type, Guid Id, DateTime At, bool Overdue, Guid PetId, string? Title, AppointmentType? Kind)>? rows)
             => rows?
@@ -313,10 +369,12 @@ public sealed class GetWhatsAppReminderListQueryHandler : IRequestHandler<GetWha
                     var pet = pets[r.PetId];
                     var client = clients[pet.ClientId];
                     var sent = lastSent.GetValueOrDefault((r.Type, r.Id));
+                    var auto = autoSent.GetValueOrDefault((r.Type, r.Id));
                     return new WhatsAppReminderItemDto(
                         r.Type, r.Id, r.At, r.Overdue, client.Id, client.FullName, pet.Id, pet.Name, r.Title, r.Kind,
-                        WhatsAppReminderRules.BlockOf(client.Phone, client.RemindersOptedOut),
-                        sent is null ? null : new WhatsAppReminderSentDto(sent.SentAtUtc, sent.SentByName));
+                        WhatsAppReminderRules.BlockOf(client.Phone, client.RemindersOptedOut, auto),
+                        sent is null ? null : new WhatsAppReminderSentDto(sent.SentAtUtc, sent.SentByName),
+                        WhatsAppReminderRules.AutoSentOf(auto));
                 })
                 .ToList();
 
@@ -385,6 +443,37 @@ public sealed class WhatsAppReminderSendsByTargetsSpec : Specification<WhatsAppR
 {
     public WhatsAppReminderSendsByTargetsSpec(Guid[] targetIds)
         => Query.AsNoTracking().Where(s => targetIds.Contains(s.TargetId));
+}
+
+/// <summary>Hedefe yazılmış otomatik hatırlatma iletileri (deneme iletisi hariç); <paramref name="kind"/> boşsa iki tür.</summary>
+public sealed class WhatsAppAutoRemindersByTargetsSpec : Specification<WhatsAppMessage>
+{
+    public WhatsAppAutoRemindersByTargetsSpec(Guid tenantId, WhatsAppMessageKind? kind, Guid[] targetIds)
+    {
+        Query.AsNoTracking();
+        Query.Where(m => m.TenantId == tenantId && m.Kind != WhatsAppMessageKind.Test && m.SourceEntityId != null
+            && targetIds.Contains(m.SourceEntityId.Value));
+        if (kind is { } k)
+            Query.Where(m => m.Kind == k);
+    }
+}
+
+public sealed class WhatsAppReminderAppointmentTimeSpec : Specification<Appointment, DateTime?>, ISingleResultSpecification<Appointment, DateTime?>
+{
+    public WhatsAppReminderAppointmentTimeSpec(Guid id)
+    {
+        Query.AsNoTracking().Where(a => a.Id == id);
+        Query.Select(a => (DateTime?)a.ScheduledAtUtc);
+    }
+}
+
+public sealed class WhatsAppReminderVaccinationTimeSpec : Specification<Vaccination, DateTime?>, ISingleResultSpecification<Vaccination, DateTime?>
+{
+    public WhatsAppReminderVaccinationTimeSpec(Guid id)
+    {
+        Query.AsNoTracking().Where(v => v.Id == id);
+        Query.Select(v => v.DueAtUtc);
+    }
 }
 
 public sealed class WhatsAppReminderAppointmentClinicSpec : Specification<Appointment, Guid?>, ISingleResultSpecification<Appointment, Guid?>

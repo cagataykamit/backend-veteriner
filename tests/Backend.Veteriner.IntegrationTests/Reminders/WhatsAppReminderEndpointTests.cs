@@ -14,6 +14,7 @@ using Backend.Veteriner.Domain.Pets;
 using Backend.Veteriner.Domain.Tenants;
 using Backend.Veteriner.Domain.Users;
 using Backend.Veteriner.Domain.Vaccinations;
+using Backend.Veteriner.Domain.WhatsApp;
 using Backend.Veteriner.Infrastructure.Persistence;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,8 @@ namespace Backend.Veteriner.IntegrationTests.Reminders;
 
 /// <summary>
 /// WhatsApp hatırlatma listesi ve gönderim kaydı (docs/WHATSAPP_REMINDERS_API_CONTRACT.md): varsayılan gün/aralık, gecikmiş aşı
-/// kapsamı, engel nedeni, "gönderildi" kaydı (kim, ne zaman) ve izinlere göre bölümler.
+/// kapsamı, engel nedeni, "gönderildi" kaydı (kim, ne zaman) ve izinlere göre bölümler. ADR-057: otomatik (Meta) gönderilen satır
+/// "otomatik gönderildi" durumuyla gelir ve elle ikinci kez gönderilmez; başarısız otomatik ileti elle gönderime açıktır.
 /// </summary>
 public sealed class WhatsAppReminderEndpointTests : IClassFixture<CustomWebApplicationFactory>
 {
@@ -239,5 +241,58 @@ public sealed class WhatsAppReminderEndpointTests : IClassFixture<CustomWebAppli
         (await SendAsync(HttpMethod.Post, SendUrl, withoutClients,
                 new { clientId = seed.ClientId, targetType = "Appointment", targetId = seed.AppointmentId }))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Automatically_Sent_Row_Shows_Status_And_Blocks_Manual_Send_While_Failed_One_Stays_Open()
+    {
+        var seed = await SeedAsync();
+        var token = await TokenAsync(seed, SecretaryPermissions);
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            var appointment = await db.Appointments.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == seed.AppointmentId);
+            var vaccination = await db.Vaccinations.IgnoreQueryFilters().AsNoTracking().SingleAsync(v => v.Id == seed.UpcomingVaccinationId);
+
+            var accepted = WhatsAppMessage.Create(
+                appointment.TenantId, seed.ClinicId, WhatsAppMessageKind.AppointmentReminder, appointment.Id, seed.ClientId, "905321234567",
+                "vetinity_randevu_hatirlatma", "tr", "[]", $"wa:appointment:{appointment.Id:D}:test", appointment.ScheduledAtUtc, null, now);
+            accepted.BeginSending(now);
+            accepted.MarkAccepted("wamid.otomatik", now);
+            var stale = WhatsAppMessage.Create(
+                appointment.TenantId, seed.ClinicId, WhatsAppMessageKind.VaccinationReminder, vaccination.Id, seed.ClientId, "905321234567",
+                "vetinity_asi_hatirlatma", "tr", "[]", $"wa:vaccination:{vaccination.Id:D}:eski", vaccination.DueAtUtc!.Value.AddDays(-7), null, now);
+            var failed = WhatsAppMessage.Create(
+                appointment.TenantId, seed.ClinicId, WhatsAppMessageKind.VaccinationReminder, vaccination.Id, seed.ClientId, "905321234567",
+                "vetinity_asi_hatirlatma", "tr", "[]", $"wa:vaccination:{vaccination.Id:D}:test", vaccination.DueAtUtc!.Value, null, now);
+            failed.BeginSending(now);
+            failed.MarkFailed("131026", "Alıcı WhatsApp kullanmıyor.", now);
+            db.WhatsAppMessages.AddRange(accepted, stale, failed);
+            await db.SaveChangesAsync();
+        }
+
+        var list = await GetListAsync(token);
+
+        var appointmentRow = Row(list, "appointments", seed.AppointmentId);
+        appointmentRow.GetProperty("blocked").GetString().Should().Be("AutoSent");
+        appointmentRow.GetProperty("autoSent").GetProperty("status").GetString().Should().Be("Accepted");
+        appointmentRow.GetProperty("autoSent").GetProperty("atUtc").ValueKind.Should().Be(JsonValueKind.String);
+
+        var vaccinationRow = Row(list, "vaccinations", seed.UpcomingVaccinationId);
+        vaccinationRow.GetProperty("blocked").ValueKind.Should().Be(JsonValueKind.Null, "başarısız otomatik ileti elle gönderimi engellemez");
+        vaccinationRow.GetProperty("autoSent").GetProperty("status").GetString().Should().Be("Failed");
+        vaccinationRow.GetProperty("autoSent").GetProperty("errorMessage").GetString().Should().Be("Alıcı WhatsApp kullanmıyor.");
+
+        Row(list, "appointments", seed.OptedOutAppointmentId).GetProperty("autoSent").ValueKind.Should().Be(JsonValueKind.Null);
+
+        var manual = await SendAsync(HttpMethod.Post, SendUrl, token,
+            new { clientId = seed.ClientId, targetType = "Appointment", targetId = seed.AppointmentId });
+        manual.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await IntegrationTestProblemDetails.ReadCodeAsync(manual)).Should().Be("Reminders.WhatsAppAutoSent");
+
+        var afterFailure = await SendAsync(HttpMethod.Post, SendUrl, token,
+            new { clientId = seed.ClientId, targetType = "Vaccination", targetId = seed.UpcomingVaccinationId });
+        afterFailure.StatusCode.Should().Be(HttpStatusCode.OK, await afterFailure.Content.ReadAsStringAsync());
     }
 }

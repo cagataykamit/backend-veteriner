@@ -490,12 +490,15 @@ Migration: **`AddPortalPreferencesDataRequestsAndSettings`** (`OwnerAccounts.Pus
 
 ```json
 { "remindersOptedOut": false, "canEnableReminders": true,
-  "marketingConsented": false, "marketingConsentedAtUtc": null, "marketingSendingEnabled": false }
+  "marketingConsented": false, "marketingConsentedAtUtc": null, "marketingSendingEnabled": false,
+  "whatsAppRemindersAllowed": false, "whatsAppSendingEnabled": false }
 ```
 
 - Hatırlatma alanları §5.11 ile **aynı alan ve kural** (`Client.RemindersOptedOut`, `Client.SetRemindersOptedOutByOwner`). `reminder-preferences` uçları aynen kalır.
 - `marketing…`: ticari elektronik ileti onayı (ETK m.6, İYS). Bağ başına (`OwnerAccountClientLinks.MarketingConsentAtUtc`; klinik veri sorumlusudur). Geri çekme sütunu boşaltır ve ret zamanını `MarketingOptOutAtUtc`'ye yazar (ADR-046 K4); kanıt denetim kaydındadır. `marketingSendingEnabled`: bağın kliniğinde ticari ileti kapısı açık mı (`ClinicMarketingSettings`, varsayılan kapalı; ADR-046, `AUTOMATED_REMINDERS_API_CONTRACT.md` §2). Bugün ticari ileti gönderen tek özellik "uzun süredir gelmedi" (`NoReturn`) kuralıdır; her iletide kimliksiz ret bağlantısı (`/ticari-ileti-ret`) bulunur.
-- `PUT` gövdesi kısmi: `{ "remindersOptedOut": true|false|null, "marketingConsented": true|false|null }` — `null`/yok = dokunma; ikisi de yoksa 400. Hatırlatma açma KVKK Ret'te 409 `Clients.RemindersKvkkDeclined`. Yanıt 200, GET şekli. Denetim `Portal.NotificationPreferences.Update`, hedef `OwnerAccountId=…;LinkId=…`.
+- `whatsApp…`: WhatsApp'tan hatırlatma izni (`Client.WhatsAppRemindersAllowed`, ADR-057 K7; `WHATSAPP_API_CONTRACT.md` §8.4). Portaldan
+  değişince kaynak `Portal`. `whatsAppSendingEnabled`: bağın kliniği WhatsApp'tan otomatik hatırlatma gönderiyor mu; kapalıysa istemci seçeneği göstermez.
+- `PUT` gövdesi kısmi: `{ "remindersOptedOut": true|false|null, "marketingConsented": true|false|null, "whatsAppRemindersAllowed": true|false|null }` — `null`/yok = dokunma; hepsi yoksa 400. Hatırlatma açma KVKK Ret'te 409 `Clients.RemindersKvkkDeclined`. Yanıt 200, GET şekli. Denetim `Portal.NotificationPreferences.Update`, hedef `OwnerAccountId=…;LinkId=…`.
 
 | Kod | HTTP |
 |---|---|
