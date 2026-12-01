@@ -1,4 +1,3 @@
-using System.Text;
 using Backend.Veteriner.Domain.Tenants;
 
 namespace Backend.Veteriner.Infrastructure.Persistence.TenantPurge;
@@ -39,7 +38,8 @@ public static class TenantPurgeRules
 
     /// <summary>
     /// Onay adı kiracı adıyla birebir aynı olmalı (baş/son boşluk hariç; büyük-küçük harf ve Türkçe karakter dahil). Unicode
-    /// birleşik/ayrık yazımı (NFC/NFD) fark sayılmaz. Kiracı satırı artık yoksa (yarım kalmış önceki çalıştırma) onay kiracı
+    /// birleşik/ayrık yazımı (NFC/NFD) fark sayılmaz (kural: <see cref="TenantDeletionPolicy.NameConfirmed"/>). Kiracı satırı artık
+    /// yoksa (yarım kalmış önceki çalıştırma) onay kiracı
     /// kimliğidir.
     /// </summary>
     public static bool ConfirmationMatches(string? tenantName, Guid tenantId, string? confirmation)
@@ -50,9 +50,6 @@ public static class TenantPurgeRules
         if (tenantName is null)
             return Guid.TryParse(confirmation.Trim(), out var given) && given == tenantId;
 
-        return string.Equals(
-            tenantName.Trim().Normalize(NormalizationForm.FormC),
-            confirmation.Trim().Normalize(NormalizationForm.FormC),
-            StringComparison.Ordinal);
+        return TenantDeletionPolicy.NameConfirmed(tenantName, confirmation);
     }
 }

@@ -64,6 +64,7 @@ public static class TenantPurgeCatalog
         [typeof(SalesPartner)] = "satış ortağı; yalnız kiracı bağı boşaltılır",
         [typeof(DiscountCode)] = "satış ortağının kodu",
         [typeof(DemoRequest)] = "tanıtım sitesi talebi; kiracıya bağlı değil",
+        [typeof(TenantDeletionRequest)] = "silme talebi ve silme izi; kiracı silindikten sonra da kalır (ADR-058 K7)",
         [typeof(ProcessedProjectionEvent)] = "sorgu DB işlenmiş olay kaydı; kiracının outbox olay kimlikleriyle ayrıca silinir",
     };
 }

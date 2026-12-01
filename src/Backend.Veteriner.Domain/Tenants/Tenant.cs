@@ -18,6 +18,11 @@ public sealed class Tenant : AggregateRoot
     public bool IsActive { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
+    /// <summary>Platform yöneticisinin hesabı kapattığı an; açık hesapta <c>null</c> (ADR-058).</summary>
+    public DateTime? ClosedAtUtc { get; private set; }
+    public Guid? ClosedByUserId { get; private set; }
+    public string? ClosedReason { get; private set; }
+
     private Tenant() { }
 
     public Tenant(string name, DateTime utcNow)
@@ -43,4 +48,38 @@ public sealed class Tenant : AggregateRoot
     public void Activate() => IsActive = true;
 
     public void Deactivate() => IsActive = false;
+
+    /// <summary>
+    /// Hesabı kapatır (ADR-058 K2): giriş, yenileme, yazma, portal ve site <see cref="IsActive"/> üzerinden durur; veri kalır.
+    /// Kapanış anı kalıcı silmenin 30 gün sayacını başlatır (<see cref="TenantDeletionPolicy"/>).
+    /// </summary>
+    public Result Close(Guid? byUserId, string reason, DateTime utcNow)
+    {
+        if (IsReservedName(Name))
+            return Result.Failure(TenantClosureErrors.Protected);
+        // Kapanış anı olmadan pasif kalmış eski kayıt da kapatılabilir; böylece silme sayacı başlar.
+        if (ClosedAtUtc is not null)
+            return Result.Failure(TenantClosureErrors.AlreadyClosed);
+
+        IsActive = false;
+        ClosedAtUtc = utcNow;
+        ClosedByUserId = byUserId;
+        ClosedReason = TenantDeletionPolicy.NormalizeReason(reason);
+        return Result.Success();
+    }
+
+    /// <summary>Kapalı hesabı yeniden açar; kapanış alanları temizlenir, sonraki kapanışta 30 gün yeniden başlar.</summary>
+    public Result Reopen()
+    {
+        if (IsReservedName(Name))
+            return Result.Failure(TenantClosureErrors.Protected);
+        if (ClosedAtUtc is null && IsActive)
+            return Result.Failure(TenantClosureErrors.NotClosed);
+
+        IsActive = true;
+        ClosedAtUtc = null;
+        ClosedByUserId = null;
+        ClosedReason = null;
+        return Result.Success();
+    }
 }
