@@ -116,6 +116,22 @@ public static partial class RateLimitingExtensions
                     });
             });
 
+            // -- WHATSAPP WEBHOOK: anonim, imzayla doğrulanır; Meta durumları toplu gönderir (adresteki anahtar bazlı, ADR-057)
+            options.AddPolicy("whatsapp-webhook", httpContext =>
+            {
+                var key = httpContext.Request.Path.Value ?? GetClientIp(httpContext);
+                return RateLimitPartition.GetSlidingWindowLimiter(
+                    key,
+                    _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = 600,
+                        Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 6,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
             // -- LOGIN: brute-force korumas� (IP bazl�)
             options.AddPolicy("login", httpContext =>
             {

@@ -26,6 +26,9 @@ public sealed class AuditBehavior<TRequest, TResponse> : IPipelineBehavior<TRequ
         "Password", "CurrentPassword", "NewPassword", "ConfirmPassword", "Token", "RefreshToken", "AccessToken",
         "Secret", "ApiKey", "ClientSecret", "Hash", "PasswordHash", "OneTimeCode",
 
+        // WhatsApp Cloud API (ADR-057): kliniğin Meta uygulama gizli anahtarı; erişim belirteci "AccessToken" ile maskelenir.
+        "AppSecret",
+
         // Push cihaz jetonu (MOBILE-003): "Token" yukarıda; sağlayıcının yenilediği eski jeton da maskelenir.
         "PreviousToken",
 
