@@ -2,6 +2,8 @@ using Ardalis.Specification;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
+using Backend.Veteriner.Application.Tenants.Accounts;
+using Backend.Veteriner.Application.Tenants.ExampleClinic;
 using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Shared;
@@ -22,14 +24,14 @@ public interface ITenantClosureFacts
     /// <summary>Kiracı üyesi personelin son girişi ya da başarılı denetim kaydı; platform yöneticileri sayılmaz.</summary>
     Task<DateTime?> GetLastActivityAtUtcAsync(Guid tenantId, CancellationToken ct);
 
+    /// <summary>Aynı tanımla birden çok kiracı (hesap listesi, §9.2); etkinliği olmayan kiracı sözlükte yer almaz.</summary>
+    Task<IReadOnlyDictionary<Guid, DateTime>> GetLastActivityByTenantAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken ct);
+
     Task<IReadOnlyCollection<Guid>> GetPlatformAdminUserIdsAsync(CancellationToken ct);
 
     /// <summary>Kiracının açık personel oturumlarını (yenileme belirteçleri) iptal eder; iptal edilen sayıyı döner.</summary>
     Task<int> RevokeTenantSessionsAsync(Guid tenantId, DateTime utcNow, CancellationToken ct);
 }
-
-public sealed record AdminTenantListItemDto(
-    Guid Id, string Name, string Status, DateTime CreatedAtUtc, DateTime? ClosedAtUtc, string? OpenDeletionStatus);
 
 public sealed record AdminTenantClosureDto(DateTime ClosedAtUtc, string? ClosedByName, string? Reason);
 
@@ -72,7 +74,9 @@ public sealed record AdminTenantDetailDto(
     int ClinicCount,
     TenantDeletionEligibilityDto DeletionEligibility,
     TenantDeletionRequestDto? OpenRequest,
-    IReadOnlyList<TenantDeletionRequestDto> History);
+    IReadOnlyList<TenantDeletionRequestDto> History,
+    AdminTenantRegistrationDto? Registration,
+    bool IsInternal);
 
 /// <summary>
 /// Silme koşullarının tek değerlendirme yolu: kiracının anlık durumunu toplar ve <see cref="TenantDeletionPolicy"/>'ye verir. Talep,
@@ -116,6 +120,8 @@ public sealed class AdminTenantDetailReader
     private readonly ITenantClosureFacts _facts;
     private readonly TenantDeletionGate _gate;
     private readonly IClientContext _client;
+    private readonly IAdminTenantAccountReader _accounts;
+    private readonly IExampleClinicCleaner _exampleClinic;
     private readonly TimeProvider _timeProvider;
 
     public AdminTenantDetailReader(
@@ -127,6 +133,8 @@ public sealed class AdminTenantDetailReader
         ITenantClosureFacts facts,
         TenantDeletionGate gate,
         IClientContext client,
+        IAdminTenantAccountReader accounts,
+        IExampleClinicCleaner exampleClinic,
         TimeProvider timeProvider)
     {
         _tenants = tenants;
@@ -137,6 +145,8 @@ public sealed class AdminTenantDetailReader
         _facts = facts;
         _gate = gate;
         _client = client;
+        _accounts = accounts;
+        _exampleClinic = exampleClinic;
         _timeProvider = timeProvider;
     }
 
@@ -193,7 +203,20 @@ public sealed class AdminTenantDetailReader
             new TenantDeletionEligibilityDto(
                 eligibility.IsEligible, eligibility.Blockers.Select(b => b.ToString()).ToList(), eligibility.EarliestRequestAtUtc),
             openDto,
-            history));
+            history,
+            await ReadRegistrationAsync(tenantId, now, ct),
+            tenant.IsInternal));
+    }
+
+    /// <summary>"Kayıt bilgileri" (§9.3): sahip, iletişim, maskeli numara, kayıt kaynağı ve aktivasyon.</summary>
+    private async Task<AdminTenantRegistrationDto?> ReadRegistrationAsync(Guid tenantId, DateTime now, CancellationToken ct)
+    {
+        var row = (await _accounts.ListAsync(tenantId, ct)).FirstOrDefault();
+        if (row is null)
+            return null;
+
+        var exampleData = await _exampleClinic.GetStatusAsync(tenantId, ct);
+        return AdminTenantAccountMapper.ToRegistration(row, now, exampleData.HasExampleData);
     }
 }
 
@@ -242,46 +265,12 @@ public static class TenantDeletionRequestMapper
 
 // ---------------------------------------------------------------- Okuma
 
-public sealed record GetAdminTenantsQuery(string? Search, int Page, int PageSize) : IRequest<Result<PagedResult<AdminTenantListItemDto>>>;
-
-public sealed class GetAdminTenantsQueryHandler : IRequestHandler<GetAdminTenantsQuery, Result<PagedResult<AdminTenantListItemDto>>>
+/// <summary>Ayrıntı okuması kişisel veri (kayıt bilgileri) içerir; her okuma denetim kaydına yazılır (§9.3).</summary>
+public sealed record GetAdminTenantDetailQuery(Guid TenantId) : IRequest<Result<AdminTenantDetailDto>>, IAuditableRequest
 {
-    private readonly IReadRepository<Tenant> _tenants;
-    private readonly IReadRepository<TenantDeletionRequest> _requests;
-    private readonly TimeProvider _timeProvider;
-
-    public GetAdminTenantsQueryHandler(
-        IReadRepository<Tenant> tenants, IReadRepository<TenantDeletionRequest> requests, TimeProvider timeProvider)
-    {
-        _tenants = tenants;
-        _requests = requests;
-        _timeProvider = timeProvider;
-    }
-
-    public async ValueTask<Result<PagedResult<AdminTenantListItemDto>>> Handle(GetAdminTenantsQuery request, CancellationToken ct)
-    {
-        var page = Math.Max(1, request.Page);
-        var pageSize = Math.Clamp(request.PageSize, 1, 200);
-        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
-
-        var total = await _tenants.CountAsync(new AdminTenantsSpec(search), ct);
-        var rows = await _tenants.ListAsync(new AdminTenantsSpec(search, page, pageSize), ct);
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var requests = rows.Count == 0
-            ? []
-            : await _requests.ListAsync(new TenantDeletionRequestsByTenantsSpec(rows.Select(t => t.Id).ToArray()), ct);
-
-        var items = rows
-            .Select(t => new AdminTenantListItemDto(
-                t.Id, t.Name, TenantClosureNames.Status(t), t.CreatedAtUtc, t.ClosedAtUtc,
-                requests.FirstOrDefault(r => r.TargetTenantId == t.Id && r.IsOpenAt(now))?.Status.ToString()))
-            .ToList();
-
-        return Result<PagedResult<AdminTenantListItemDto>>.Success(PagedResult<AdminTenantListItemDto>.Create(items, total, page, pageSize));
-    }
+    public string AuditAction => "AdminTenants.Read";
+    public string? AuditTarget => $"TenantId={TenantId}";
 }
-
-public sealed record GetAdminTenantDetailQuery(Guid TenantId) : IRequest<Result<AdminTenantDetailDto>>;
 
 public sealed class GetAdminTenantDetailQueryHandler : IRequestHandler<GetAdminTenantDetailQuery, Result<AdminTenantDetailDto>>
 {
@@ -640,18 +629,6 @@ public sealed class CancelTenantDeletionCommandHandler : IRequestHandler<CancelT
 public sealed class TenantClosureUserSpec : Specification<User>, ISingleResultSpecification<User>
 {
     public TenantClosureUserSpec(Guid id) => Query.AsNoTracking().Where(u => u.Id == id);
-}
-
-public sealed class AdminTenantsSpec : Specification<Tenant>
-{
-    public AdminTenantsSpec(string? search, int? page = null, int? pageSize = null)
-    {
-        Query.AsNoTracking().Where(t => t.Name != Tenant.PlatformTenantName);
-        if (search is not null)
-            Query.Where(t => t.Name.Contains(search));
-        if (page is { } p && pageSize is { } size)
-            Query.OrderBy(t => t.Name).ThenBy(t => t.Id).Skip((p - 1) * size).Take(size);
-    }
 }
 
 public sealed class TenantDeletionRequestByIdSpec : Specification<TenantDeletionRequest>, ISingleResultSpecification<TenantDeletionRequest>

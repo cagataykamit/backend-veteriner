@@ -50,6 +50,7 @@ public sealed class TenantIsolationArchitectureTests
         ["Backend.Veteriner.Api/Controllers/TenantsAdminController.cs"] = "Klinik hesabı kapatma ve kalıcı silme talebi (platform yöneticisi, ADR-058)",
         ["Backend.Veteriner.Infrastructure/Persistence/TenantPurge/TenantPurgeBackup.cs"] = "Silme öncesi DB yedeği (DbMigrator purge-tenant, ADR-058)",
         ["Backend.Veteriner.Infrastructure/Tenants/TenantClosureFacts.cs"] = "Kapatılacak kiracının etkinliği ve oturumları (platform yöneticisi, DbMigrator)",
+        ["Backend.Veteriner.Infrastructure/Tenants/AdminTenantAccountReader.cs"] = "Klinik hesapları listesi ve kayıt bilgileri (platform yöneticisi, §9)",
         ["Backend.Veteriner.Api/Controllers/AiAdminController.cs"] = "AI denemesi: klinik açma/kapama ve kullanım (platform yöneticisi)",
         ["Backend.Veteriner.Infrastructure/Ai/AiUsageReader.cs"] = "AI sistem harcama sınırı tüm kiracılarda toplanır; klinik dökümü (platform yöneticisi)",
         // Arka plan ve bakım

@@ -3,8 +3,8 @@ using System.Text;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Csv;
 using Backend.Veteriner.Application.Common.Time;
-using Backend.Veteriner.Application.Imports;
 using Backend.Veteriner.Application.SalesPartners.Specs;
+using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Domain.SalesPartners;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
@@ -65,14 +65,14 @@ public sealed class ExportSalesPartnerCollectionsQueryHandler
 
         foreach (var (r, c) in lines)
         {
-            AppendRow(sb,
+            sb.AppendCsvRow(
             [
                 partners.GetValueOrDefault(r.SalesPartnerId) ?? string.Empty,
                 r.Code,
                 tenantNames.GetValueOrDefault(r.TenantId) ?? string.Empty,
                 Date(c.CollectedAtUtc),
                 c.BillingPeriod == BillingPeriodKind.Yearly ? "Yıllık" : "Aylık",
-                PlanText(c.PlanCode),
+                SubscriptionPlanCatalog.TurkishName(c.PlanCode),
                 Money(c.GrossAmountMinor),
                 Money(c.DiscountAmountMinor),
                 Money(c.NetAmountMinor),
@@ -81,7 +81,7 @@ public sealed class ExportSalesPartnerCollectionsQueryHandler
                 StatusText(c),
                 c.PaidAtUtc is { } paid ? Date(paid) : string.Empty,
                 c.Status == CommissionStatus.Cancelled ? c.CancelReason ?? string.Empty : c.PaidNote ?? string.Empty,
-            ]);
+            ], Delimiter);
         }
 
         return Result<SalesPartnerCollectionsExportDto>.Success(
@@ -95,30 +95,7 @@ public sealed class ExportSalesPartnerCollectionsQueryHandler
         _ => c.IsClawback ? "İptal (geri alınacak)" : "İptal",
     };
 
-    private static string PlanText(SubscriptionPlanCode plan) => plan switch
-    {
-        SubscriptionPlanCode.Basic => "Temel",
-        SubscriptionPlanCode.Pro => "Profesyonel",
-        SubscriptionPlanCode.Premium => "Kurumsal",
-        _ => plan.ToString(),
-    };
-
     private static string Date(DateTime utc) => OperationDayBounds.ToLocal(utc).ToString("dd.MM.yyyy", Turkish);
 
     private static string Money(long minor) => (minor / 100m).ToString("0.00", Turkish);
-
-    private static void AppendRow(StringBuilder sb, IReadOnlyList<string> fields)
-    {
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (i > 0)
-                sb.Append(Delimiter);
-
-            var value = ImportCellSafety.ForExport(fields[i]);
-            var needsQuote = value.Contains(Delimiter) || value.Contains('"') || value.Contains('\r') || value.Contains('\n');
-            sb.Append(needsQuote ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : value);
-        }
-
-        sb.AppendCsvLine();
-    }
 }

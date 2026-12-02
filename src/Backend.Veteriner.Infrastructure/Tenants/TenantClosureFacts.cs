@@ -24,22 +24,54 @@ public sealed class TenantClosureFacts : ITenantClosureFacts
     }
 
     public async Task<DateTime?> GetLastActivityAtUtcAsync(Guid tenantId, CancellationToken ct)
+        => (await GetLastActivityByTenantAsync([tenantId], ct)).TryGetValue(tenantId, out var last) ? last : null;
+
+    /// <summary>
+    /// Son etkinliğin tek tanımı: kiracının personel oturumları (yenileme belirtecinin oluşturulması ya da kullanımı) ve kiracı üyesi
+    /// personelin başarılı denetim kayıtları; platform yöneticileri sayılmaz. Kiracı başına gruplanmış iki sorgu.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, DateTime>> GetLastActivityByTenantAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken ct)
     {
-        // Platform yönetimi: kapatılacak kiracının etkinliği başka kiracının (platform) oturumundan okunur.
+        if (tenantIds.Count == 0)
+            return new Dictionary<Guid, DateTime>();
+
+        // Platform yönetimi: kiracının etkinliği başka kiracının (platform) oturumundan okunur.
         using var system = _tenantScope.AsSystem();
+        var ids = tenantIds.Distinct().ToList();
         var admins = PlatformAdminUserIds();
-        var members = _db.UserTenants.AsNoTracking()
-            .Where(ut => ut.TenantId == tenantId && !admins.Contains(ut.UserId))
-            .Select(ut => ut.UserId);
 
-        var tokens = _db.RefreshTokens.AsNoTracking().Where(t => t.TenantId == tenantId && !admins.Contains(t.UserId));
-        var lastCreated = await tokens.MaxAsync(t => (DateTime?)t.CreatedAtUtc, ct);
-        var lastUsed = await tokens.MaxAsync(t => t.LastUsedAtUtc, ct);
-        var lastAudit = await _db.AuditLogs.AsNoTracking()
-            .Where(a => a.Success && a.ActorUserId != null && members.Contains(a.ActorUserId.Value))
-            .MaxAsync(a => (DateTime?)a.OccurredAtUtc, ct);
+        var sessions = await _db.RefreshTokens.AsNoTracking()
+            .Where(t => t.TenantId != null && ids.Contains(t.TenantId.Value) && !admins.Contains(t.UserId))
+            .GroupBy(t => t.TenantId!.Value)
+            .Select(g => new { TenantId = g.Key, Created = g.Max(t => t.CreatedAtUtc), Used = g.Max(t => t.LastUsedAtUtc) })
+            .ToListAsync(ct);
 
-        return new[] { lastCreated, lastUsed, lastAudit }.Max();
+        var audits = await (
+                from ut in _db.UserTenants.AsNoTracking()
+                where ids.Contains(ut.TenantId) && !admins.Contains(ut.UserId)
+                join a in _db.AuditLogs.AsNoTracking() on (Guid?)ut.UserId equals a.ActorUserId
+                where a.Success
+                group a by ut.TenantId into g
+                select new { TenantId = g.Key, Last = g.Max(a => a.OccurredAtUtc) })
+            .ToListAsync(ct);
+
+        var result = new Dictionary<Guid, DateTime>();
+        void Take(Guid tenantId, DateTime? value)
+        {
+            if (value is { } v && (!result.TryGetValue(tenantId, out var current) || v > current))
+                result[tenantId] = v;
+        }
+
+        foreach (var s in sessions)
+        {
+            Take(s.TenantId, s.Created);
+            Take(s.TenantId, s.Used);
+        }
+
+        foreach (var a in audits)
+            Take(a.TenantId, a.Last);
+
+        return result;
     }
 
     public async Task<IReadOnlyCollection<Guid>> GetPlatformAdminUserIdsAsync(CancellationToken ct)
