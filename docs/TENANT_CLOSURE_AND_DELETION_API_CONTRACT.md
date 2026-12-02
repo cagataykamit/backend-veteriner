@@ -35,7 +35,7 @@ Hiç etkinlik yoksa `null` döner.
 
 ### `GET /api/v1/admin/tenants?search=&page=1&pageSize=20`
 
-Sorgu parametresi `search`, ada göre içerir aramasıdır. Sıralama: ad.
+Sorgu parametreleri, sıralama ve yeni alanlar §9.2'dedir (2026-12-02: `state` filtresi, sahip ve iletişim bilgisi, kayıt tarihine göre yeniden eskiye).
 
 Yanıt `200 PagedResult<AdminTenantListItemDto>`:
 
@@ -241,3 +241,90 @@ Nedenler istek yükünde durur. Platform yöneticisinin denetim kayıtları kira
 | `CompletedByUserId?`, `CompletedByName?`, `CompletedAtUtc?`, `DeletedRowCount?` | |
 
 Migration adı: `AddTenantClosureAndDeletionRequests`.
+
+## 9) Hesap listesi ve kayıt bilgileri (2026-12-02, dal `feature/yonetici-deneme-kayitlari`)
+
+Kaynak: kullanıcı isteği (kurucu, platform yöneticisi): "Kim deneme açmış, kayıtlı kullanıcı bilgilerini görmek istiyorum." Platform yöneticisi kiracılar arası okur; klinik rolleri `403` alır (§1). Yeni tablo ve migration yok.
+
+### 9.1 Hesap durumu (tek yer: `AdminTenantAccountState.Classify`)
+
+| `accountState` | Koşul |
+|---|---|
+| `Closed` | Kiracı kapalı (`closedAtUtc` dolu) |
+| `Trial` | Etkin abonelik durumu `Trialing` |
+| `Paid` | Etkin abonelik durumu `Active` (kurucu kliniğin ücretsiz dönemi dahil) |
+| `Expired` | Etkin abonelik durumu `ReadOnly` ya da `Cancelled`; aboneliği olmayan kiracı da |
+
+Etkin durum, abonelik uçlarındaki kuralla aynıdır (`TenantSubscriptionEffectiveWriteEvaluator.GetEffectiveStatus`): bitmiş deneme ve ödenmemiş dönem `ReadOnly` sayılır.
+
+### 9.2 `GET /api/v1/admin/tenants?search=&state=&page=1&pageSize=20`
+
+- **Değişiklik:** sıralama artık kayıt tarihine göre, yeniden eskiye (önce ada göreydi). `search` artık kurum adı, sahibin adı ve e-postasında içerir araması yapar (büyük-küçük harf duyarsız).
+- `state` (isteğe bağlı): `Trial` \| `Paid` \| `Expired` \| `Closed`; boşsa hepsi. Geçersiz değer `400 TenantAccounts.InvalidState` döner.
+- Her istek denetim kaydına yazılır (`AdminTenants.List`).
+
+`AdminTenantListItemDto` (mevcut alanlar korunur, yenileri eklenir):
+
+| Alan | Tür | Not |
+|---|---|---|
+| `id`, `name`, `status`, `createdAtUtc`, `closedAtUtc`, `openDeletionStatus` | | Değişmedi |
+| `accountState` | `Trial` \| `Paid` \| `Expired` \| `Closed` | §9.1 |
+| `planCode` | `Basic` \| `Pro` \| `Premium` \| `null` | Abonelik yoksa `null` |
+| `trialEndsAtUtc` | DateTime? | Deneme bitişi (abonelikte varsa) |
+| `owner` | `{ name, email }` \| `null` | Kaydı açan kişi: kiracıya ilk katılan üye (platform yöneticileri hariç). `name` boş olabilir |
+| `phone` | string? | Faturalama profilindeki şirket telefonu, yoksa ilk kliniğin telefonu. Kayıt formunda telefon alınmaz |
+| `city` | string? | İlk kliniğin ili (kayıtta alınır) |
+| `discountCode` | string? | Kayıtta ya da ilk ödemeden önce kullanılan kod (ör. `ILK10`) |
+| `exampleClinicLoaded` | bool | Örnek klinik yüklendi mi (aktivasyon kaydı; sonradan temizlenmiş olabilir) |
+| `lastActivityAtUtc` | DateTime? | Son giriş ya da işlem; §2'deki "son etkinlik" tanımı (`ITenantClosureFacts`) |
+
+### 9.3 `GET /api/v1/admin/tenants/{tenantId}` — `registration` alanı
+
+Ayrıntı yanıtına (`AdminTenantDetailDto`) `registration` eklenir; yazma uçlarının döndürdüğü ayrıntıda da bulunur. `GET` isteği denetim kaydına yazılır (`AdminTenants.Read`).
+
+```json
+"registration": {
+  "accountState": "Trial", "planCode": "Pro",
+  "trialStartsAtUtc": "…", "trialEndsAtUtc": "…", "paidActivatedAtUtc": null,
+  "owner": { "name": "Ayşe Yılmaz", "email": "ayse@example.com" },
+  "phone": null, "city": "İzmir",
+  "taxIdentityMasked": "12*******90", "hasTaxIdentity": true,
+  "discountCode": "ILK10",
+  "exampleClinic": { "loadedAtUtc": "…", "present": true },
+  "activation": { "firstActionAtUtc": "…", "firstActionKind": "ClientCreated", "activated": true, "quick": true, "converted": false }
+}
+```
+
+- `taxIdentityMasked`: faturalama profilindeki vergi numarası, yoksa kayıttaki VKN/TCKN; `TurkishTaxIdentity.Mask` ile maskeli. Tam değer §9.4'teki uçtan okunur.
+- `exampleClinic.present`: örnek veri şu an var mı (`IExampleClinicCleaner.GetStatusAsync`, temizleme ucuyla aynı kural). `loadedAtUtc` aktivasyon kaydındaki yükleme anı.
+- `activation`: deneme ölçümleriyle aynı tanım (`TrialActivationMetricsCalculator`). `activated` = ilk iş kaydı var; `quick` = deneme başlangıcından 10 dk içinde; `converted` = ücretli plana geçti. Deneme başlangıcı yoksa `quick` `false`.
+- Kayıt IP'si ve ülkesi tutulmaz; alan yoktur.
+- `memberCount`, `clinicCount` mevcut alanlardır (kullanıcı ve klinik sayısı).
+
+### 9.4 `GET /api/v1/admin/tenants/{tenantId}/tax-identity`
+
+Tam VKN/TCKN: `200 { "taxIdentityNumber": "1234567890" }`; kayıt yoksa `taxIdentityNumber: null`. Her okuma denetim kaydına yazılır (`AdminTenants.TaxIdentity.Read`); numara istek kaydında yer almaz. `404 Tenants.NotFound` (§3 ile aynı koşullar).
+
+### 9.5 `GET /api/v1/admin/tenants/export.csv?search=&state=`
+
+Listedeki filtreyle aynı satırlar, sayfasız. UTF-8 BOM, `;` ayırıcı, tarih Europe/Istanbul `dd.MM.yyyy`, formül enjeksiyonuna karşı hücre koruması (satış ortağı CSV'siyle aynı desen). Dosya adı `vetinity-klinik-hesaplari.csv`. Her indirme denetim kaydına yazılır (`AdminTenants.Export`).
+
+Sütunlar: `Kurum;Kayıt tarihi;Paket;Durum;Deneme bitişi;Sahip;E-posta;Telefon;İl;İndirim kodu;Örnek klinik;Son etkinlik`. Vergi numarası dışa aktarmaya girmez.
+
+### 9.6 Kişisel veri
+
+Gösterilen kişisel veri müşteri ilişkisi için gerekenlerle sınırlıdır: sahibin adı, e-postası ve işletme iletişim bilgisi. Vergi numarası maskeli gelir ve yalnız istenince, denetim kaydıyla açılır. Liste, ayrıntı, numara okuma ve dışa aktarma denetim kaydına yazılır.
+
+| Eylem | Hedef |
+|---|---|
+| `AdminTenants.List` | `State=…;Search=yes|no` |
+| `AdminTenants.Read` | `TenantId=…` |
+| `AdminTenants.TaxIdentity.Read` | `TenantId=…` |
+| `AdminTenants.Export` | `State=…;Search=yes|no` |
+
+Arama metni hedefe yazılmaz (kişi adı ya da e-posta olabilir).
+
+### 9.7 Testler
+
+- Domain/Application: `AdminTenantAccountStateTests` (sınıflandırma), `AdminTenantAccountsQueryTests` (filtre, arama, sıralama, sayfa, CSV sütunları).
+- Entegrasyon: `TenantAccountsRegistrationIntegrationTests` (kayıttan gelen sahip, il, kod, maskeli numara; numara okuma ve dışa aktarma denetimi; klinik kullanıcısı `403`).
