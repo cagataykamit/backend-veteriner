@@ -334,9 +334,11 @@ internal static class KolayvetExportConverter
             planned.Add(new(row, petKey, vaccine, plannedOn.Value.ToDateTime(DefaultAppointmentTime)));
         }
 
+        // Kuralın bilerek aktarmadığı planlar (karşılanmış, tekrar, önceki dozu yapılmamış) bilgidir; satırları yine listelenir (§15.5).
+        var notNeeded = new Dictionary<string, int>(StringComparer.Ordinal);
         var schedule = ImportVaccineSchedule.Resolve(applied, planned, nowLocal);
         foreach (var (plan, reason) in schedule.NotTransferred)
-            NotTransferred(plan.Source, plan.Start, ImportVaccineSchedule.Reason(reason));
+            NotTransferred(plan.Source, plan.Start, ImportVaccineSchedule.Reason(reason), counter: notNeeded);
 
         var overdue = schedule.Overdue.Select(p => PlannedRow(p.Source, p.Start,
             "Kolayvet aşı takviminde yapılmamış; planlanan tarih geçmiş (gecikmiş aşı)", reason: null)).ToList();
@@ -356,19 +358,25 @@ internal static class KolayvetExportConverter
             ])).ToList();
 
         warnings.Add(KolayvetNotes.VaccineConversion(applied.Count, schedule.Appointments.Count, schedule.DueDates, overdue.Count));
+        if (notNeeded.Count > 0)
+            warnings.Add(KolayvetNotes.PlannedVaccinesNotNeeded(ByCount(notNeeded)));
         if (skipped.Count > 0)
-            warnings.Add(KolayvetNotes.VaccinesSkipped(skipped.OrderByDescending(s => s.Value).Select(s => (s.Key, s.Value)).ToList()));
+            warnings.Add(KolayvetNotes.VaccinesSkipped(ByCount(skipped)));
 
         return (
             new ImportSourceTable(ImportTable.Vaccinations, VaccinationHeaders,
                 [.. applied.Select(a => a.ToRow()), .. overdue, .. notTransferred.OrderBy(r => r.RowNumber)]),
             new ImportSourceTable(ImportTable.Appointments, AppointmentHeaders, appointments));
 
-        void NotTransferred(ImportSourceRow row, DateTime? plannedAt, string reason, bool planned = true)
+        void NotTransferred(ImportSourceRow row, DateTime? plannedAt, string reason, bool planned = true, Dictionary<string, int>? counter = null)
         {
             notTransferred.Add(PlannedRow(row, plannedAt ?? KolayvetCells.ParseDate(sheet[row, "Aşı Tarihi"])?.ToDateTime(TimeOnly.MinValue), null, reason, planned));
-            skipped[reason] = skipped.GetValueOrDefault(reason) + 1;
+            counter ??= skipped;
+            counter[reason] = counter.GetValueOrDefault(reason) + 1;
         }
+
+        static List<(string, int)> ByCount(Dictionary<string, int> reasons)
+            => reasons.OrderByDescending(s => s.Value).Select(s => (s.Key, s.Value)).ToList();
 
         // Yapılmamış aşı satırı: tarih SonrakiAsiTarihi'nde; aktarılmayan satırda neden ayrı sütunda.
         ImportSourceRow PlannedRow(ImportSourceRow row, DateTime? plannedAt, string? note, string? reason, bool planned = true)

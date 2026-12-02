@@ -277,7 +277,8 @@ public sealed class KolayvetExportConverterTests
             ["Not"] = "Aşı: Kuduz; Kolayvet aşı takviminden, saat belirtilmemiş",
         });
 
-        result.Warnings.Should().NotContain(w => w.Code == KolayvetNotes.VaccinesSkippedCode, "her yapılacak aşı bir yere dönüştü");
+        result.Warnings.Should().NotContain(w => w.Code == KolayvetNotes.VaccinesSkippedCode || w.Code == KolayvetNotes.PlannedVaccinesNotNeededCode,
+            "her yapılacak aşı bir yere dönüştü");
         result.Warnings.Single(w => w.Code == KolayvetNotes.VaccineConversionCode).Parts!.Select(p => p.Count).Should().Equal(2, 1, 1);
     }
 
@@ -341,15 +342,99 @@ public sealed class KolayvetExportConverterTests
             {
                 ((string?)"Lösemi 2 Aşısı", (string?)"2027-01-01", (string?)ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.AfterNextDue)),
                 ("Lösemi 1 Aşısı", "2026-09-20", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.CoveredByApplied)),
-                ("Corona 2", "2026-04-01", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.ExtraPlanned)),
+                // §15.5: Corona 1 yapılmamışken geçmiş Corona 2 gecikmiş aşı olmaz.
+                ("Corona 2", "2026-04-01", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.PrecedingDoseNotApplied)),
                 (null, "2026-12-10", "Aşı adı boş."),
             });
         vaccines.Should().ContainSingle(v => v["Durum"] == "Planlı" && v["AktarilmamaNedeni"] == null)
             .Which["AsiAdi"].Should().Be("Corona 1");
 
+        // Kuralın bilerek aktarmadığı planlar bilgi notunda; yalnız okunamayan satır "aktarılmayacak".
+        var notNeeded = result.Warnings.Single(w => w.Code == KolayvetNotes.PlannedVaccinesNotNeededCode);
+        (notNeeded.Severity, notNeeded.Count, notNeeded.Target!.Reason).Should().Be((ImportNoteSeverity.Info, 3, "Imports.SourceRowNotTransferred"));
         var skipped = result.Warnings.Single(w => w.Code == KolayvetNotes.VaccinesSkippedCode);
-        skipped.Count.Should().Be(4);
-        skipped.Target!.Reason.Should().Be("Imports.SourceRowNotTransferred");
+        (skipped.Severity, skipped.Count, skipped.Target!.Reason).Should().Be((ImportNoteSeverity.Skipped, 1, "Imports.SourceRowNotTransferred"));
+    }
+
+    // Gerçek pilot dosyasında görülen desenler (2026-12-02, §15.5); değerler uydurmadır. Şimdi: 2026-11-28.
+    private static readonly byte[] DoseVaccinesBytes = Sheet("Aşı Takvimi | Kolayvet", VaccineHeader,
+    [
+        // Hiç yapılmamış seri, iki doz da gelecekte: iki ayrı randevu (önceden 2. doz kayboluyordu).
+        V(2001, "Lösemi 1 Aşısı", "05 Aralık 2026"),
+        V(2001, "Lösemi 2 Aşısı", "26 Aralık 2026"),
+        // Hiç yapılmamış seri, iki doz da geçmişte: 1. doz gecikmiş aşı, 2. doz bilgiyle aktarılmaz.
+        V(2001, "Corona 1", "01 Mart 2026"),
+        V(2001, "Corona 2", "22 Mart 2026"),
+        // Aynı aşı iki kez yapılmış, iki uygulamanın 365 gün sonrası açık: sonraki tarih son uygulamanınki.
+        V(2002, "Kuduz Aşısı", "28 Şubat 2026", applied: "2026-02-28"),
+        V(2002, "Kuduz Aşısı", "25 Temmuz 2026", applied: "2026-07-25"),
+        V(2002, "Kuduz Aşısı", "28 Şubat 2027"),
+        V(2002, "Kuduz Aşısı", "25 Temmuz 2027"),
+        // Önceden oluşturulmuş parazit tekrarları: en erken kayıt sonraki tarih, kalanlar bilgiyle aktarılmaz.
+        V(2002, "İç - Dış Parazit", "12 Aralık 2025", applied: "2025-12-12"),
+        V(2002, "İç - Dış Parazit", "24 Şubat 2026", applied: "2026-02-24"),
+        V(2002, "İç - Dış Parazit", "24 Nisan 2026"),
+        V(2002, "İç - Dış Parazit", "24 Haziran 2026"),
+        V(2002, "İç - Dış Parazit", "24 Ağustos 2026"),
+        // Karma 1 yapılmış; açık Karma 1 tekrarı ve Karma 2: sıradaki doz (Karma 2) sonraki tarih.
+        V(2004, "Karma 1 Aşısı", "09 Eylül 2026", applied: "2026-09-09"),
+        V(2004, "Karma 1 Aşısı", "30 Eylül 2026"),
+        V(2004, "Karma 2 Aşısı", "05 Ekim 2026"),
+    ]);
+
+    private static object?[] V(int pet, string vaccine, string date, string? applied = null)
+        => [1001, "Ayşe Yılmaz", null, null, pet, "Pamuk", "null / null", vaccine, date, applied is null ? "Yapılmadı" : "Yapıldı", applied ?? "null", null, null];
+
+    [Fact]
+    public void Future_Second_Dose_Without_Applied_Series_Should_Become_Its_Own_Appointment()
+    {
+        var appointments = Rows(Read(Files(PetsBytes, DoseVaccinesBytes)), ImportTable.Appointments);
+
+        appointments.Select(a => (a["HayvanNo"], a["Tarih"], a["Saat"], a["Not"])).Should().Equal(
+            ("2001", "2026-12-05", "10:00", "Aşı: Lösemi 1 Aşısı; Kolayvet aşı takviminden, saat belirtilmemiş"),
+            ("2001", "2026-12-26", "10:00", "Aşı: Lösemi 2 Aşısı; Kolayvet aşı takviminden, saat belirtilmemiş"));
+    }
+
+    [Fact]
+    public void Next_Date_Should_Prefer_Next_Dose_And_Last_Applications_Own_Plan()
+    {
+        var applied = Rows(Read(Files(PetsBytes, DoseVaccinesBytes)), ImportTable.Vaccinations)
+            .Where(v => v["UygulamaTarihi"] is not null)
+            .Select(v => (v["AsiAdi"], v["UygulamaTarihi"], v["SonrakiAsiTarihi"]));
+
+        applied.Should().Equal(
+            ("Kuduz Aşısı", "2026-02-28", (string?)null),
+            ("Kuduz Aşısı", "2026-07-25", "2027-07-25"),
+            ("İç - Dış Parazit", "2025-12-12", null),
+            ("İç - Dış Parazit", "2026-02-24", "2026-04-24"),
+            ("Karma 1 Aşısı", "2026-09-09", "2026-10-05"));
+    }
+
+    [Fact]
+    public void Deliberately_Skipped_Plans_Should_Stay_Listed_With_Reason_Under_Info_Note()
+    {
+        var result = Read(Files(PetsBytes, DoseVaccinesBytes));
+        var vaccines = Rows(result, ImportTable.Vaccinations);
+
+        vaccines.Should().ContainSingle(v => v["Durum"] == "Planlı" && v["AktarilmamaNedeni"] == null)
+            .Which.Should().Contain(new Dictionary<string, string?> { ["AsiAdi"] = "Corona 1", ["SonrakiAsiTarihi"] = "2026-03-01" });
+        vaccines.Where(v => v["AktarilmamaNedeni"] is not null)
+            .Select(v => (v["AsiAdi"], v["SonrakiAsiTarihi"], v["AktarilmamaNedeni"]))
+            .Should().BeEquivalentTo(new[]
+            {
+                ((string?)"Corona 2", (string?)"2026-03-22", (string?)ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.PrecedingDoseNotApplied)),
+                ("Kuduz Aşısı", "2027-02-28", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.OlderApplicationPlan)),
+                ("İç - Dış Parazit", "2026-06-24", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.AfterNextDue)),
+                ("İç - Dış Parazit", "2026-08-24", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.AfterNextDue)),
+                ("Karma 1 Aşısı", "2026-09-30", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.AfterNextDue)),
+            });
+
+        var note = result.Warnings.Single(w => w.Code == KolayvetNotes.PlannedVaccinesNotNeededCode);
+        (note.Severity, note.Count).Should().Be((ImportNoteSeverity.Info, 5));
+        note.Title.Should().NotContain("aktarılmayacak");
+        note.Parts!.Sum(p => p.Count).Should().Be(5);
+        ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.PrecedingDoseNotApplied).Should().Contain("1. doz yapılınca 2. doz");
+        result.Warnings.Should().NotContain(w => w.Code == KolayvetNotes.VaccinesSkippedCode, "okunamayan satır yok");
     }
 
     [Fact]

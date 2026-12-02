@@ -17,6 +17,7 @@ internal static class KolayvetNotes
     public const string PatientReportMissingCode = Prefix + "PatientReportMissing";
     public const string PetsNotInReportCode = Prefix + "PetsNotInReport";
     public const string VaccineConversionCode = Prefix + "VaccineConversion";
+    public const string PlannedVaccinesNotNeededCode = Prefix + "PlannedVaccinesNotNeeded";
     public const string VaccinesSkippedCode = Prefix + "VaccinesSkipped";
 
     public const string CustomerList = "Müşteri Listesi";
@@ -124,8 +125,31 @@ internal static class KolayvetNotes
         };
 
     /// <summary>
-    /// Aktarılmayan satırlar aşı tablosunda nedeniyle satır olarak durur (<c>Imports.SourceRowNotTransferred</c>, sessizce düşmez); not
-    /// satır incelemesine bağlanır.
+    /// Aşı planı kuralının bilerek aktarmadığı yapılacak aşılar (karşılanmış plan, tekrar, önceki dozu yapılmamış geçmiş doz; §15.5): bilgi,
+    /// kullanıcıya iş bırakmaz. Satırlar yine aşı tablosunda nedeniyle durur (<c>Imports.SourceRowNotTransferred</c>); not satır
+    /// incelemesine bağlanır.
+    /// </summary>
+    public static ImportReadWarning PlannedVaccinesNotNeeded(IReadOnlyList<(string Reason, int Count)> reasons)
+    {
+        var total = reasons.Sum(r => r.Count);
+        return new(PlannedVaccinesNotNeededCode, ImportTable.Vaccinations,
+            $"{VaccineList}: {total} yapılacak aşı kaydı ayrıca aktarılmadı; karşılığı zaten aktarılıyor ya da önceki doz yapılınca planlanır. "
+            + string.Join(" ", reasons.Select(r => $"{r.Reason} ({r.Count})")))
+        {
+            Severity = ImportNoteSeverity.Info,
+            Count = total,
+            Unit = "kayıt",
+            Title = "yapılacak aşı kaydı ayrıca aktarılmadı; karşılığı var",
+            Source = VaccineList,
+            Parts = reasons.Select(r => new ImportNotePart(r.Reason.TrimEnd('.'), r.Count)).ToList(),
+            Outcome = "İşlem gerekmez. Satırları \"Bilerek atlanacak\" bölümünde nedenleriyle görebilir, Excel olarak indirebilirsiniz.",
+            Target = new ImportNoteTarget(ImportNoteTarget.Rows, ImportTable.Vaccinations, Validation.ImportRules.SourceRowNotTransferred.Code),
+        };
+    }
+
+    /// <summary>
+    /// Okunamayan aşı satırları (aşı adı boş, tarih okunamadı, durum tanınmadı): aşı tablosunda nedeniyle satır olarak durur
+    /// (<c>Imports.SourceRowNotTransferred</c>, sessizce düşmez); not satır incelemesine bağlanır.
     /// </summary>
     public static ImportReadWarning VaccinesSkipped(IReadOnlyList<(string Reason, int Count)> reasons)
     {
