@@ -142,6 +142,78 @@ public sealed class ImportKolayvetEndToEndTests : IClassFixture<CustomWebApplica
         }
     }
 
+    [Fact]
+    public async Task Never_Applied_Dose_Plans_Should_Become_Separate_Appointments_And_Not_Repeat_On_Second_Import()
+    {
+        // §15.5: hiç yapılmamış seride gelecek 2. doz da randevu olur; 1. doz yapılmamışken geçmiş 2. doz aktarılmaz (bilgi). İkinci
+        // aktarmada randevular mükerrer (DuplicateAppointment), gecikmiş 1. doz karşılanmış (PlannedVaccineCovered) olarak atlanır.
+        var ctx = await SeedAsync();
+        var http = ClientFor(ctx.Token);
+        var ayse = $"Ayşe {ctx.Suffix}";
+        var can = $"Can {ctx.Suffix}";
+        var today = OperationDayBounds.ToLocal(DateTime.UtcNow).Date;
+        var (dose1, dose2) = (today.AddDays(20), today.AddDays(41));
+        string Day(DateTime d) => d.ToString("dd MMMM yyyy", Tr);
+
+        byte[] Customers(params string?[][] extra) => Sheet("Müşteri Listesi | Kolayvet",
+            ["Müşteri NO", "Müşteri Adı", "Cep Telefonu", "Kalan bakiye", "TC Kimlik No"],
+            [["1001", ayse, "0532 111 22 33", "0", null], ["1002", can, "0533 444 55 66", "0", null], .. extra]);
+        var pets = Sheet("Hasta Listesi | Kolayvet",
+            ["Müşteri NO", "Müşteri Adı", "Hasta NO", "Hasta Adı", "Türü", "Cinsiyet", "Irkı", "Aşı Takvimi", "Mikroçip"],
+            ["1001", ayse, "2001", "Pamuk", ctx.SpeciesName, "Dişi", null, "Oluşturuldu", null],
+            ["1002", can, "2002", "Duman", ctx.SpeciesName, "Erkek", null, "Oluşturuldu", null]);
+        var vaccines = Sheet("Aşı Takvimi | Kolayvet",
+            ["Müşteri NO", "Müşteri Adı", "Hasta NO", "Hasta Adı", "Aşı", "Aşı Tarihi", "Yapılma durumu", "Yapılma Tarihi"],
+            ["1001", ayse, "2001", "Pamuk", $"{ctx.VaccineName} 1", Day(dose1), "Yapılmadı", "null"],
+            ["1001", ayse, "2001", "Pamuk", $"{ctx.VaccineName} 2", Day(dose2), "Yapılmadı", "null"],
+            ["1002", can, "2002", "Duman", $"{ctx.VaccineName} 1", "06 Mart 2025", "Yapılmadı", "null"],
+            ["1002", can, "2002", "Duman", $"{ctx.VaccineName} 2", "27 Mart 2025", "Yapılmadı", "null"]);
+
+        var first = await UploadAsync(http, ctx, Customers(), pets, vaccines);
+        await CommitAsync(http, first);
+
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pamuk = await db.Pets.AsNoTracking().SingleAsync(p => p.TenantId == ctx.TenantId && p.Name == "Pamuk");
+            (await db.Appointments.AsNoTracking().Where(a => a.ImportBatchId == first).ToListAsync())
+                .Select(a => (a.PetId, OperationDayBounds.ToLocal(a.ScheduledAtUtc)))
+                .Should().BeEquivalentTo([(pamuk.Id, dose1.AddHours(10)), (pamuk.Id, dose2.AddHours(10))], "iki doz iki randevu");
+            var overdue = await db.Vaccinations.AsNoTracking().SingleAsync(v => v.ImportBatchId == first);
+            (overdue.Status, OperationDayBounds.ToLocalDate(overdue.DueAtUtc!.Value)).Should().Be((VaccinationStatus.Scheduled, new DateOnly(2025, 3, 6)));
+            var notTransferred = await db.ImportBatchRows.AsNoTracking()
+                .Where(r => r.BatchId == first && r.IssuesJson!.Contains("Imports.SourceRowNotTransferred")).ToListAsync();
+            notTransferred.Should().ContainSingle("1. doz yapılmamışken geçmiş 2. doz aktarılmaz")
+                .Which.IssuesJson.Should().Contain("1. doz yapılınca 2. doz");
+        }
+
+        // Güncelleme aktarması: aynı planlar ikinci kez oluşmaz (müşteri dosyası değişti, dosya özeti farklı).
+        var second = await UploadAsync(http, ctx, Customers(["1003", $"Ece {ctx.Suffix}", "0534 777 88 99", "0", null]), pets, vaccines);
+        await ImportValidationTestRunner.ValidateAsync(_factory.Services, http, second);
+
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var issues = await db.ImportBatchRows.AsNoTracking().Where(r => r.BatchId == second).Select(r => r.IssuesJson ?? "").ToListAsync();
+            issues.Count(i => i.Contains("Imports.DuplicateAppointment")).Should().Be(2, "iki doz randevusu zaten var");
+            issues.Count(i => i.Contains("Imports.PlannedVaccineCovered")).Should().Be(1, "gecikmiş 1. doz zaten planlı");
+        }
+
+        var preview = await GetJsonAsync(http, $"/api/v1/imports/batches/{second}/preview");
+        preview.GetProperty("canCommit").GetBoolean().Should().BeTrue(preview.ToString());
+    }
+
+    private async Task CommitAsync(HttpClient http, Guid id)
+    {
+        var validationId = (await ImportValidationTestRunner.ValidateAsync(_factory.Services, http, id)).GetProperty("validationId").GetGuid();
+        var preview = await GetJsonAsync(http, $"/api/v1/imports/batches/{id}/preview");
+        preview.GetProperty("canCommit").GetBoolean().Should().BeTrue(preview.ToString());
+        var commit = await http.PostAsJsonAsync($"/api/v1/imports/batches/{id}/commit", new { validationId });
+        commit.StatusCode.Should().Be(HttpStatusCode.Accepted, await commit.Content.ReadAsStringAsync());
+        await RunCommitWorkerAsync();
+        (await GetJsonAsync(http, $"/api/v1/imports/batches/{id}")).GetProperty("status").GetString().Should().Be("Committed");
+    }
+
     private static IOptions<ImportCommitOptions> WorkerOptions()
         => Options.Create(new ImportCommitOptions { Backpressure = new ImportBackpressureOptions { Enabled = false } });
 
@@ -184,7 +256,7 @@ public sealed class ImportKolayvetEndToEndTests : IClassFixture<CustomWebApplica
         response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync());
         var batch = await response.Content.ReadFromJsonAsync<JsonElement>();
         batch.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString())
-            .Should().Contain("Imports.Kolayvet.PatientReport");
+            .Should().Contain(code => code!.StartsWith("Imports.Kolayvet.", StringComparison.Ordinal), "Kolayvet dosyası dönüştürüldü");
         var id = batch.GetProperty("id").GetGuid();
 
         // Dönüştürülmüş başlıklar kanonik: önerilen eşleme kaydedilir.
@@ -248,7 +320,9 @@ public sealed class ImportKolayvetEndToEndTests : IClassFixture<CustomWebApplica
         db.Clinics.Add(clinic);
         var species = new Species($"IKV{suffix}", $"Ikv Tür {suffix}");
         db.Species.Add(species);
-        var vaccine = VaccineDefinition.CreateTenant(tenant.Id, $"IKVV{suffix}", $"Ikv Aşı {suffix}", DateTime.UtcNow);
+        // Aşı adı rakamla bitmez: sondaki sayı doz numarası sayılır (Ikv Aşı X 1, Ikv Aşı X 2).
+        var letters = string.Concat(suffix.Select(c => char.IsDigit(c) ? (char)('G' + (c - '0')) : c));
+        var vaccine = VaccineDefinition.CreateTenant(tenant.Id, $"IKVV{suffix}", $"Ikv Aşı {letters}", DateTime.UtcNow);
         db.VaccineDefinitions.Add(vaccine);
         await db.SaveChangesAsync();
 
