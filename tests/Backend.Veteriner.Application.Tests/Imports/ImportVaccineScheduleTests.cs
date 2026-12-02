@@ -85,6 +85,34 @@ public sealed class ImportVaccineScheduleTests
     }
 
     [Fact]
+    public void Missed_Repeat_Chain_Should_Keep_Overdue_Due_Date_And_First_Future_Plan_As_Appointment()
+    {
+        // Gerçek pilot dosyasındaki desen (2026-12-02): parazit 2 ayda bir planlanmış, son uygulamadan sonra hiçbiri yapılmamış. Gecikmiş
+        // sonraki tarih tek başına kalırsa ileride hatırlatma olmaz; gelecekteki ilk plan randevu olur, aradaki geçmiş planlar aktarılmaz.
+        var last = new Applied("İç - Dış Parazit", "2026-02-24");
+
+        var result = Resolve([last],
+            Plan("İç - Dış Parazit", "2026-04-24"), Plan("İç - Dış Parazit", "2026-06-24"), Plan("İç - Dış Parazit", "2026-08-24"),
+            Plan("İç - Dış Parazit", "2026-10-24"), Plan("İç - Dış Parazit", "2026-12-24"), Plan("İç - Dış Parazit", "2027-02-24"));
+
+        last.DueAt.Should().Be(new DateTime(2026, 4, 24, 10, 0, 0));
+        result.Appointments.Should().ContainSingle().Which.Source.Should().Be("İç - Dış Parazit 2026-12-24");
+        result.Count(ImportPlannedVaccineSkip.AfterNextDue).Should().Be(4);
+    }
+
+    [Fact]
+    public void Future_Due_Date_Should_Not_Add_Appointment()
+    {
+        var last = new Applied("İç - Dış Parazit", "2026-10-24");
+
+        var result = Resolve([last], Plan("İç - Dış Parazit", "2026-12-24"), Plan("İç - Dış Parazit", "2027-02-24"));
+
+        last.DueAt.Should().Be(new DateTime(2026, 12, 24, 10, 0, 0));
+        result.Appointments.Should().BeEmpty();
+        result.Count(ImportPlannedVaccineSkip.AfterNextDue).Should().Be(1);
+    }
+
+    [Fact]
     public void Without_Applied_Series_Each_Dose_Should_Get_Its_Future_Plan_And_Later_Past_Dose_Should_Wait()
     {
         var result = Resolve([],
