@@ -10,10 +10,12 @@ namespace Backend.Veteriner.Application.ClinicSites;
 /// Destek: adres değiştirme hakkı biten siteye ek hak tanır (ADR-045 K10; yalnız platform yöneticisi, kiracılar arası). Site güncel ya
 /// da eski adresiyle bulunur. Denetim kaydına yazılır.
 /// </summary>
-public sealed record GrantClinicSiteAddressChangesCommand(string Slug, int AdditionalChanges)
+/// <remarks>Neden denetim kaydının istek yükünde durur (§4).</remarks>
+public sealed record GrantClinicSiteAddressChangesCommand(string Slug, int AdditionalChanges, string? Reason)
     : IRequest<Result<ClinicSiteStateDto>>, IAuditableRequest, IIgnoreTenantWriteSubscriptionGuard
 {
     public const int MaxAdditionalChanges = 3;
+    public const int MaxReasonLength = 500;
 
     public string AuditAction => "ClinicSite.AddressChanges.Grant";
     public string? AuditTarget => $"Slug={Slug};Additional={AdditionalChanges}";
@@ -25,6 +27,9 @@ public sealed class GrantClinicSiteAddressChangesCommandValidator : AbstractVali
     {
         RuleFor(x => x.Slug).NotEmpty();
         RuleFor(x => x.AdditionalChanges).InclusiveBetween(1, GrantClinicSiteAddressChangesCommand.MaxAdditionalChanges);
+        RuleFor(x => x.Reason)
+            .Must(r => !string.IsNullOrWhiteSpace(r)).WithMessage("Hak verme nedenini yazın.")
+            .MaximumLength(GrantClinicSiteAddressChangesCommand.MaxReasonLength);
     }
 }
 

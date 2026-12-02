@@ -230,6 +230,17 @@ public sealed class ClinicSiteTests
         FluentActions.Invoking(() => site.GrantAddressChanges(0, Now)).Should().Throw<ArgumentOutOfRangeException>();
     }
 
+    [Theory]
+    [InlineData(0, 0, 3, 3)]
+    [InlineData(3, 0, 3, 0)]
+    [InlineData(3, 2, 5, 2)]
+    [InlineData(5, 1, 4, 0)]
+    public void Address_Change_Totals_Should_Be_Included_Plus_Granted_And_Never_Negative(int used, int granted, int total, int remaining)
+    {
+        ClinicSite.TotalAddressChanges(granted).Should().Be(total);
+        ClinicSite.RemainingAddressChanges(used, granted).Should().Be(remaining);
+    }
+
     [Fact]
     public void PublishRequirements_Should_List_What_Is_Missing()
     {

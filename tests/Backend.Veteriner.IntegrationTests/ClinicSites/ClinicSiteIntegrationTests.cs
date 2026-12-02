@@ -772,7 +772,7 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
         // Abonelik salt okunur olsa da destek işlemi kiracının yazma kapısına takılmaz.
         await ExpireTrialAsync(ctx.TenantId);
         var granted = await OkJsonAsync(await SendAsync(
-            HttpMethod.Post, $"/api/v1/admin/clinic-sites/{first}/address-change-grants", admin, new { additionalChanges = 1 }));
+            HttpMethod.Post, $"/api/v1/admin/clinic-sites/{first}/address-change-grants", admin, new { additionalChanges = 1, reason = "Marka adı değişti" }));
         granted.GetProperty("addressChangesRemaining").GetInt32().Should().Be(1);
         await PayAsync(ctx.TenantId);
 
@@ -783,8 +783,10 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
         await WithDbAsync(async db =>
         {
             var target = $"Slug={first};Additional=1";
-            (await db.AuditLogs.AsNoTracking().AnyAsync(a => a.Action == "ClinicSite.AddressChanges.Grant" && a.TargetId == target && a.Success))
-                .Should().BeTrue();
+            var entry = await db.AuditLogs.AsNoTracking()
+                .SingleAsync(a => a.Action == "ClinicSite.AddressChanges.Grant" && a.TargetId == target && a.Success);
+            using var payload = JsonDocument.Parse(entry.RequestPayload!);
+            payload.RootElement.GetProperty("reason").GetString().Should().Be("Marka adı değişti", "neden denetimde istek yükünde durur");
         });
     }
 
@@ -795,13 +797,97 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
         var slug = await PublishNewSiteAsync(ctx);
         var url = $"/api/v1/admin/clinic-sites/{slug}/address-change-grants";
         var admin = await PlatformAdminTokenAsync();
+        const string reason = "Destek talebi";
 
-        (await SendAsync(HttpMethod.Post, url, body: new { additionalChanges = 1 })).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await SendAsync(HttpMethod.Post, url, ctx.Token, new { additionalChanges = 1 })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "klinik yöneticisi kendine hak veremez");
-        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 0 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 4 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await SendAsync(HttpMethod.Post, "/api/v1/admin/clinic-sites/yok-boyle-adres/address-change-grants", admin, new { additionalChanges = 1 }))
+        (await SendAsync(HttpMethod.Post, url, body: new { additionalChanges = 1, reason })).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Post, url, ctx.Token, new { additionalChanges = 1, reason })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "klinik yöneticisi kendine hak veremez");
+        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 0, reason })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 4, reason })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 1 })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "neden zorunlu");
+        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 1, reason = "   " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await SendAsync(HttpMethod.Post, url, admin, new { additionalChanges = 1, reason = new string('a', 501) })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await SendAsync(HttpMethod.Post, "/api/v1/admin/clinic-sites/yok-boyle-adres/address-change-grants", admin, new { additionalChanges = 1, reason }))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ---------- destek listesi (§4.1) ----------
+
+    private const string AdminSitesUrl = "/api/v1/admin/clinic-sites";
+
+    private async Task<JsonElement> AdminSitesAsync(string admin, string? search, string? state = null)
+    {
+        var query = $"?pageSize=200&search={Uri.EscapeDataString(search ?? string.Empty)}" + (state is null ? string.Empty : $"&state={state}");
+        return await OkJsonAsync(await SendAsync(HttpMethod.Get, AdminSitesUrl + query, admin));
+    }
+
+    [Fact]
+    public async Task Admin_Site_List_Should_Be_Platform_Admin_Only()
+    {
+        var ctx = await SeedAsync();
+        await PublishNewSiteAsync(ctx);
+
+        (await SendAsync(HttpMethod.Get, AdminSitesUrl)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Get, AdminSitesUrl, ctx.Token)).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden, "klinik yöneticisi kiracılar arası listeyi göremez (IDOR)");
+        (await SendAsync(HttpMethod.Get, $"{AdminSitesUrl}?search={ctx.TenantId}", ctx.Token)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Get, $"{AdminSitesUrl}?state=Hepsi", await PlatformAdminTokenAsync())).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Admin_Site_List_Should_Show_Addresses_Rights_And_Owner_Across_Tenants_And_Audit()
+    {
+        var exhausted = await SeedAsync();
+        var first = await PublishNewSiteAsync(exhausted);
+        var current = await SpendAddressChangesAsync(exhausted);
+        var draft = await SeedAsync();
+        await SaveDraftAsync(draft, Config());
+        var admin = await PlatformAdminTokenAsync();
+
+        string ownerEmail = default!;
+        string draftSlug = default!;
+        await WithDbAsync(async db =>
+        {
+            ownerEmail = await db.UserTenants.AsNoTracking().Where(ut => ut.TenantId == exhausted.TenantId).Select(ut => ut.User!.Email).SingleAsync();
+            draftSlug = await db.ClinicSites.AsNoTracking().Where(s => s.TenantId == draft.TenantId).Select(s => s.Slug).SingleAsync();
+        });
+
+        // Eski adresle ve yapıştırılan bağlantıyla da bulunur.
+        var byOld = await AdminSitesAsync(admin, $"https://vetinity.com/k/{first}");
+        byOld.GetProperty("totalItems").GetInt32().Should().Be(1);
+        var row = byOld.GetProperty("items")[0];
+        row.GetProperty("tenantId").GetGuid().Should().Be(exhausted.TenantId);
+        row.GetProperty("clinicId").GetGuid().Should().Be(exhausted.ClinicId);
+        row.GetProperty("slug").GetString().Should().Be(current);
+        row.GetProperty("previousSlugs").GetArrayLength().Should().Be(3);
+        row.GetProperty("previousSlugs")[2].GetString().Should().Be(first, "eski adresler yeniden eskiye");
+        row.GetProperty("addressChangesUsed").GetInt32().Should().Be(3);
+        row.GetProperty("addressChangesTotal").GetInt32().Should().Be(3);
+        row.GetProperty("addressChangesRemaining").GetInt32().Should().Be(0);
+        row.GetProperty("isPublished").GetBoolean().Should().BeTrue();
+        row.GetProperty("owner").GetProperty("email").GetString().Should().Be(ownerEmail);
+        row.GetProperty("lastAddressChangeAtUtc").ValueKind.Should().Be(JsonValueKind.String);
+        row.TryGetProperty("draftConfigJson", out _).Should().BeFalse("liste taslak taşımaz");
+
+        // Sahip e-postasıyla arama; filtreler.
+        (await AdminSitesAsync(admin, ownerEmail.ToUpperInvariant(), "Exhausted")).GetProperty("totalItems").GetInt32().Should().Be(1);
+        (await AdminSitesAsync(admin, ownerEmail, "Draft")).GetProperty("totalItems").GetInt32().Should().Be(0);
+        (await AdminSitesAsync(admin, draftSlug, "Draft")).GetProperty("items")[0].GetProperty("isPublished").GetBoolean().Should().BeFalse();
+        (await AdminSitesAsync(admin, draftSlug, "Published")).GetProperty("totalItems").GetInt32().Should().Be(0);
+        (await AdminSitesAsync(admin, draftSlug, "Exhausted")).GetProperty("totalItems").GetInt32().Should().Be(0);
+
+        // Hak verilince satır hakkı biten listesinden çıkar; toplam ve ek hak görünür.
+        await OkJsonAsync(await SendAsync(HttpMethod.Post, $"{AdminSitesUrl}/{current}/address-change-grants", admin, new { additionalChanges = 2, reason = "Destek" }));
+        (await AdminSitesAsync(admin, current, "Exhausted")).GetProperty("totalItems").GetInt32().Should().Be(0);
+        var granted = (await AdminSitesAsync(admin, current)).GetProperty("items")[0];
+        granted.GetProperty("addressChangesGranted").GetInt32().Should().Be(2);
+        granted.GetProperty("addressChangesTotal").GetInt32().Should().Be(5);
+        granted.GetProperty("addressChangesRemaining").GetInt32().Should().Be(2);
+
+        await WithDbAsync(async db =>
+        {
+            (await db.AuditLogs.AsNoTracking().AnyAsync(a => a.Action == "ClinicSites.Admin.List" && a.TargetId == "State=Exhausted;Search=yes" && a.Success))
+                .Should().BeTrue("liste erişimi denetimde");
+        });
     }
 
     [Theory]

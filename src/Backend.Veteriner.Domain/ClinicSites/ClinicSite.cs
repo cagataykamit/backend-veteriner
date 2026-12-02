@@ -57,7 +57,13 @@ public sealed class ClinicSite : ITenantOwned
 
     public bool IsPublished => PublishedVersionNumber is not null;
 
-    public int AddressChangesRemaining => Math.Max(0, IncludedAddressChanges + AddressChangesGranted - AddressChangesUsed);
+    public int AddressChangesRemaining => RemainingAddressChanges(AddressChangesUsed, AddressChangesGranted);
+
+    /// <summary>Toplam hak: dahil olan 3 ve destekçe tanınan ek hak.</summary>
+    public static int TotalAddressChanges(int granted) => IncludedAddressChanges + granted;
+
+    /// <summary>Kalan hak; projeksiyonla okunan listeler de bu kuralı kullanır.</summary>
+    public static int RemainingAddressChanges(int used, int granted) => Math.Max(0, TotalAddressChanges(granted) - used);
 
     public static ClinicSite Create(Guid tenantId, Guid clinicId, string slug, ClinicSiteConfig draft, DateTime utcNow)
     {

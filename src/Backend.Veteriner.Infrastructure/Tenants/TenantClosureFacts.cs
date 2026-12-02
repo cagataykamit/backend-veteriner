@@ -27,7 +27,7 @@ public sealed class TenantClosureFacts : ITenantClosureFacts
     {
         // Platform yönetimi: kapatılacak kiracının etkinliği başka kiracının (platform) oturumundan okunur.
         using var system = _tenantScope.AsSystem();
-        var admins = PlatformAdminUserIds();
+        var admins = PlatformAdminUserIds(_db);
         var members = _db.UserTenants.AsNoTracking()
             .Where(ut => ut.TenantId == tenantId && !admins.Contains(ut.UserId))
             .Select(ut => ut.UserId);
@@ -43,7 +43,7 @@ public sealed class TenantClosureFacts : ITenantClosureFacts
     }
 
     public async Task<IReadOnlyCollection<Guid>> GetPlatformAdminUserIdsAsync(CancellationToken ct)
-        => await PlatformAdminUserIds().Distinct().ToListAsync(ct);
+        => await PlatformAdminUserIds(_db).Distinct().ToListAsync(ct);
 
     public async Task<int> RevokeTenantSessionsAsync(Guid tenantId, DateTime utcNow, CancellationToken ct)
     {
@@ -55,8 +55,9 @@ public sealed class TenantClosureFacts : ITenantClosureFacts
                 .SetProperty(t => t.RevokeReason, SessionRevokeReason), ct);
     }
 
-    private IQueryable<Guid> PlatformAdminUserIds()
-        => _db.UserOperationClaims.AsNoTracking()
+    /// <summary>Platform yöneticisi kullanıcıları; kiracı üyeliğinde, etkinlikte ve sahiplikte sayılmazlar.</summary>
+    internal static IQueryable<Guid> PlatformAdminUserIds(AppDbContext db)
+        => db.UserOperationClaims.AsNoTracking()
             .Where(uc => uc.OperationClaim!.Name == AdminClaimSeeder.PlatformAdminClaimName)
             .Select(uc => uc.UserId);
 }

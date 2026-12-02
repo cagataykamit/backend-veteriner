@@ -146,7 +146,7 @@ Sorgu parametreleri:
 
 | Ad | Değer | Açıklama |
 |---|---|---|
-| `search` | string? | Kurum adı, klinik adı, güncel ya da eski adres, sahip adı ya da e-postası içinde arar (büyük/küçük harf ve Türkçe `İ/ı` duyarsız). `vetinity.com/k/cagri` gibi yapıştırılan bağlantıda `/k/` sonrası aranır |
+| `search` | string? | Kurum adı, klinik adı, güncel ya da eski adres, sahip adı ya da e-postası içinde arar, büyük/küçük harf duyarsız: adlarda Türkçe kural (`İ/i`, `I/ı`), adres ve e-postada ASCII kuralı (`ADMIN@…` `admin@…` ile eşleşir). `vetinity.com/k/cagri` gibi yapıştırılan bağlantıda `/k/` sonrası aranır |
 | `state` | `All` (varsayılan) \| `Exhausted` \| `Published` \| `Draft` | `Exhausted`: yayınlanmış ve kalan hakkı 0. `Published`: yayınlanmış (geçici kapalı dahil). `Draft`: hiç yayınlanmamış |
 | `page`, `pageSize` | int | 1'den başlar; `pageSize` 1–200, varsayılan 50 |
 
