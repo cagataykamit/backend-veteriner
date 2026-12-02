@@ -78,7 +78,7 @@ internal static class KolayvetNotes
             Unit = "hasta",
             Title = "doğum tarihi ve mikroçipsiz aktarılacak",
             Source = PetList,
-            Outcome = "Kolayvet'te Raporlar > Hasta Listesi (Detaylı) raporunu Excel olarak indirip birlikte yüklerseniz eklenir.",
+            Outcome = "Kolayvet'te Raporlar > Hasta Raporları > Hasta Listesi (Detaylı) raporunu Excel olarak indirip birlikte yüklerseniz eklenir.",
         };
 
     /// <summary>Hasta Listesi'nde olup detaylı raporda olmayan hasta: durum sütunu olmadığından aktif gelir; vefat ya da pasif olabilir.</summary>

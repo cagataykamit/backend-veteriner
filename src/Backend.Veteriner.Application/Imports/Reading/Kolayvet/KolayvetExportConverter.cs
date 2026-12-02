@@ -75,7 +75,7 @@ internal static class KolayvetExportConverter
                 }
 
                 return Fail($"{file.FileName} Kolayvet dışa aktarması olarak tanınmadı. Müşteri Listesi, Hasta Listesi, Aşı Takvimi "
-                            + "ya da Raporlar > Hasta Listesi (Detaylı) dosyası bekleniyor.");
+                            + "ya da Raporlar > Hasta Raporları > Hasta Listesi (Detaylı) dosyası bekleniyor.");
             });
             if (!read.IsSuccess)
                 return read;

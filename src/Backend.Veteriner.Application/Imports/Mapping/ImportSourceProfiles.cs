@@ -40,7 +40,7 @@ public static class ImportSourceProfiles
             []),
         new(ImportSourceProfile.Kolayvet, "Kolayvet",
             "Kolayvet'in Müşteri Listesi, Hasta Listesi ve Aşı Takvimi ekranlarından \"Dışa Aktar\" ile indirdiğiniz Excel dosyaları doğrudan "
-            + "okunur; Raporlar > Hasta Listesi (Detaylı) doğum tarihi ve mikroçipi tamamlar. Gerçek Kolayvet dosyalarıyla doğrulandı.",
+            + "okunur; Raporlar > Hasta Raporları > Hasta Listesi (Detaylı) doğum tarihi ve mikroçipi tamamlar. Gerçek Kolayvet dosyalarıyla doğrulandı.",
             []),
         new(ImportSourceProfile.EVet, "E-vet",
             "E-vet'in Genel > Yedek Al Excel dosyası (müşteri, hasta, randevu, muayene) doğrudan okunur. Rapor > Genel > Hasta Listesi sahip "
