@@ -130,8 +130,51 @@ alanındadır, panel gösterir. Hak bitince:
 ```
 
 **Destek — `POST /api/v1/admin/clinic-sites/{slug}/address-change-grants`:** yalnız platform yöneticisi (`platform_admin` claim'i);
-klinik rolleri 403. `{slug}` sitenin güncel ya da eski adresidir. Gövde `{ "additionalChanges": 1 }` (1–3; dışı 400). Yanıt 200
-`ClinicSiteStateDto`; adres yoksa 404 `ClinicSites.NotFound`. Abonelik kapısına takılmaz. Denetim: `ClinicSite.AddressChanges.Grant`.
+klinik rolleri 403. `{slug}` sitenin güncel ya da eski adresidir. Gövde `{ "additionalChanges": 1, "reason": "…" }`: `additionalChanges`
+1–3, `reason` zorunlu, en çok 500 karakter; dışı 400 doğrulama hatası (`errors.additionalChanges`, `errors.reason`). Yanıt 200 `ClinicSiteStateDto`; adres
+yoksa 404 `ClinicSites.NotFound`. Abonelik kapısına takılmaz. Denetim: `ClinicSite.AddressChanges.Grant`, hedef
+`Slug=…;Additional=…`; neden istek yükünde (`RequestPayload.Reason`) durur. (2026-12-02: `reason` eklendi; panel listedeki satırdan
+o sitenin güncel adresiyle çağırır.)
+
+### 4.1 Destek — `GET /api/v1/admin/clinic-sites` (2026-12-02)
+
+Kaynak: platform yöneticisinin isteği ("hangi klinik hangi adresi kullanıyor, takibi nasıl yapacağım"). Klinik sitesi olan bütün
+kliniklerin listesi; kiracılar arası okuma yalnız platform yöneticisinde (`platform_admin`), klinik rolleri 403, oturumsuz 401. Yeni
+tablo ve migration yok.
+
+Sorgu parametreleri:
+
+| Ad | Değer | Açıklama |
+|---|---|---|
+| `search` | string? | Kurum adı, klinik adı, güncel ya da eski adres, sahip adı ya da e-postası içinde arar, büyük/küçük harf duyarsız: adlarda Türkçe kural (`İ/i`, `I/ı`), adres ve e-postada ASCII kuralı (`ADMIN@…` `admin@…` ile eşleşir). `vetinity.com/k/cagri` gibi yapıştırılan bağlantıda `/k/` sonrası aranır |
+| `state` | `All` (varsayılan) \| `Exhausted` \| `Published` \| `Draft` | `Exhausted`: yayınlanmış ve kalan hakkı 0. `Published`: yayınlanmış (geçici kapalı dahil). `Draft`: hiç yayınlanmamış |
+| `page`, `pageSize` | int | 1'den başlar; `pageSize` 1–200, varsayılan 50 |
+
+Sıralama: kurum adı, sonra klinik adı. Yanıt `200 PagedResult<AdminClinicSiteListItemDto>`:
+
+```json
+{
+  "siteId": "…", "tenantId": "…", "tenantName": "Çağrı Veteriner Ltd.",
+  "clinicId": "…", "clinicName": "Çağrı Veteriner Moda",
+  "slug": "cagri-veteriner",
+  "previousSlugs": ["cagri-vet", "cagri"],
+  "addressChangesUsed": 3, "addressChangesTotal": 4, "addressChangesGranted": 1, "addressChangesRemaining": 1,
+  "isPublished": true, "isTemporarilyClosed": false,
+  "owner": { "name": "Ayşe Yılmaz", "email": "ayse@example.com" },
+  "lastAddressChangeAtUtc": "2026-11-20T09:15:00Z",
+  "updatedAtUtc": "2026-11-28T13:02:00Z"
+}
+```
+
+- `previousSlugs`: eski adresler, yeniden eskiye (`RetiredAtUtc`). Yalnız yayınlanmış sitenin eski adresi kalır (§4).
+- `addressChangesTotal` = 3 (dahil) + `addressChangesGranted`; `addressChangesRemaining` = `ClinicSite.AddressChangesRemaining` (kural tek yerde).
+- `owner`: kiracının sahibi = kiracıya ilk katılan üye, platform yöneticileri hariç (TENANT_CLOSURE_AND_DELETION_API_CONTRACT.md §9.2
+  ile aynı tanım; `ITenantOwnerDirectory`). `name` boş olabilir; üye yoksa `owner` `null`.
+- `lastAddressChangeAtUtc`: son adres değişikliği = en yeni eski adresin `RetiredAtUtc`'si; hiç değişmediyse `null`.
+  `updatedAtUtc`: sitede herhangi bir değişiklik (taslak, yayın, adres, hak); yoksa oluşturulma anı.
+
+Kişisel veri: yalnız sahibin adı ve e-postası. Her liste isteği denetim kaydına yazılır: `ClinicSites.Admin.List`, hedef
+`State=…;Search=yes|no` (arama metni hedefe yazılmaz; istek yükünde durur).
 
 ## 5. Görseller
 
