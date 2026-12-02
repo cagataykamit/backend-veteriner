@@ -181,6 +181,34 @@ public sealed class AdminTenantAccountsTests
         lines[2].Split(';')[2..4].Should().Equal("Kapalı", "30.11.2026");
     }
 
+    [Fact]
+    public async Task Export_Escapes_Cells_Omits_Tax_Number_And_Applies_Internal_Filter()
+    {
+        var tenant = new Tenant("Kum; Deniz \"Vet\"", Now.AddDays(-5));
+        var activation = new TenantActivation(tenant.Id);
+        activation.MarkExampleClinicLoaded(Now.AddDays(-5));
+        var paid = new AdminTenantAccountRow(
+            tenant, Active(tenant.Id), activation, Now.AddDays(-1), "=Selin Akdeniz", "selin@example.com", "0242 555 01 01", "Antalya",
+            "1234567890", "ORTAK20");
+        var accounts = Accounts(paid, Row("Tanıtım", 3, Active, isInternal: true));
+        var facts = new Mock<ITenantClosureFacts>();
+        facts.Setup(f => f.GetLastActivityByTenantAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, DateTime> { [tenant.Id] = Now.AddHours(-1) });
+
+        var result = await new ExportAdminTenantsQueryHandler(accounts, facts.Object)
+            .Handle(new ExportAdminTenantsQuery(null, "All", null, true), CancellationToken.None);
+
+        result.Value!.FileDownloadName.Should().Be("vetinity-klinik-hesaplari.csv");
+        var content = Encoding.UTF8.GetString(result.Value.ContentUtf8Bom);
+        content.Should().StartWith("﻿");
+        content.Should().NotContain("1234567890", "vergi numarası dışa aktarmaya girmez");
+        var lines = content.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(2, "iç hesap filtreyle dosyaya girmez");
+        lines[1].Should().Be(
+            "\"Kum; Deniz \"\"Vet\"\"\";27.11.2026;Açık;;Kurumsal;Ücretli;26.11.2026;'=Selin Akdeniz;selin@example.com;0242 555 01 01;Antalya;"
+            + "ORTAK20;Evet;02.12.2026;Hayır");
+    }
+
     private static GetAdminTenantsQueryHandler Handler(AdminTenantAccounts accounts)
     {
         var requests = new Mock<IReadRepository<TenantDeletionRequest>>();
