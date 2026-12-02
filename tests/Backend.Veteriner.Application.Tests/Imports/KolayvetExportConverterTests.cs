@@ -305,7 +305,7 @@ public sealed class KolayvetExportConverterTests
         [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 1 Aşısı", "01 Ekim 2026", "Yapıldı", "2026-10-01", null, "İstanbul - Kadıköy"],
         [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 2 Aşısı", "01 Ekim 2026", "Yapıldı", "2026-10-01", null, "İstanbul - Kadıköy"],
         [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 2 Aşısı", "01 Kasım 2026", "Yapılmadı", "null", null, "İstanbul - Kadıköy"],
-        // Aynı seride ikinci plan: sonraki tarih ilkinden alınır, bu satır nedeniyle listelenir.
+        // Aynı seride ikinci plan, gelecekte: sonraki tarih (ilk plan) geçmişte kaldığı için bu kayıt randevu olur (§15.5).
         [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 2 Aşısı", "01 Ocak 2027", "Yapılmadı", "null", null, null],
         // Uygulamadan önceki plan: karşılanmış.
         [1001, "Ayşe Yılmaz", "05321112233", null, 2001, "Pamuk", "null / null", "Lösemi 1 Aşısı", "20 Eylül 2026", "Yapılmadı", "null", null, null],
@@ -340,8 +340,7 @@ public sealed class KolayvetExportConverterTests
             .Select(v => (v["AsiAdi"], v["SonrakiAsiTarihi"], v["AktarilmamaNedeni"]))
             .Should().BeEquivalentTo(new[]
             {
-                ((string?)"Lösemi 2 Aşısı", (string?)"2027-01-01", (string?)ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.AfterNextDue)),
-                ("Lösemi 1 Aşısı", "2026-09-20", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.CoveredByApplied)),
+                ((string?)"Lösemi 1 Aşısı", (string?)"2026-09-20", (string?)ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.CoveredByApplied)),
                 // §15.5: Corona 1 yapılmamışken geçmiş Corona 2 gecikmiş aşı olmaz.
                 ("Corona 2", "2026-04-01", ImportVaccineSchedule.Reason(ImportPlannedVaccineSkip.PrecedingDoseNotApplied)),
                 (null, "2026-12-10", "Aşı adı boş."),
@@ -351,7 +350,7 @@ public sealed class KolayvetExportConverterTests
 
         // Kuralın bilerek aktarmadığı planlar bilgi notunda; yalnız okunamayan satır "aktarılmayacak".
         var notNeeded = result.Warnings.Single(w => w.Code == KolayvetNotes.PlannedVaccinesNotNeededCode);
-        (notNeeded.Severity, notNeeded.Count, notNeeded.Target!.Reason).Should().Be((ImportNoteSeverity.Info, 3, "Imports.SourceRowNotTransferred"));
+        (notNeeded.Severity, notNeeded.Count, notNeeded.Target!.Reason).Should().Be((ImportNoteSeverity.Info, 2, "Imports.SourceRowNotTransferred"));
         var skipped = result.Warnings.Single(w => w.Code == KolayvetNotes.VaccinesSkippedCode);
         (skipped.Severity, skipped.Count, skipped.Target!.Reason).Should().Be((ImportNoteSeverity.Skipped, 1, "Imports.SourceRowNotTransferred"));
     }
@@ -442,7 +441,19 @@ public sealed class KolayvetExportConverterTests
     {
         var appointments = Rows(Read(Files(PetsBytes, AuditVaccinesBytes)), ImportTable.Appointments);
 
-        appointments.Should().ContainSingle().Which["Not"].Should().Be("Aşı: Kuduz Aşısı, Karma 1 Aşısı; Kolayvet aşı takviminden, saat belirtilmemiş");
+        appointments.Where(a => a["HayvanNo"] == "2002").Should().ContainSingle()
+            .Which["Not"].Should().Be("Aşı: Kuduz Aşısı, Karma 1 Aşısı; Kolayvet aşı takviminden, saat belirtilmemiş");
+    }
+
+    [Fact]
+    public void Future_Plan_After_Overdue_Next_Date_Should_Become_Appointment()
+    {
+        // §15.5 (2026-12-02): Pamuk'un sonraki Lösemi tarihi 01.11.2026 geçmişte kaldı; 01.01.2027 planı atlanmaz, randevu olur.
+        var result = Read(Files(PetsBytes, AuditVaccinesBytes));
+
+        Rows(result, ImportTable.Appointments).Where(a => a["HayvanNo"] == "2001").Select(a => (a["Tarih"], a["Not"])).Should().Equal(
+            ("2027-01-01", "Aşı: Lösemi 2 Aşısı; Kolayvet aşı takviminden, saat belirtilmemiş"));
+        Rows(result, ImportTable.Vaccinations).Should().ContainSingle(v => v["UygulamaTarihi"] == "2026-10-01" && v["SonrakiAsiTarihi"] == "2026-11-01");
     }
 
     [Fact]

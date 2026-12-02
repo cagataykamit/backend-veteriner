@@ -38,7 +38,7 @@ internal enum ImportPlannedVaccineSkip
 }
 
 /// <param name="DueDates">Sonraki aşı tarihi yapılacak kayıttan alınan uygulama sayısı.</param>
-/// <param name="Appointments">Seride uygulama yok: gelecekteki ilk kayıt (randevu olur).</param>
+/// <param name="Appointments">Gelecekteki ilk kayıt (randevu olur): seride uygulama yoksa her doz için; varsa sonraki aşı tarihi geçmişte kaldığında.</param>
 /// <param name="Overdue">Seride uygulama yok: tarihi geçmiş ilk kayıt (gecikmiş planlı aşı olur).</param>
 /// <param name="NotTransferred">Aktarılmayan kayıtlar nedeniyle; dönüştürücü bunları da satır olarak verir (sessizce düşmez).</param>
 internal sealed record ImportVaccineScheduleResult<T>(
@@ -53,7 +53,7 @@ internal sealed record ImportVaccineScheduleResult<T>(
 /// <summary>
 /// Yapılacak aşı → aynı hastanın aynı aşı serisindeki (<see cref="ImportValueResolver.VaccineSeriesKey"/>) son uygulamasından sonraki
 /// kayıtlardan biri o uygulamanın sonraki aşı tarihi olur (geçmişte kalmışsa da: gecikmiş aşı): önce sıradaki doz, eski bir uygulamadan
-/// kalan plan atlanır, yoksa en erken kayıt. Seride uygulama yoksa planlar seri + doz numarasıyla gruplanır: en küçük dozun tarihi geçmiş
+/// kalan plan atlanır, yoksa en erken kayıt; bu tarih geçmişte kaldıysa gelecekteki ilk kayıt da randevu olur. Seride uygulama yoksa planlar seri + doz numarasıyla gruplanır: en küçük dozun tarihi geçmiş
 /// ilk kaydı gecikmiş planlı aşı, her dozun gelecekteki ilk kaydı randevu olur; önceki dozu yapılmamış sonraki dozun geçmiş kaydı
 /// aktarılmaz. Kalan kayıtlar nedeniyle döner; dönüştürücü onları atlanacak satır olarak verir (IMPORT_API_CONTRACT.md §13.2, §15.4,
 /// §15.5). Kural tek yer: E-vet ve Kolayvet dönüştürücüleri.
@@ -95,13 +95,19 @@ internal static class ImportVaccineSchedule
                 var last = series[0];
                 var after = ordered.Where(p => p.Start.Date > last.Start.Date).ToList();
                 var (due, olderPlan) = NextDue(series, after);
+                ImportPlannedVaccine<T>? upcoming = null;
                 if (due is { } next)
                 {
                     last.DueAt = next.Start;
                     dueDates++;
+                    // Sonraki tarih geçmişte kaldıysa (yapılmamış tekrar zinciri) gelecekteki ilk kayıt da randevu olur; yoksa ileride hatırlatma kalmaz.
+                    if (next.Start <= nowLocal)
+                        upcoming = after.Where(p => p.Start > nowLocal).Cast<ImportPlannedVaccine<T>?>().FirstOrDefault();
+                    if (upcoming is { } future)
+                        appointments.Add(future);
                 }
 
-                foreach (var p in ordered.Where(p => due is not { } d || !p.Equals(d)))
+                foreach (var p in ordered.Where(p => (due is not { } d || !p.Equals(d)) && !p.Equals(upcoming)))
                 {
                     notTransferred.Add((p, p.Start.Date <= last.Start.Date ? ImportPlannedVaccineSkip.CoveredByApplied
                         : olderPlan is { } older && p.Equals(older) ? ImportPlannedVaccineSkip.OlderApplicationPlan
