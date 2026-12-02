@@ -372,17 +372,34 @@ public sealed class KolayvetExportConverterTests
     }
 
     [Fact]
-    public void Pets_Missing_From_Patient_Report_Should_Get_Note_And_Attention_Warning()
+    public void Pets_Missing_From_Patient_Report_Should_Come_Active_With_Info_Note()
     {
-        // K-05: durum dışa aktarılmıyor; detaylı raporda olmayan hasta vefat ya da pasif olabilir.
+        // §15.5 (2026-12-02): detaylı rapor yalnız Tarbil'e kayıtlı hastaları listeliyor; raporda olmamak vefat ya da pasif demek değildir.
+        // Hasta aktif gelir, kullanıcıya iş bırakılmaz.
         var result = Read(Files(CustomersBytes, PetsBytes, ReportBytes));
         var pets = Rows(result, ImportTable.Pets);
 
-        pets[1]["Not"].Should().Be("Kolayvet'in detaylı hasta raporunda yoktu (vefat etmiş ya da pasif olabilir)");
+        pets[1]["Not"].Should().Be("Doğum tarihi ve mikroçip Kolayvet'in detaylı hasta raporunda yoktu");
         pets[0]["Not"].Should().NotContain("detaylı hasta raporunda yoktu");
         var warning = result.Warnings.Single(w => w.Code == KolayvetNotes.PetsNotInReportCode);
-        warning.Severity.Should().Be(ImportNoteSeverity.Attention);
+        warning.Severity.Should().Be(ImportNoteSeverity.Info);
         warning.Count.Should().Be(2);
+        warning.Message.Should().Be("Hasta Listesi: 2 hastanın doğum tarihi ve mikroçipi Hasta Listesi (Detaylı) raporu içinde yoktu "
+                                    + "(raporda yalnız Tarbil'e kayıtlı hastalar var); hastalar aktarılır.");
+        (warning.Message + warning.Title + warning.Outcome).Should().NotContain("vefat").And.NotContain("pasif").And.NotContain("karşılaştırın");
+    }
+
+    [Fact]
+    public void Pets_Missing_From_Report_Should_Not_Claim_Tarbil_When_Report_Has_Other_Statuses()
+    {
+        var report = Sheet("Yeni Hasta Listesi | Kolayvet", ReportHeader,
+            [["Ayşe Yılmaz\r\nTel: 0532 111 22 33", "PAMUK\r\nKedi / Tekir  Dişi", "Yaş: 3 yaşındaDoğum tarihi: 12 Temmuz 2023Tarbil Durumu: Kayıtsız"]]);
+
+        var warning = Read(Files(CustomersBytes, PetsBytes, report)).Warnings.Single(w => w.Code == KolayvetNotes.PetsNotInReportCode);
+
+        warning.Count.Should().Be(3);
+        warning.Message.Should().NotContain("Tarbil");
+        warning.Outcome.Should().BeNull();
     }
 
     [Fact]

@@ -23,6 +23,9 @@ internal static class KolayvetExportConverter
     /// <summary>Başlık satırı ilk bu kadar satırda aranır (üstte sayfa başlığı var).</summary>
     private const int HeaderSearchRows = 5;
 
+    /// <summary>Detaylı rapordaki "Tarbil Durumu: Kayıtlı" (katlanmış).</summary>
+    private const string TarbilRegistered = "kayitli";
+
     /// <summary>Kolayvet'in sayfa boyutları: satır sayısı bunlardan biriyse "Tümünü listele" seçilmemiş olabilir.</summary>
     private static readonly int[] PageSizes = [10, 20, 50, 100];
 
@@ -184,14 +187,14 @@ internal static class KolayvetExportConverter
             var petNo = sheet[row, "Hasta NO"];
             var inReport = petNo is not null && details is not null && details.ContainsKey(petNo);
             var detail = inReport ? details![petNo!] : default;
-            // Hasta Listesi'nde durum sütunu yok; detaylı rapor yalnız aktif hastaları listeliyor olabilir (gerçek dosyada 61 hastanın 51'i).
-            // Raporda olmayan hasta aktif aktarılır, notunda kalır ve yükleme notunda sayılır: vefat ya da pasifse klinik düzeltir.
+            // Detaylı rapor tüm hastaları listelemez (gerçek dosyada 61 hastanın 51'i, hepsi Tarbil'e kayıtlı; eksikler aktif hastalardı).
+            // Raporda olmayan hasta aktif aktarılır; yalnız doğum tarihi ve mikroçipi gelmez, notunda ve yükleme notunda söylenir (§15.5).
             if (details is not null && !inReport)
                 notInReport++;
             var notes = EVetCells.Join("\n",
                 detail.Registered is { } registered ? $"Eski programa kayıt: {KolayvetCells.NoteDate(registered)}" : null,
                 detail.Tarbil is { } tarbil ? $"Tarbil (eski program): {tarbil}" : null,
-                details is not null && !inReport ? "Kolayvet'in detaylı hasta raporunda yoktu (vefat etmiş ya da pasif olabilir)" : null);
+                details is not null && !inReport ? KolayvetNotes.PetNotInReportNote : null);
 
             rows.Add(new ImportSourceRow(row.RowNumber,
             [
@@ -210,7 +213,11 @@ internal static class KolayvetExportConverter
         }
 
         if (notInReport > 0)
-            warnings.Add(KolayvetNotes.PetsNotInReport(notInReport));
+        {
+            var onlyTarbilRegistered = details!.Count > 0
+                && details.Values.All(d => ImportTextFolding.Fold(d.Tarbil) == TarbilRegistered);
+            warnings.Add(KolayvetNotes.PetsNotInReport(notInReport, onlyTarbilRegistered));
+        }
 
         return new ImportSourceTable(ImportTable.Pets, PetHeaders, rows);
     }

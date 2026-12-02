@@ -81,18 +81,25 @@ internal static class KolayvetNotes
             Outcome = "Kolayvet'te Raporlar > Hasta Raporları > Hasta Listesi (Detaylı) raporunu Excel olarak indirip birlikte yüklerseniz eklenir.",
         };
 
-    /// <summary>Hasta Listesi'nde olup detaylı raporda olmayan hasta: durum sütunu olmadığından aktif gelir; vefat ya da pasif olabilir.</summary>
-    public static ImportReadWarning PetsNotInReport(int pets)
+    /// <summary>Detaylı raporda olmayan hastanın notu (rapor tüm hastaları listelemez; eksik olmak vefat ya da pasif demek değildir).</summary>
+    public const string PetNotInReportNote = "Doğum tarihi ve mikroçip Kolayvet'in detaylı hasta raporunda yoktu";
+
+    /// <summary>
+    /// Hasta Listesi'nde olup detaylı raporda olmayan hasta: aktif aktarılır, yalnız doğum tarihi ve mikroçipi gelmez (§15.5). Gerçek dosyada
+    /// raporun bütün hastaları Tarbil'e kayıtlıydı, eksik hastalar aşılanmaya devam eden aktif hastalardı.
+    /// </summary>
+    /// <param name="onlyTarbilRegistered">Bağlanan rapor satırlarının hepsinde Tarbil durumu "Kayıtlı": nedeni notta söylenir.</param>
+    public static ImportReadWarning PetsNotInReport(int pets, bool onlyTarbilRegistered)
         => new(PetsNotInReportCode, ImportTable.Pets,
-            $"{PetList}: {pets} hasta {PatientReport} içinde yok. Kolayvet hasta durumunu (vefat, pasif) dışa aktarmadığı için bu hastalar aktif "
-            + "aktarılacak; doğum tarihi ve mikroçipleri gelmeyecek. Notlarına \"detaylı hasta raporunda yoktu\" yazılır.")
+            $"{PetList}: {pets} hastanın doğum tarihi ve mikroçipi {PatientReport} içinde yoktu"
+            + (onlyTarbilRegistered ? " (raporda yalnız Tarbil'e kayıtlı hastalar var)" : string.Empty) + "; hastalar aktarılır.")
         {
-            Severity = ImportNoteSeverity.Attention,
+            Severity = ImportNoteSeverity.Info,
             Count = pets,
             Unit = "hasta",
-            Title = "detaylı raporda yok; vefat ya da pasif olabilir",
+            Title = "doğum tarihi ve mikroçipi raporda yoktu; hastalar aktarılır",
             Source = PatientReport,
-            Outcome = "Aktarmadan sonra bu hastaların durumunu Kolayvet'le karşılaştırın; vefat edenleri hasta kartından vefat olarak işaretleyin.",
+            Outcome = onlyTarbilRegistered ? "Raporda yalnız Tarbil'e kayıtlı hastalar var." : null,
         };
 
     /// <param name="appointments">Randevuya dönüşen yapılacak aşı (aynı güne düşenler tek randevuda birleşir).</param>
