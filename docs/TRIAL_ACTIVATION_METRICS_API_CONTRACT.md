@@ -55,8 +55,9 @@ Sınırlar:
 ### 2.3 Deneme başlangıcı ve dönüşüm
 
 - **Deneme başlangıcı:** `TenantSubscriptions.TrialStartsAtUtc` (kayıt anı; `StartTrial`). Dönem filtresi bu alana uygulanır: `fromUtc ≤ TrialStartsAtUtc < toUtc`.
-- **Dönüşüm:** aynı abonelikte `ActivatedAtUtc` dolu (`ActivatePaidPlan`). Deneme süresi içinde plan değiştirme (`ChangePlanDuringTrial`) dönüşüm **değildir**.
+- **Dönüşüm (2026-12-02):** kiracının doğrulanmış tahsilatı var (`BillingCheckoutSession.IsVerifiedCollection`; TENANT_CLOSURE_AND_DELETION_API_CONTRACT.md §9.1). Abonelik durumu ölçüt değildir: tahsilatsız `Active` abonelik (tanıtım hesabına verilen paket, kurucu kliniğin ücretsiz dönemi, `Manual` sağlayıcıyla elle tamamlanan oturum) dönüşüm sayılmaz. Deneme süresi içinde plan değiştirme (`ChangePlanDuringTrial`) dönüşüm **değildir**. Önceki tanım (`ActivatedAtUtc` dolu) tanıtım hesabını dönüşüm saydığı için değişti.
 - Platform kiracısının (`Tenant.PlatformTenantName`) deneme aboneliği yoktur; kohorta girmez.
+- **İç hesap (2026-12-02):** `Tenants.IsInternal` işaretli kiracılar (tanıtım/test) kohorta girmez; deneme sayısı ve bütün oranlar onlarsız hesaplanır.
 
 ## 3) `GET /api/v1/admin/trial-metrics` — platform yöneticisi
 

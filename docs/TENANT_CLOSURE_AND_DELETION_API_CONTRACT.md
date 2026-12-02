@@ -244,31 +244,46 @@ Migration adı: `AddTenantClosureAndDeletionRequests`.
 
 ## 9) Hesap listesi ve kayıt bilgileri (2026-12-02, dal `feature/yonetici-deneme-kayitlari`)
 
-Kaynak: kullanıcı isteği (kurucu, platform yöneticisi): "Kim deneme açmış, kayıtlı kullanıcı bilgilerini görmek istiyorum." Platform yöneticisi kiracılar arası okur; klinik rolleri `403` alır (§1). Yeni tablo ve migration yok.
+Kaynak: kullanıcı isteği (kurucu, platform yöneticisi): "Kim deneme açmış, kayıtlı kullanıcı bilgilerini görmek istiyorum." ve "Burada filtre koyalım; açık ve kapalı hesaplar ayrılsın." Koordinatör eki: "ücretli plana geçti" yalnız gerçek tahsilattır; tanıtım/test hesapları ölçümlere girmez. Platform yöneticisi kiracılar arası okur; klinik rolleri `403` alır (§1).
 
-### 9.1 Hesap durumu (tek yer: `AdminTenantAccountState.Classify`)
+Migration: `AddTenantIsInternal` (`Tenants.IsInternal bit NOT NULL DEFAULT 0`). Mevcut tanıtım/test kiracıları için tek seferlik komut: `DbMigrator set-internal-tenant --tenant <guid> [--off]`.
+
+### 9.1 Ücretli plana geçiş ve abonelik durumu
+
+**Doğrulanmış tahsilat (tek tanım: `BillingCheckoutSession.IsVerifiedCollection`):** tamamlanmış (`Completed`) ve gerçek ödeme sağlayıcısının (`Iyzico`, `Stripe`) oturumu. Bu sağlayıcıların oturumu yalnız sağlayıcının doğruladığı ödemeyle tamamlanır (webhook ya da sağlayıcı sorgusu). `Manual` (geliştirme/test) oturumu elle tamamlanabildiği için tahsilat sayılmaz. Elle girilecek havale tahsilatı geldiğinde bu tanıma eklenir. Deneme ölçümlerindeki dönüşüm (`conversion`), hesap listesindeki `Paid` ve kayıt bilgilerindeki `activation.converted` bu tanımı kullanır. Abonelik durumunun `Active` olması (ör. tanıtım hesabına verilen Kurumsal paket, kurucu kliniğin ücretsiz dönemi) dönüşüm değildir.
+
+`accountState` (tek yer: `TenantAccountStates.Classify`):
 
 | `accountState` | Koşul |
 |---|---|
-| `Closed` | Kiracı kapalı (`closedAtUtc` dolu) |
 | `Trial` | Etkin abonelik durumu `Trialing` |
-| `Paid` | Etkin abonelik durumu `Active` (kurucu kliniğin ücretsiz dönemi dahil) |
+| `Paid` | Etkin abonelik durumu `Active` ve doğrulanmış tahsilat var |
+| `Complimentary` | Etkin abonelik durumu `Active`, tahsilat yok (ekranda "Ücretsiz") |
 | `Expired` | Etkin abonelik durumu `ReadOnly` ya da `Cancelled`; aboneliği olmayan kiracı da |
 
-Etkin durum, abonelik uçlarındaki kuralla aynıdır (`TenantSubscriptionEffectiveWriteEvaluator.GetEffectiveStatus`): bitmiş deneme ve ödenmemiş dönem `ReadOnly` sayılır.
+Etkin durum, abonelik uçlarındaki kuralla aynıdır (`TenantSubscriptionEffectiveWriteEvaluator.GetEffectiveStatus`): bitmiş deneme ve ödenmemiş dönem `ReadOnly` sayılır. Hesabın açık/kapalı olması ayrı eksendir (§9.2 `status`); `Closed` artık `accountState` değeri değildir.
 
-### 9.2 `GET /api/v1/admin/tenants?search=&state=&page=1&pageSize=20`
+**İç hesap (`isInternal`):** tanıtım ya da test hesabı. Deneme ölçümlerinin kohortuna girmez (deneme sayısı, örnek klinik, aktivasyon ve dönüşüm oranları). Hesabın işleyişini değiştirmez. `seed-demo-clinic` işareti kendisi koyar.
 
-- **Değişiklik:** sıralama artık kayıt tarihine göre, yeniden eskiye (önce ada göreydi). `search` artık kurum adı, sahibin adı ve e-postasında içerir araması yapar (büyük-küçük harf duyarsız).
-- `state` (isteğe bağlı): `Trial` \| `Paid` \| `Expired` \| `Closed`; boşsa hepsi. Geçersiz değer `400 TenantAccounts.InvalidState` döner.
+### 9.2 `GET /api/v1/admin/tenants?status=Open&state=&excludeInternal=false&search=&page=1&pageSize=20`
+
+- `status` (ana filtre): `Open` (varsayılan) \| `Closed` \| `All`. Kapalı hesap: `status = Closed` olan kiracı (kapatılmış ya da kapanış anı olmadan pasif eski kayıt). Geçersiz değer `400 TenantAccounts.InvalidStatus`.
+- `state` (ikinci filtre, isteğe bağlı): `Trial` \| `Paid` \| `Complimentary` \| `Expired`; boşsa hepsi. Geçersiz değer `400 TenantAccounts.InvalidState`.
+- `excludeInternal`: `true` ise iç hesaplar listeden ve sayılardan çıkar.
+- `search`: kurum adı, sahibin adı ve e-postasında içerir araması (Türkçe büyük-küçük harf duyarsız).
+- Sıralama: kayıt tarihine göre, yeniden eskiye.
 - Her istek denetim kaydına yazılır (`AdminTenants.List`).
 
-`AdminTenantListItemDto` (mevcut alanlar korunur, yenileri eklenir):
+**Değişiklik:** yanıt artık `PagedResult` değil, `AdminTenantListDto`: `{ items, page, pageSize, totalItems, totalPages, counts: { open, closed } }`. `counts`, `status` dışındaki filtrelerle (`state`, `excludeInternal`, `search`) açık ve kapalı hesap sayısıdır; ekrandaki "Açık 2 · Kapalı 1" buradan gelir.
+
+`AdminTenantListItemDto`:
 
 | Alan | Tür | Not |
 |---|---|---|
-| `id`, `name`, `status`, `createdAtUtc`, `closedAtUtc`, `openDeletionStatus` | | Değişmedi |
-| `accountState` | `Trial` \| `Paid` \| `Expired` \| `Closed` | §9.1 |
+| `id`, `name`, `status`, `createdAtUtc`, `closedAtUtc`, `openDeletionStatus` | | Önceki alanlar |
+| `deletionRequestableAtUtc` | DateTime? | Kapalı hesapta kalıcı silme talebinin açılabileceği en erken an: kapanış + 30 gün (`TenantDeletionPolicy.EarliestRequestAt`). Açık hesapta `null`. Ekran kalan günü buradan hesaplar; etkinlik gibi diğer engeller ayrıntıdadır (`deletionEligibility`) |
+| `accountState` | `Trial` \| `Paid` \| `Complimentary` \| `Expired` | §9.1 |
+| `isInternal` | bool | İç hesap (tanıtım/test) |
 | `planCode` | `Basic` \| `Pro` \| `Premium` \| `null` | Abonelik yoksa `null` |
 | `trialEndsAtUtc` | DateTime? | Deneme bitişi (abonelikte varsa) |
 | `owner` | `{ name, email }` \| `null` | Kaydı açan kişi: kiracıya ilk katılan üye (platform yöneticileri hariç). `name` boş olabilir |
@@ -276,16 +291,17 @@ Etkin durum, abonelik uçlarındaki kuralla aynıdır (`TenantSubscriptionEffect
 | `city` | string? | İlk kliniğin ili (kayıtta alınır) |
 | `discountCode` | string? | Kayıtta ya da ilk ödemeden önce kullanılan kod (ör. `ILK10`) |
 | `exampleClinicLoaded` | bool | Örnek klinik yüklendi mi (aktivasyon kaydı; sonradan temizlenmiş olabilir) |
-| `lastActivityAtUtc` | DateTime? | Son giriş ya da işlem; §2'deki "son etkinlik" tanımı (`ITenantClosureFacts`) |
+| `lastActivityAtUtc` | DateTime? | Son giriş ya da işlem; §2'deki "son etkinlik" tanımı (`ITenantClosureFacts`). Etkinlik yoksa `null` |
 
-### 9.3 `GET /api/v1/admin/tenants/{tenantId}` — `registration` alanı
+### 9.3 `GET /api/v1/admin/tenants/{tenantId}` — `registration` ve `isInternal`
 
-Ayrıntı yanıtına (`AdminTenantDetailDto`) `registration` eklenir; yazma uçlarının döndürdüğü ayrıntıda da bulunur. `GET` isteği denetim kaydına yazılır (`AdminTenants.Read`).
+Ayrıntı yanıtına (`AdminTenantDetailDto`) `registration` ve `isInternal` eklenir; yazma uçlarının döndürdüğü ayrıntıda da bulunur. `GET` isteği denetim kaydına yazılır (`AdminTenants.Read`).
 
 ```json
+"isInternal": false,
 "registration": {
   "accountState": "Trial", "planCode": "Pro",
-  "trialStartsAtUtc": "…", "trialEndsAtUtc": "…", "paidActivatedAtUtc": null,
+  "trialStartsAtUtc": "…", "trialEndsAtUtc": "…", "firstPaidCollectionAtUtc": null,
   "owner": { "name": "Ayşe Yılmaz", "email": "ayse@example.com" },
   "phone": null, "city": "İzmir",
   "taxIdentityMasked": "12*******90", "hasTaxIdentity": true,
@@ -295,9 +311,10 @@ Ayrıntı yanıtına (`AdminTenantDetailDto`) `registration` eklenir; yazma uçl
 }
 ```
 
+- `firstPaidCollectionAtUtc`: ilk doğrulanmış tahsilatın anı (§9.1); yoksa `null`.
 - `taxIdentityMasked`: faturalama profilindeki vergi numarası, yoksa kayıttaki VKN/TCKN; `TurkishTaxIdentity.Mask` ile maskeli. Tam değer §9.4'teki uçtan okunur.
 - `exampleClinic.present`: örnek veri şu an var mı (`IExampleClinicCleaner.GetStatusAsync`, temizleme ucuyla aynı kural). `loadedAtUtc` aktivasyon kaydındaki yükleme anı.
-- `activation`: deneme ölçümleriyle aynı tanım (`TrialActivationMetricsCalculator`). `activated` = ilk iş kaydı var; `quick` = deneme başlangıcından 10 dk içinde; `converted` = ücretli plana geçti. Deneme başlangıcı yoksa `quick` `false`.
+- `activation`: deneme ölçümleriyle aynı tanım (`TrialActivationMetricsCalculator`). `activated` = ilk iş kaydı var; `quick` = deneme başlangıcından 10 dk içinde; `converted` = doğrulanmış tahsilat var. Deneme başlangıcı yoksa `quick` `false`.
 - Kayıt IP'si ve ülkesi tutulmaz; alan yoktur.
 - `memberCount`, `clinicCount` mevcut alanlardır (kullanıcı ve klinik sayısı).
 
@@ -305,26 +322,32 @@ Ayrıntı yanıtına (`AdminTenantDetailDto`) `registration` eklenir; yazma uçl
 
 Tam VKN/TCKN: `200 { "taxIdentityNumber": "1234567890" }`; kayıt yoksa `taxIdentityNumber: null`. Her okuma denetim kaydına yazılır (`AdminTenants.TaxIdentity.Read`); numara istek kaydında yer almaz. `404 Tenants.NotFound` (§3 ile aynı koşullar).
 
-### 9.5 `GET /api/v1/admin/tenants/export.csv?search=&state=`
+### 9.5 `GET /api/v1/admin/tenants/export.csv?status=&state=&excludeInternal=&search=`
 
 Listedeki filtreyle aynı satırlar, sayfasız. UTF-8 BOM, `;` ayırıcı, tarih Europe/Istanbul `dd.MM.yyyy`, formül enjeksiyonuna karşı hücre koruması (satış ortağı CSV'siyle aynı desen). Dosya adı `vetinity-klinik-hesaplari.csv`. Her indirme denetim kaydına yazılır (`AdminTenants.Export`).
 
-Sütunlar: `Kurum;Kayıt tarihi;Paket;Durum;Deneme bitişi;Sahip;E-posta;Telefon;İl;İndirim kodu;Örnek klinik;Son etkinlik`. Vergi numarası dışa aktarmaya girmez.
+Sütunlar: `Kurum;Kayıt tarihi;Hesap;Kapanış tarihi;Paket;Durum;Deneme bitişi;Sahip;E-posta;Telefon;İl;İndirim kodu;Örnek klinik;Son etkinlik;İç hesap`. `Hesap` Açık/Kapalı; `Durum` Denemede/Ücretli/Ücretsiz/Süresi doldu. Vergi numarası dışa aktarmaya girmez.
 
-### 9.6 Kişisel veri
+### 9.6 `PUT /api/v1/admin/tenants/{tenantId}/internal`
 
-Gösterilen kişisel veri müşteri ilişkisi için gerekenlerle sınırlıdır: sahibin adı, e-postası ve işletme iletişim bilgisi. Vergi numarası maskeli gelir ve yalnız istenince, denetim kaydıyla açılır. Liste, ayrıntı, numara okuma ve dışa aktarma denetim kaydına yazılır.
+Gövde `{ "isInternal": true }`. İç hesap işaretini koyar ya da kaldırır; kapalı hesapta da çalışır. `200` güncel ayrıntı (`AdminTenantDetailDto`). `404 Tenants.NotFound`; platform kiracısı `409 Tenants.Protected`. Her istek denetim kaydına yazılır (`AdminTenants.Internal.Set`).
+
+### 9.7 Kişisel veri ve denetim
+
+Gösterilen kişisel veri müşteri ilişkisi için gerekenlerle sınırlıdır: sahibin adı, e-postası ve işletme iletişim bilgisi. Vergi numarası maskeli gelir ve yalnız istenince, denetim kaydıyla açılır.
 
 | Eylem | Hedef |
 |---|---|
-| `AdminTenants.List` | `State=…;Search=yes|no` |
+| `AdminTenants.List` | `Status=…;State=…;Internal=Include|Exclude;Search=yes|no` |
 | `AdminTenants.Read` | `TenantId=…` |
 | `AdminTenants.TaxIdentity.Read` | `TenantId=…` |
-| `AdminTenants.Export` | `State=…;Search=yes|no` |
+| `AdminTenants.Export` | `Status=…;State=…;Internal=Include|Exclude;Search=yes|no` |
+| `AdminTenants.Internal.Set` | `TenantId=…;IsInternal=True|False` |
 
 Arama metni hedefe yazılmaz (kişi adı ya da e-posta olabilir).
 
-### 9.7 Testler
+### 9.8 Testler
 
-- Domain/Application: `AdminTenantAccountStateTests` (sınıflandırma), `AdminTenantAccountsQueryTests` (filtre, arama, sıralama, sayfa, CSV sütunları).
-- Entegrasyon: `TenantAccountsRegistrationIntegrationTests` (kayıttan gelen sahip, il, kod, maskeli numara; numara okuma ve dışa aktarma denetimi; klinik kullanıcısı `403`).
+- Domain: `TenantPaidCollectionAndInternalTests` (tahsilat tanımı: sağlayıcı oturumu evet, `Manual` ve bitmemiş oturum hayır; iç hesap işareti; kapanış + 30 gün).
+- Application: `AdminTenantAccountsTests` (tahsilatsız `Active` = `Complimentary`; açık/kapalı filtresi ve sayıları; iç hesap ve arama filtresi; kapalı hesapta silme tarihi; CSV sütunları; geçersiz filtre), `TrialActivationMetricsTests` (dönüşüm = ilk tahsilat).
+- Entegrasyon: `TenantAccountsEndpointTests` (deneme ölçümleri yalnız doğrulanmış tahsilatı sayar ve iç hesabı dışarıda bırakır; liste açık/kapalı sayıları ve `Paid`/`Complimentary`; iç hesap değişikliği ve denetim kaydı; klinik kullanıcısı `403`).
