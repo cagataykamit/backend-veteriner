@@ -64,6 +64,7 @@ public static class DependencyInjection
         services.AddScoped<TenantMemberManagementAccess>();
         services.AddScoped<Tenants.Closure.TenantDeletionGate>();
         services.AddScoped<Tenants.Closure.AdminTenantDetailReader>();
+        services.AddScoped<Tenants.Accounts.AdminTenantAccounts>();
         services.AddScoped<Tenants.Closure.TenantClosureWrites>();
         services.AddScoped<ISubscriptionCheckoutActivationService, SubscriptionCheckoutActivationService>();
         services.AddScoped<ICheckoutPaymentReconciler, CheckoutPaymentReconciler>();

@@ -15,6 +15,15 @@ public static class SubscriptionPlanCatalog
         int MaxUsers,
         IReadOnlySet<PlanFeature> Features);
 
+    /// <summary>Paketin ekranda ve dosyalarda (CSV) görünen Türkçe adı (ADR-035): Temel, Profesyonel, Kurumsal.</summary>
+    public static string TurkishName(SubscriptionPlanCode plan) => plan switch
+    {
+        SubscriptionPlanCode.Basic => "Temel",
+        SubscriptionPlanCode.Pro => "Profesyonel",
+        SubscriptionPlanCode.Premium => "Kurumsal",
+        _ => plan.ToString(),
+    };
+
     public static IReadOnlyList<PlanEntry> All { get; } =
     [
         new(SubscriptionPlanCode.Basic, "Basic", "Temel özellikler.", 3,

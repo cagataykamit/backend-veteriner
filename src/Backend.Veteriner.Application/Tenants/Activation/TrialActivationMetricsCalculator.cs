@@ -60,11 +60,11 @@ public static class TrialActivationMetricsCalculator
             Rate(rows.Count(IsConverted), total));
     }
 
-    private static bool IsActivated(TrialCohortRow r) => r.FirstActionAtUtc.HasValue && r.FirstActionKind.HasValue;
+    public static bool IsActivated(TrialCohortRow r) => r.FirstActionAtUtc.HasValue && r.FirstActionKind.HasValue;
 
-    private static bool IsConverted(TrialCohortRow r) => r.PaidActivatedAtUtc.HasValue;
+    public static bool IsConverted(TrialCohortRow r) => r.FirstPaidCollectionAtUtc.HasValue;
 
-    private static bool IsQuickActivation(TrialCohortRow r)
+    public static bool IsQuickActivation(TrialCohortRow r)
         => r.FirstActionAtUtc!.Value - r.TrialStartsAtUtc <= QuickActivationWindow;
 
     private static decimal? Rate(int count, int total)

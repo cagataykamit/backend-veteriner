@@ -102,6 +102,9 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
                 ? freeUntil
                 : BillingPeriods.EndOf(start, BillingPeriod);
 
+    /// <summary>Erişimin bittiği (ya da biteceği) an: denemede deneme sonu, etkin abonelikte dönem sonu (ücretsiz dönem dahil).</summary>
+    public DateTime? AccessEndUtc => Status == TenantSubscriptionStatus.Trialing ? TrialEndsAtUtc : PaidPeriodEndUtc;
+
     /// <summary>Ödeme alınmadan verilen etkin dönem sürüyor mu (ödeme önceden alınmış olsa da ücretsiz günler sürer).</summary>
     public bool IsInComplimentaryPeriod(DateTime utcNow)
         => Status == TenantSubscriptionStatus.Active && ComplimentaryUntilUtc is { } until && NormalizeUtc(utcNow) < until;
@@ -189,8 +192,7 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
         if (Status == TenantSubscriptionStatus.Cancelled || CancelledAtUtc.HasValue)
             return true;
 
-        var accessEnd = Status == TenantSubscriptionStatus.Trialing ? TrialEndsAtUtc : PaidPeriodEndUtc;
-        return accessEnd is { } end && now >= end.AddDays(ContinuityGraceDays);
+        return AccessEndUtc is { } end && now >= end.AddDays(ContinuityGraceDays);
     }
 
     /// <summary>

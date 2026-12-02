@@ -46,6 +46,9 @@ public static class TenantDeletionPolicy
     /// <summary>Kapanıştan sonra silme talebi açılabilmesi için geçmesi gereken gün (sözleşmedeki 30 günlük dışa aktarma süresi).</summary>
     public const int ClosedDaysBeforeDeletion = 30;
 
+    /// <summary>Kapanış sayacının dolduğu an: silme talebi bu andan önce açılamaz (diğer engeller ayrıca değerlendirilir).</summary>
+    public static DateTime EarliestRequestAt(DateTime closedAtUtc) => closedAtUtc.AddDays(ClosedDaysBeforeDeletion);
+
     /// <summary>Bu kadar gün içinde personel etkinliği varsa talep açılamaz, onaylanamaz ve yürütülemez.</summary>
     public const int InactivityDays = 30;
 
@@ -92,10 +95,10 @@ public static class TenantDeletionPolicy
 
         if (facts.ClosedAtUtc is not { } closedAt)
             blockers.Add(TenantDeletionBlocker.NotClosed);
-        else if (nowUtc < closedAt.AddDays(ClosedDaysBeforeDeletion))
+        else if (nowUtc < EarliestRequestAt(closedAt))
         {
             blockers.Add(TenantDeletionBlocker.ClosedTooRecently);
-            earliest = closedAt.AddDays(ClosedDaysBeforeDeletion);
+            earliest = EarliestRequestAt(closedAt);
         }
 
         if (facts.LastActivityAtUtc is { } lastActivity && lastActivity > nowUtc.AddDays(-InactivityDays))

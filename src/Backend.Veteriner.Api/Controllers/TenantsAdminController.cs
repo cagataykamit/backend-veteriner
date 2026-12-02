@@ -1,7 +1,9 @@
 using Asp.Versioning;
 using Backend.Veteriner.Api.Auth;
+using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Common.Models;
+using Backend.Veteriner.Application.Tenants.Accounts;
 using Backend.Veteriner.Application.Tenants.Closure;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
@@ -26,10 +28,52 @@ public sealed class TenantsAdminController : ControllerBase
 
     public TenantsAdminController(IMediator mediator) => _mediator = mediator;
 
+    /// <summary>
+    /// Hesap listesi (§9.2): açık/kapalı (varsayılan açık), abonelik durumu, iç hesap ve arama (kurum, sahip, e-posta) filtresi;
+    /// kayıt tarihine göre yeniden eskiye. Yanıtta açık ve kapalı hesap sayıları da vardır.
+    /// </summary>
     [HttpGet]
-    [ProducesResponseType(typeof(PagedResult<AdminTenantListItemDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> List([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-        => (await _mediator.Send(new GetAdminTenantsQuery(search, page, pageSize), ct)).ToActionResult(this);
+    [ProducesResponseType(typeof(AdminTenantListDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> List(
+        [FromQuery] string? search,
+        [FromQuery] string? status,
+        [FromQuery] string? state,
+        [FromQuery] bool excludeInternal = false,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+        => (await _mediator.Send(new GetAdminTenantsQuery(search, status, state, excludeInternal, page, pageSize), ct)).ToActionResult(this);
+
+    /// <summary>Listedeki filtreyle CSV (§9.5); her indirme denetim kaydına yazılır.</summary>
+    [HttpGet("export.csv")]
+    [Produces(ReportFileContentTypes.CsvUtf8, "application/json")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ExportCsv(
+        [FromQuery] string? search, [FromQuery] string? status, [FromQuery] string? state, [FromQuery] bool excludeInternal, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new ExportAdminTenantsQuery(search, status, state, excludeInternal), ct);
+        if (!result.IsSuccess)
+            return result.ToActionResult(this);
+
+        return File(result.Value!.ContentUtf8Bom, ReportFileContentTypes.CsvUtf8, result.Value.FileDownloadName);
+    }
+
+    /// <summary>Tam VKN/TCKN (§9.4); her okuma denetim kaydına yazılır.</summary>
+    [HttpGet("{tenantId:guid}/tax-identity")]
+    [ProducesResponseType(typeof(AdminTenantTaxIdentityDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> TaxIdentity([FromRoute] Guid tenantId, CancellationToken ct)
+        => (await _mediator.Send(new GetAdminTenantTaxIdentityQuery(tenantId), ct)).ToActionResult(this);
+
+    /// <summary>İç hesap (tanıtım/test) işareti (§9.6): deneme ölçümlerinden hariç tutulur; değişiklik denetim kaydına yazılır.</summary>
+    [HttpPut("{tenantId:guid}/internal")]
+    [ProducesResponseType(typeof(AdminTenantDetailDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SetInternal([FromRoute] Guid tenantId, [FromBody] TenantInternalBody body, CancellationToken ct)
+        => (await _mediator.Send(new SetTenantInternalCommand(tenantId, body.IsInternal), ct)).ToActionResult(this);
 
     /// <summary>Tamamlanmış kalıcı silmeler (silme izi); kiracı satırı artık yoktur.</summary>
     [HttpGet("deleted")]
@@ -107,4 +151,9 @@ public sealed class TenantReasonBody
 public sealed class TenantConfirmBody
 {
     public string? ConfirmName { get; init; }
+}
+
+public sealed class TenantInternalBody
+{
+    public bool IsInternal { get; init; }
 }

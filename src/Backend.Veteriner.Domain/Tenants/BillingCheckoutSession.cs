@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Backend.Veteriner.Domain.SalesPartners;
 using Backend.Veteriner.Domain.Shared;
 
@@ -38,6 +39,16 @@ public sealed class BillingCheckoutSession : AggregateRoot, ITenantOwned
     public string? RefundFailureReason { get; private set; }
 
     public const int RefundFailureReasonMaxLength = 500;
+
+    /// <summary>
+    /// Doğrulanmış tahsilat (ücretli plana geçişin tek tanımı; deneme ölçümleri ve klinik hesapları aynı kuralı okur): tamamlanmış ve
+    /// gerçek bir ödeme sağlayıcısının oturumu. Gerçek sağlayıcının oturumu yalnız sağlayıcının doğruladığı ödemeyle tamamlanır
+    /// (webhook ya da sağlayıcı sorgusu); Manual (geliştirme/test) oturumu elle tamamlanabildiği için tahsilat sayılmaz. Elle girilecek
+    /// havale tahsilatı geldiğinde bu tanıma eklenir. Sorgularda çevrilebilsin diye ifade olarak tutulur.
+    /// </summary>
+    public static Expression<Func<BillingCheckoutSession, bool>> IsVerifiedCollection { get; } =
+        s => s.Status == BillingCheckoutSessionStatus.Completed
+             && (s.Provider == BillingProvider.Iyzico || s.Provider == BillingProvider.Stripe);
 
     private BillingCheckoutSession() { }
 
