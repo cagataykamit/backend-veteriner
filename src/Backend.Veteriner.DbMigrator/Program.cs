@@ -12,6 +12,7 @@ using Backend.Veteriner.Infrastructure.Projections.Appointments;
 using Backend.Veteriner.Infrastructure.Projections.Clients;
 using Backend.Veteriner.Infrastructure.Projections.Payments;
 using Backend.Veteriner.Infrastructure.Projections.Pets;
+using Backend.Veteriner.Domain.Tenants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -415,6 +416,30 @@ try
                     Console.WriteLine(line);
                 break;
             }
+        case "set-internal-tenant":
+            {
+                if (!Guid.TryParse(ReadOption(args, "--tenant"), out var tenantId))
+                {
+                    Console.Error.WriteLine("set-internal-tenant requires --tenant <guid>.");
+                    return 1;
+                }
+
+                var tenant = await db.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId);
+                if (tenant is null || Tenant.IsReservedName(tenant.Name))
+                {
+                    Console.Error.WriteLine($"Klinik hesabi bulunamadi: {tenantId}.");
+                    return 1;
+                }
+
+                var isInternal = !args.Contains("--off");
+                var changed = tenant.SetInternal(isInternal);
+                if (changed)
+                    await db.SaveChangesAsync();
+                Console.WriteLine(changed
+                    ? $"{tenant.Name}: ic hesap {(isInternal ? "isaretlendi" : "isareti kaldirildi")}."
+                    : $"{tenant.Name}: degisiklik yok (ic hesap={isInternal}).");
+                break;
+            }
         case "clear-example-clinic":
             return await ClearExampleClinicAsync(args, db, sp);
         case "purge-tenant":
@@ -695,10 +720,13 @@ static void PrintHelp()
                                             --dry-run veritabanına yazmaz
           seed-demo-clinic --tenant <guid> [--ai-credits 2000] — Tanıtım kliniği: kiracının kliniğini kurgusal veriyle her
                                             ekranı dolu olacak biçimde doldurur (DemoClinicSeeder; tekrar çalıştırılabilir: örnek
-                                            veriyi silip bugüne göre yeniden üretir). Paketi Kurumsal yapar, yapay zekâyı açar.
+                                            veriyi silip bugüne göre yeniden üretir). Paketi Kurumsal yapar, yapay zekâyı açar, iç hesap işaretler.
                                             Portal hesabı (demo.sahip@example.com) yalnız VETINITY_DEMO_PORTAL_PASSWORD doluysa
                                             kurulur. FileStorage:RootPath API ile aynı mutlak yol olmalı. --only karamel: mevcut
                                             veriyi silmeden yalnız Karamel'in geçmişini ekler (varsa yazmaz)
+          set-internal-tenant --tenant <guid> [--off] — Kiracıyı iç hesap (tanıtım/test) olarak işaretler: deneme ölçümlerine ve
+                                            dönüşüm oranına girmez, klinik hesapları listesinde rozetle görünür. --off işareti kaldırır.
+                                            Panelde ayrıntı sayfasından da değiştirilir (denetim kaydıyla); seed-demo-clinic kendisi koyar
           clear-example-clinic --tenant <guid> [--dry-run] --confirm "<kiracı adı>"
                                           — Kiracının Örnek Veteriner Kliniği verisini paneldeki "Örnek veriyi temizle" ile aynı
                                             kuralla kalıcı siler (IExampleClinicCleaner); kiracının kendi kayıtları kalır.

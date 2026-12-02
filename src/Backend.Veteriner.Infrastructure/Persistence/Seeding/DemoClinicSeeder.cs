@@ -137,6 +137,7 @@ public sealed class DemoClinicSeeder
         report.Add($"Örnek klinik: {loaded.Clients} müşteri, {loaded.Pets} hasta, {loaded.Appointments} randevu, {loaded.Examinations} muayene, {loaded.Payments} ödeme.");
 
         var ctx = await ContextAsync(tenant, clinic, userId, ct);
+        report.Add(await EnsureInternalAsync(tenant, ct));
         report.Add(await EnsureClinicProfileAsync(ctx, ct));
         report.Add(await EnsurePremiumPlanAsync(ctx, ct));
         report.Add(await EnsureAiAsync(ctx, aiCredits, ct));
@@ -214,6 +215,16 @@ public sealed class DemoClinicSeeder
 
         await _db.SaveChangesAsync(ct);
         return hasHours ? "Klinik bilgileri tamam." : "Klinik çalışma saatleri eklendi.";
+    }
+
+    /// <summary>Tanıtım hesabı iç hesaptır: deneme ölçümlerine ve dönüşüm oranına girmez (Kurumsal paketi tahsilatsızdır).</summary>
+    private async Task<string> EnsureInternalAsync(Tenant tenant, CancellationToken ct)
+    {
+        if (!tenant.SetInternal(true))
+            return "Hesap zaten iç hesap.";
+
+        await _db.SaveChangesAsync(ct);
+        return "Hesap iç hesap (tanıtım) olarak işaretlendi; deneme ölçümlerine girmez.";
     }
 
     private async Task<string> EnsurePremiumPlanAsync(Ctx ctx, CancellationToken ct)

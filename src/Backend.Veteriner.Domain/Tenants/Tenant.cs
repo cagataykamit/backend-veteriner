@@ -23,6 +23,12 @@ public sealed class Tenant : AggregateRoot
     public Guid? ClosedByUserId { get; private set; }
     public string? ClosedReason { get; private set; }
 
+    /// <summary>
+    /// İç hesap (tanıtım ya da test): deneme ölçümlerinden ve dönüşüm oranlarından hariç tutulur; klinik hesapları listesinde rozetle
+    /// görünür (TENANT_CLOSURE_AND_DELETION_API_CONTRACT.md §9). Hesabın işleyişini değiştirmez.
+    /// </summary>
+    public bool IsInternal { get; private set; }
+
     private Tenant() { }
 
     public Tenant(string name, DateTime utcNow)
@@ -43,6 +49,16 @@ public sealed class Tenant : AggregateRoot
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Tenant adı boş olamaz.", nameof(name));
         Name = name.Trim();
+    }
+
+    /// <summary>İç hesap işaretini koyar ya da kaldırır; değişiklik yoksa <c>false</c>.</summary>
+    public bool SetInternal(bool isInternal)
+    {
+        if (IsInternal == isInternal)
+            return false;
+
+        IsInternal = isInternal;
+        return true;
     }
 
     public void Activate() => IsActive = true;
