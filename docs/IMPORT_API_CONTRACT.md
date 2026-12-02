@@ -1288,7 +1288,7 @@ Gerçek pilot dosyasında 22 yapılmamış aşı satırı "aktarılmayacak" gör
 **Seride uygulama varsa** son uygulamadan sonraki kayıtlardan biri o uygulamanın `SonrakiAsiTarihi` olur; seçim sırası:
 1. **Sıradaki doz:** son uygulamanın doz numarası `n` ise `n + 1` numaralı en erken kayıt (`Karma 1` yapılmış, açık `Karma 1` ve `Karma 2` planı → `Karma 2`).
 2. **Eski uygulamadan kalan plan atlanır:** en erken kayıt, daha eski bir uygulamanın kendi sonraki tarihiyse (eski uygulama + `d` gün) ve son uygulama + `d` gün tarihli kayıt da varsa o tutulur (±1 gün, artık yıl). Gerçek dosyada aynı aşı iki kez yapılmış, iki uygulamanın 365 gün sonrası açık kalmıştı; önceki kural eskisini tutuyor, hatırlatma 5 ay erken çıkıyordu. Satır nedeni: "Aynı aşının daha eski bir uygulamasından kalan plan; sonraki tarih son uygulamanın planından alındı, bu plan aktarılmadı."
-   - Tekrar zinciri istisnası: en erken kayıt son uygulamadan, son uygulamanın eski uygulamadan uzaklığı kadar sonraysa (±1 gün; parazit gibi düzenli tekrar) eski plan sayılmaz.
+   - Tekrar zinciri istisnası: en erken kayıt son uygulamadan, son uygulamanın eski uygulamadan uzaklığı kadar sonraysa (±3 gün: ayla kurulan tekrar gün olarak değişir, 3 ay 89–92 gün; parazit gibi düzenli tekrar) eski plan sayılmaz. Gerçek E-vet yedeğinde 3 ayda bir yapılan Nexgard bu istisnayla doğru kalır (2026-12-02).
 3. Diğer durumlarda **en erken kayıt** (değişmedi; önceden oluşturulmuş parazit tekrarları için doğru olan bu).
 - Seçilmeyen kayıtlar: son uygulamadan önce ya da aynı gün → "plan karşılanmış" (değişmedi); sonra → "sonraki plan", metni "Aynı aşının sonraki tarihi başka bir yapılacak kayıttan alındı; bu plan aktarılmadı." (sıradaki doz daha geç olabileceği için "daha erken" ibaresi kalktı).
 

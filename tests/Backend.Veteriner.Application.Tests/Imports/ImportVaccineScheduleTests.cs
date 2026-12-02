@@ -50,6 +50,20 @@ public sealed class ImportVaccineScheduleTests
     }
 
     [Fact]
+    public void Monthly_Repeat_Chain_Should_Keep_Earliest_Plan_Despite_Month_Lengths()
+    {
+        // Gerçek E-vet yedeğindeki desen (2026-12-02): 3 ayda bir; uygulamalar 92 gün, sonraki plan 89 gün arayla. En erken plan eski
+        // uygulama + 181 gün, sonraki plan son uygulama + 181 gün olsa da eski uygulamanın planı değil, son uygulamanın tekrarıdır.
+        var last = new Applied("Nexgard Spectra", "2025-02-01");
+
+        var result = Resolve([new Applied("Nexgard Spectra", "2024-11-01"), last],
+            Plan("Nexgard Spectra", "2025-05-01"), Plan("Nexgard Spectra", "2025-08-01"), Plan("Nexgard Spectra", "2025-11-01"));
+
+        last.DueAt.Should().Be(new DateTime(2025, 5, 1, 10, 0, 0));
+        result.Count(ImportPlannedVaccineSkip.OlderApplicationPlan).Should().Be(0);
+    }
+
+    [Fact]
     public void Earliest_Plan_Should_Stay_When_No_Later_Plan_Has_The_Same_Interval()
     {
         var last = new Applied("Kuduz Aşısı", "2026-07-25");

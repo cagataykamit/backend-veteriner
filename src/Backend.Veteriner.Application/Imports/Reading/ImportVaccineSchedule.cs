@@ -60,8 +60,14 @@ internal sealed record ImportVaccineScheduleResult<T>(
 /// </summary>
 internal static class ImportVaccineSchedule
 {
-    /// <summary>Aynı aralık sayılan gün farkı (12 ay artık yılda 366 gün).</summary>
+    /// <summary>Eski uygulamanın planı sayılan aralık farkı (12 ay artık yılda 366 gün).</summary>
     internal const int IntervalToleranceDays = 1;
+
+    /// <summary>
+    /// Düzenli tekrar sayılan aralık farkı: ay sayısıyla kurulan tekrarlar gün olarak değişir (3 ay 89–92 gün; gerçek E-vet yedeğinde
+    /// 92 gün arayla uygulanan, 89–90 gün arayla planlanan Nexgard). Geniş tutulur; tekrar sayılan seride en erken kayıt kalır.
+    /// </summary>
+    internal const int RepeatToleranceDays = 3;
 
     public static ImportVaccineScheduleResult<T> Resolve<T>(
         IEnumerable<IImportAppliedVaccine> applied,
@@ -159,7 +165,7 @@ internal static class ImportVaccineSchedule
         {
             var spacing = (lastDay - older.Start.Date).Days;
             // Düzenli tekrar zinciri (eski → son → en erken aynı aralıkla): en erken kayıt son uygulamanın kendi tekrarıdır.
-            if (SameInterval((earliest.Start.Date - lastDay).Days, spacing))
+            if (Math.Abs((earliest.Start.Date - lastDay).Days - spacing) <= RepeatToleranceDays)
                 continue;
 
             var interval = (earliest.Start.Date - older.Start.Date).Days;
