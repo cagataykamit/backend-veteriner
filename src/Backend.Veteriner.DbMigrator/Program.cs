@@ -1,4 +1,5 @@
 using Backend.Veteriner.Application;
+using Backend.Veteriner.Application.Tenants.ExampleClinic;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Outbox;
 using Backend.Veteriner.Infrastructure;
@@ -414,6 +415,8 @@ try
                     Console.WriteLine(line);
                 break;
             }
+        case "clear-example-clinic":
+            return await ClearExampleClinicAsync(args, db, sp);
         case "purge-tenant":
             return await PurgeTenantAsync(args, db, sp.GetRequiredService<QueryDbContext>(), sp);
         case "export-tenant":
@@ -449,6 +452,51 @@ static async Task RunSeedPipelineAsync(
     // RolePermissionBindingSeeder ise Map'teki rolleri seed eder ve "Admin" claim'i için whitelist-dışı (sistem)
     // permission bağlarını idempotent biçimde temizler — tenant Admin ile platform yöneticisi ayrımını korur.
     await RolePermissionBindingSeeder.SeedAsync(db, logger, ct);
+}
+
+static async Task<int> ClearExampleClinicAsync(string[] args, AppDbContext db, IServiceProvider sp)
+{
+    // Paneldeki "Örnek veriyi temizle" ile aynı kural (IExampleClinicCleaner tek yer); kiracı sahibi giriş yapamadığında
+    // destek ekibi sunucudan çalıştırır. Kiracının kendi eklediği kayıtlar silinmez.
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    if (!Guid.TryParse(ReadOption(args, "--tenant"), out var tenantId))
+    {
+        Console.Error.WriteLine("clear-example-clinic requires --tenant <guid>.");
+        return 1;
+    }
+
+    var tenantName = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => t.Name).SingleOrDefaultAsync();
+    if (tenantName is null)
+    {
+        Console.Error.WriteLine($"Kiracı bulunamadı: {tenantId}");
+        return 1;
+    }
+
+    var cleaner = sp.GetRequiredService<IExampleClinicCleaner>();
+    var status = await cleaner.GetStatusAsync(tenantId, CancellationToken.None);
+    Console.WriteLine($"Kiracı: {tenantName}");
+    Console.WriteLine($"Örnek veri var: {(status.HasExampleData ? "evet" : "hayır")}");
+    if (!status.HasExampleData)
+        return 0;
+
+    if (args.Contains("--dry-run"))
+    {
+        Console.WriteLine("--dry-run: veritabanına yazılmadı.");
+        return 0;
+    }
+
+    if (!string.Equals(ReadOption(args, "--confirm"), tenantName, StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("Silmek için --confirm \"<kiracı adı>\" birebir verilmeli.");
+        return 1;
+    }
+
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    var cleared = await cleaner.ClearAsync(tenantId, CancellationToken.None);
+    await db.SaveChangesAsync();
+    await transaction.CommitAsync();
+    Console.WriteLine($"Temizlendi: {cleared.Clients} müşteri, {cleared.Pets} hasta.");
+    return 0;
 }
 
 static async Task<int> PurgeTenantAsync(string[] args, AppDbContext db, QueryDbContext queryDb, IServiceProvider sp)
@@ -651,6 +699,10 @@ static void PrintHelp()
                                             Portal hesabı (demo.sahip@example.com) yalnız VETINITY_DEMO_PORTAL_PASSWORD doluysa
                                             kurulur. FileStorage:RootPath API ile aynı mutlak yol olmalı. --only karamel: mevcut
                                             veriyi silmeden yalnız Karamel'in geçmişini ekler (varsa yazmaz)
+          clear-example-clinic --tenant <guid> [--dry-run] --confirm "<kiracı adı>"
+                                          — Kiracının Örnek Veteriner Kliniği verisini paneldeki "Örnek veriyi temizle" ile aynı
+                                            kuralla kalıcı siler (IExampleClinicCleaner); kiracının kendi kayıtları kalır.
+                                            --dry-run yalnız örnek veri olup olmadığını yazar
           purge-tenant --request <guid> --confirm "<kiracı adı>" --by <e-posta> [--skip-files]
                                           — Panelde onaylanmış kalıcı silme talebini yürütür (ADR-058): koşulları yeniden denetler
                                             (kapalı ≥30 gün, son 30 günde etkinlik yok, onay 30 günden eski değil, --by platform
