@@ -606,8 +606,10 @@ public sealed partial class DemoClinicSeeder
         var studies = new (ImagingModality Modality, string Asset, string FileName, string Description, string Note, string? OwnerNote)[]
         {
             (ImagingModality.XRay, "rontgen.webp", "Toraks-Abdomen-LL.webp", "Toraks ve abdomen röntgeni (laterolateral)",
-                "Akciğer alanları temiz; kalp silueti normal sınırlarda. Bağırsaklarda hafif gaz, tıkanma bulgusu yok.",
-                "Akciğerler, kalp ve karın normal görünüyor; endişe edecek bir bulgu yok."),
+                "Akciğer alanları temiz; kalp silueti normal sınırlarda. Mide ve ince bağırsaklarda belirgin gaz, kolonda dışkı birikimi; " +
+                "yabancı cisim ya da tıkanma bulgusu yok. İskelet yapıları normal.",
+                "Akciğerleri ve kalbi normal. Midesinde ve bağırsaklarında biraz fazla gaz ve dışkı var; tıkanma ya da yutulmuş bir cisim " +
+                "görülmedi. Kontrol randevusunda tekrar değerlendireceğiz."),
             (ImagingModality.Ultrasound, "ultrason.png", "Abdomen-USG.png", "Abdominal ultrason", "İdrar kesesi duvarı düzgün, içerik anekoik; taş görülmedi.", null),
         };
         foreach (var study in studies)
