@@ -57,4 +57,10 @@ public static class AuthorizationPolicyNames
     /// (Sekreter, Veteriner, yöneticiler) ya da <c>OwnerPortal.Manage</c> yeter; iptal, kapatma ve toplu davet yalnız <c>Manage</c>.
     /// </summary>
     public const string OwnerPortalInviteAccess = "OwnerPortal_InviteAccess";
+
+    /// <summary>
+    /// Gelir/gider türlerini okuma (M1, 2026-12-03): kasayı gören (<c>CashRegisters.Read</c>) ve gider giren (<c>Expenses.Read</c>) aynı
+    /// listeyi kullanır. Yazma uçları <c>CashRegisters.Manage</c> ile korunur.
+    /// </summary>
+    public const string CashMovementCategoriesRead = "CashMovements_CategoriesRead";
 }

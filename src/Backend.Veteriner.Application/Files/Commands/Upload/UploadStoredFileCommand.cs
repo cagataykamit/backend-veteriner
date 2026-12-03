@@ -19,9 +19,7 @@ public sealed record UploadStoredFileCommand(
     [property: JsonIgnore] Stream Content)
     : IRequest<Result<StoredFileDto>>, IAuditableRequest
 {
-    public string AuditAction => OwnerType == StoredFileOwnerType.ImagingRecord
-        ? "ImagingRecord.FileUpload"
-        : "LabResult.FileUpload";
+    public string AuditAction => $"{OwnerType}.FileUpload";
 
     public string? AuditTarget => $"{OwnerType}Id={OwnerId}";
 }

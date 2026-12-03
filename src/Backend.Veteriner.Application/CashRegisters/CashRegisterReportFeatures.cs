@@ -37,7 +37,8 @@ public sealed record CashRegisterReportRowDto(
     decimal InAmount,
     decimal OutAmount,
     decimal Balance,
-    string? PerformedByName);
+    string? PerformedByName,
+    Guid? ExpenseId = null);
 
 /// <summary>
 /// Kasa hareketleri raporu. <c>OpeningBalance</c> dönemden önceki tüm hareketlerin neti (devreden), <c>Totals</c> dönemin dökümü,
@@ -239,7 +240,7 @@ internal sealed class CashRegisterReportLoader
             : OperationDayBounds.ForLocalDate(m.BusinessDate).DayStartUtc;
         return new CashRegisterReportRowDto(
             m.BusinessDate, at, kind, m.Id, m.CashRegisterId, names.Register(m.CashRegisterId), description,
-            m.SignedAmount > 0 ? m.Amount : 0m, m.SignedAmount < 0 ? m.Amount : 0m, 0m, names.User(m.CreatedByUserId));
+            m.SignedAmount > 0 ? m.Amount : 0m, m.SignedAmount < 0 ? m.Amount : 0m, 0m, names.User(m.CreatedByUserId), m.ExpenseId);
     }
 }
 
