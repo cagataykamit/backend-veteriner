@@ -10,7 +10,7 @@ aynı biçimdedir.
 | Varlık | Not |
 |---|---|
 | `ClinicSite` | Klinik başına bir site (K2): güncel adres, taslak yapılandırma, yayındaki sürüm numarası, geçici kapalı bayrağı, `rowVersion`. |
-| `ClinicSiteVersion` | Değişmez yayın sürümü: sıra numarası, yapılandırma, yayınlayan, zaman. Alan değişikliği EF'te hata verir. Site başına en çok **30** sürüm saklanır; yayında en eskisi düşer, yayındaki sürüm her zaman en yenisidir. |
+| `ClinicSiteVersion` | Değişmez yayın sürümü: sıra numarası, yapılandırma, yayınlayan, zaman. Alan değişikliği EF'te hata verir. Site başına en çok **3** sürüm saklanır (`ClinicSite.MaxRetainedVersions`, 2026-12-03 kullanıcı kararı; önce 30). Yayında sınırı aşan en eskiler silinir; yayındaki sürüm her zaman en yenisidir, eski sürüme dönüş de yeni sürüm olarak yayınlanır. Sürüm silmek görsellere dokunmaz. Sınır düşmeden önce birikmiş sürümler o sitenin sonraki yayınında ya da DbMigrator `prune-site-versions` ile silinir. |
 | `ClinicSiteAddress` | Güncel ve eski adresler. `slug` **tüm kiracılarda** benzersizdir (K10). Yayınlanmış sitenin adresi en çok **3** kez değişir (§4). |
 | `ClinicSiteImage` | Herkese açık site görseli (K12): kiracı ve siteye bağlı; JPEG, PNG, WebP; en çok **5 MB**; site başına en çok **100**. `StoredFile`'dan ayrıdır, hasta dosyaları bu yoldan açılmaz. |
 
@@ -29,7 +29,7 @@ iptal kiracıda 403 `Subscriptions.TenantReadOnly` / `Subscriptions.TenantCancel
 | `GET /address-availability?slug=` | `Clinics.Update` | §4. |
 | `PUT /address` | `Clinics.Update` | `{ slug }`; site yoksa 404 `ClinicSites.NotFound`. Yanıt `ClinicSiteStateDto`. Denetim: `ClinicSite.Address.Change`. |
 | `POST /publish` | `Clinics.Update` | `{ rowVersion }` zorunlu: klinik gördüğünü yayınlar. §3. Denetim: `ClinicSite.Publish`. |
-| `GET /versions` | `Clinics.Read` | `ClinicSiteVersionDto[]`, en yeni önce; yapılandırma dönmez. |
+| `GET /versions` | `Clinics.Read` | `ClinicSiteVersionDto[]`, en yeni önce, en çok 3; yapılandırma dönmez. |
 | `POST /versions/{versionNumber}/restore` | `Clinics.Update` | `{ rowVersion }` zorunlu. Sürümü **taslağa** kopyalar, yayın değişmez (K2). Denetim: `ClinicSite.Version.Restore`. |
 | `POST /close` \| `POST /reopen` | `Clinics.Update` | Geçici kapatma (K9); idempotent, gövde yok. Denetim: `ClinicSite.Close` / `ClinicSite.Reopen`. |
 | `POST /images` | `Clinics.Update` | §5. Denetim: `ClinicSite.Image.Upload`. |
