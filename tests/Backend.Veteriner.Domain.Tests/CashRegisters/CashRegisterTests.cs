@@ -112,8 +112,12 @@ public sealed class CashRegisterTests
     [Fact]
     public void Category_Defaults_Should_Be_The_Small_Starter_List()
     {
+        // Gider türleri (M1) aynı listede; Diğer sonda.
         CashMovementCategory.CreateDefaults(TenantId, Now).Select(c => c.Name).Should()
-            .Equal("Bankaya yatırma", "Masraf", "Bozuk para", "Diğer");
+            .Equal(
+                "Bankaya yatırma", "Masraf", "Bozuk para",
+                "Kira", "Maaş", "Elektrik, su, doğalgaz", "İnternet ve telefon", "Malzeme ve ilaç alımı", "Vergi ve SGK",
+                "Diğer");
         CashMovementCategory.Create(TenantId, "  ", Now).IsSuccess.Should().BeFalse();
     }
 }
