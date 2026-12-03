@@ -92,6 +92,44 @@ public sealed class OwnerPortalInviteTests
         => OwnerPortalInvitePolicy.CanInvite(Client.CreateWalkIn(TenantId, Now)).Error.Code
             .Should().Be("OwnerPortal.ClientNotInvitable");
 
+    /// <summary>Kullanıcı kuralı (2026-12-03): personelin gönderdiği davet yalnız bağlı müşteride kapanır.</summary>
+    [Theory]
+    [InlineData(true, "OwnerPortal.AlreadyLinked")]
+    [InlineData(false, null)]
+    public void Staff_Invite_Policy_Should_Only_Block_Linked_Client(bool hasActiveLink, string? expectedCode)
+    {
+        var result = OwnerPortalInvitePolicy.CanSendInvite(new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com"), hasActiveLink);
+
+        if (expectedCode is null)
+            result.IsSuccess.Should().BeTrue();
+        else
+            result.Error.Code.Should().Be(expectedCode);
+    }
+
+    /// <summary>Kullanıcı kuralı (2026-12-03): toplu davet yalnız hiç davet almamış, hiç bağlanmamış müşteriye gider.</summary>
+    [Theory]
+    [InlineData(true, "OwnerPortal.PreviouslyInvited")]
+    [InlineData(false, null)]
+    public void Bulk_Invite_Policy_Should_Skip_Client_With_Invite_Or_Link_History(bool hasHistory, string? expectedCode)
+    {
+        var result = OwnerPortalInvitePolicy.CanSendBulkInvite(new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com"), hasHistory);
+
+        if (expectedCode is null)
+            result.IsSuccess.Should().BeTrue();
+        else
+            result.Error.Code.Should().Be(expectedCode);
+    }
+
+    [Fact]
+    public void Invite_Policies_Should_Apply_Client_Rule_First()
+    {
+        var client = new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com");
+        client.RecordKvkkConsent(KvkkConsentStatus.Declined, null, DateOnly.FromDateTime(Now), Guid.NewGuid(), null, null, Now);
+
+        OwnerPortalInvitePolicy.CanSendInvite(client, hasActiveLink: true).Error.Code.Should().Be("OwnerPortal.ClientOptedOut");
+        OwnerPortalInvitePolicy.CanSendBulkInvite(client, hasInviteOrLinkHistory: true).Error.Code.Should().Be("OwnerPortal.ClientOptedOut");
+    }
+
     [Fact]
     public void Link_Close_Should_Be_Once_And_Acknowledge_Should_Keep_First_Time()
     {

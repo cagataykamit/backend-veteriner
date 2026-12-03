@@ -23,6 +23,7 @@ public static partial class RateLimitingExtensions
     public const string PublicSitePolicy = "public-site";
     public const string PublicSiteImagePolicy = "public-site-image";
     public const string ExternalApiPolicy = "external-api";
+    public const string PortalBulkInvitePolicy = "portal-bulk-invite";
 
     /// <summary>429 yanıtının kullanıcıya dönen metni; durum kodu sayfası da bunu kullanır.</summary>
     public const string ExceededDetail = "İstek sınırı aşıldı. Lütfen biraz sonra tekrar deneyin.";
@@ -434,6 +435,22 @@ public static partial class RateLimitingExtensions
                     _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = 3,
+                        Window = TimeSpan.FromMinutes(10),
+                        SegmentsPerWindow = 10,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            // -- TOPLU PORTAL DAVETİ: kullanıcı başına 10 dakikada 5 istek (her istek en çok 200 davet; e-postalar outbox partileriyle gider).
+            options.AddPolicy(PortalBulkInvitePolicy, httpContext =>
+            {
+                var key = GetUserKey(httpContext) ?? $"ip:{GetClientIp(httpContext)}";
+                return RateLimitPartition.GetSlidingWindowLimiter(
+                    key,
+                    _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = 5,
                         Window = TimeSpan.FromMinutes(10),
                         SegmentsPerWindow = 10,
                         QueueLimit = 0,

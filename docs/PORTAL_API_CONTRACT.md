@@ -37,6 +37,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `decisions/ADR-031-ha
 | Kural | Değer | Yer |
 |---|---|---|
 | Davet uygunluğu | Peşin müşteri değil, e-postası dolu, **KVKK Ret değil** (ADR-025/031 K4). `RemindersOptedOut` daveti engellemez (ADR-031 K4 eki, 2026-11-01: davet işlemsel e-postadır) | `OwnerPortalInvitePolicy.CanInvite` |
+| Yeni davet (2026-12-03 kullanıcı kuralı) | Uygunluk + **aktif bağı olan müşteriye hiçbir yoldan davet gitmez** (`OwnerPortal.AlreadyLinked`). **Personelin gönderdiği davet** (karttaki "Yeni davet gönder", yeni müşteri kaydındaki kutu) başka engel tanımaz: bekleyen davet varsa iptal edilir, yenisi gider (müşteri e-postayı silmiş olabilir). **Toplu davet** müşteriyi rahatsız etmesin diye yalnız hiç davet almamış ve hiç portala bağlanmamış müşteriye gider; bekleyen, süresi dolmuş, iptal edilmiş, kabul edilmiş davet ya da açık/kapalı bağ geçmişi olan müşteri atlanır (`OwnerPortal.PreviouslyInvited`, yalnız özet sayımında). Panel durumu (§4.1), tek davet (§4.2) ve toplu davet (§4.5) bu kuralı kullanır; gönderim tek yer `OwnerPortalInviteIssuer` | `OwnerPortalInvitePolicy.CanSendInvite`, `CanSendBulkInvite` |
 | Davet | Tek kullanımlık, 7 gün; aynı müşteriye yeni davet önceki bekleyeni iptal eder; kabulde müşteri e-postası davet e-postasıyla hâlâ aynı ve müşteri hâlâ uygun olmalı (e-posta değişince eski davet geçersiz, K3) | `OwnerPortalInvite` |
 | Kod | 6 hane, 10 dk, en fazla 5 yanlış deneme (sonra geçersiz), tek kullanımlık; yeni kod aynı amaçtaki eskisini geçersiz kılar; 60 sn içinde ikinci kod üretilmez | `OwnerPortalCode` |
 | Kilit | Hesapta art arda **5** başarısız giriş (yanlış parola veya kod) → **15 dk** kilit; kilitliyken doğru bilgi de reddedilir; başarılı giriş sayacı sıfırlar | `OwnerAccount` |
@@ -71,7 +72,7 @@ Müşteri kartındaki "Portal" bölümü: bağ durumu ve davet listesi (son 20 d
 }
 ```
 
-- `canInvite`: müşteri davet kuralına uyuyor **ve** aktif bağı yok. Değilse `inviteBlockedCode` (`OwnerPortal.ClientEmailMissing`, `OwnerPortal.ClientOptedOut`, `OwnerPortal.ClientNotInvitable`, `OwnerPortal.AlreadyLinked`). Paket portalı içermiyorsa (2026-11-16'dan beri tüm paketler içerir; bugün yalnız abonelik kaydı olmayan kiracı) önce `Subscriptions.FeatureNotInPlan`: yeni davet (§4.2) 403, bekleyen davetin önizleme ve kabulü (§5.2, §5.3) 404; mevcut bağda okuma kapanır, sahip hakları açık kalır (§12.1, `PLAN_FEATURES_API_CONTRACT.md`).
+- `canInvite`: müşteri davet kuralına uyuyor **ve** aktif bağı yok (§3 "Yeni davet": bekleyen davet kartın "Yeni davet gönder" düğmesini kapatmaz). Değilse `inviteBlockedCode` (`OwnerPortal.ClientEmailMissing`, `OwnerPortal.ClientOptedOut`, `OwnerPortal.ClientNotInvitable`, `OwnerPortal.AlreadyLinked`). Paket portalı içermiyorsa (2026-11-16'dan beri tüm paketler içerir; bugün yalnız abonelik kaydı olmayan kiracı) önce `Subscriptions.FeatureNotInPlan`: yeni davet (§4.2) 403, bekleyen davetin önizleme ve kabulü (§5.2, §5.3) 404; mevcut bağda okuma kapanır, sahip hakları açık kalır (§12.1, `PLAN_FEATURES_API_CONTRACT.md`).
 - Davet `status`: `Pending`, `Accepted`, `Revoked`, `Expired` (bekleyen ama süresi geçmiş; hesaplanır).
 - Bağ `closeReason`: kapalı bağda `ClinicClosed` (personel kapattı), `OwnerAccountDeleted` (hasta sahibi hesabını sildi, §5.10), `ClientDeleted` (klinik müşteriyi sildi, ADR-054) ya da `ClientAnonymized` (klinik müşteriyi KVKK talebiyle anonimleştirdi, ADR-055; `CLIENT_ANONYMIZATION_API_CONTRACT.md`); aktif bağda `null`. Silinen hesabın bağında `accountEmail` `null` döner; tarih `closedAtUtc`dir.
 
@@ -81,7 +82,8 @@ Gövde (opsiyonel): `{ "clinicId": "…" }`. Klinik **context-first**: JWT `clin
 
 - Davet e-postası **müşteri kaydındaki e-postaya** gider (outbox, mevcut MailKit hattı); bağlantı `{OwnerPortal:PortalBaseUrl}/invite?token=…` (boşsa `{App:FrontendBaseUrl}/portal`). Gövdede klinik adı (marka, AK-10).
 - Ham token **yanıtta dönmez**; personel görmez.
-- Aynı müşterinin bekleyen daveti varsa iptal edilir (yeni davet onun yerine geçer).
+- Personelin isteğidir (§3 "Yeni davet"): aynı müşterinin bekleyen daveti (süresi dolmuş ya da dolmamış) varsa iptal edilir, yeni davet onun yerine geçer. Yalnız aktif bağ engeller.
+- Yeni müşteri kaydıyla davet (2026-12-03): panel önce müşteriyi oluşturur (`POST /api/v1/clients`), sonra bu ucu çağırır. İki ayrı izin ve iki ayrı denetim kaydıdır (`Client.Create`, `OwnerPortal.Invite.Create`); davet başarısız olursa müşteri kaydı kalır, panel nedeni gösterir.
 
 Yanıt **200**: 4.1'deki `invites[]` öğesi şekli.
 
@@ -92,6 +94,8 @@ Yanıt **200**: 4.1'deki `invites[]` öğesi şekli.
 | `OwnerPortal.ClientOptedOut` | 409 | KVKK Ret (ADR-025) — davet gitmez. Hatırlatma istememek engel değildir (K4 eki 2026-11-01) |
 | `OwnerPortal.ClientNotInvitable` | 409 | Peşin müşteri (sistem kaydı) |
 | `OwnerPortal.AlreadyLinked` | 409 | Müşterinin aktif portal bağı var |
+| `OwnerPortal.ClinicPortalDisabled` | 409 | Klinikte portal kapalı (§12) |
+| `Subscriptions.FeatureNotInPlan` | 403 | Paket portalı içermiyor (§12.1) |
 | `OwnerPortal.ClinicRequired` / `OwnerPortal.ClinicContextMismatch` | 400 | Klinik bağlamı yok / uyuşmuyor |
 | `OwnerPortal.ClinicInvalid` | 400 | Klinik bulunamadı veya pasif |
 | `Clinics.AccessDenied` | 403 | Kliniğe atanmamış kullanıcı |
@@ -106,6 +110,28 @@ Bekleyen daveti iptal eder. **204**. `OwnerPortal.InviteNotFound` (404), `OwnerP
 ### 4.4 `POST /api/v1/clients/{clientId}/portal-links/{linkId}/close`
 
 Erişimi kapatır (tek tıkla, K3). Bağ `Closed` olur, silinmez; hasta sahibi o bağa ait uçlarda 404 alır, hesabı ve başka kliniklerdeki bağları açık kalır. **204**. `OwnerPortal.LinkNotFound` (404), `OwnerPortal.LinkAlreadyClosed` (409). Abonelik salt okunurken de çalışır (KVKK güvenli taraf).
+
+### 4.5 Klinik düzeyinde davet: uygunluk ve toplu davet (2026-12-03 kullanıcı kararı)
+
+Kök `api/v1/clinics/{clinicId}/portal-invites`; personel JWT + `OwnerPortal.Manage`. Rota kliniği aktif klinik bağlamıyla uyuşmazsa 400 `OwnerPortal.ClinicContextMismatch`. Klinik kapısı §4.2 ile aynıdır (tek yer `OwnerPortalInviteIssuer.ResolveClinicAsync`): paket (`Subscriptions.FeatureNotInPlan` 403), klinik aktif (`OwnerPortal.ClinicInvalid` 400), atama (`Clinics.AccessDenied` 403), klinik portalı açık (`OwnerPortal.ClinicPortalDisabled` 409).
+
+**`GET …/availability`** — yeni müşteri formundaki "Portal daveti gönder" kutusu. Yanıt `{ "clinicId": "…", "canInvite": true, "blockedCode": null }`. Paket ve klinik ayarı engelse **200** ile `canInvite=false`, `blockedCode` = `Subscriptions.FeatureNotInPlan` | `OwnerPortal.ClinicPortalDisabled`; bağlam/erişim hataları hata olarak döner. Müşteriye özgü kural (e-posta, KVKK Ret, bağ) burada yoktur; kayıttan sonra §4.2 uygular.
+
+**`GET …/bulk-preview`** — toplu davetten önce özet:
+
+```json
+{ "clinicId": "…", "eligibleCount": 42,
+  "skipped": { "emailMissing": 30, "kvkkDeclined": 2, "previouslyInvited": 17 },
+  "maxPerRequest": 200 }
+```
+
+**`POST …/bulk`** (gövde yok) — hiç davet almamış uygun müşterilere davet gönderir. Yanıt **200** `{ "clinicId": "…", "sentCount": 42, "remainingCount": 0, "skipped": { … } }`.
+
+- Aday: kiracının peşin olmayan, silinmemiş, anonimleştirilmemiş müşterileri (müşteri kiracı geneli; davet ve bağ bu kliniğe yazılır, §4.2 ile aynı). Her müşteri §3 "Yeni davet" toplu kuralına (`CanSendBulkInvite`) girer; atlanan ilk uymadığı kurala sayılır (`emailMissing` → `kvkkDeclined` → `previouslyInvited`). `previouslyInvited`: kiracıda bu müşteriye herhangi bir klinikten, herhangi bir durumda davet yazılmış ya da portal bağı kurulmuş (bağlı müşteriler de burada sayılır).
+- **Tekrar çalıştırılabilir:** davet edilen müşteri bir sonraki çağrıda `previouslyInvited` olarak atlanır; aynı kişiye ikinci toplu davet gitmez. Mevcut davetlere (bekleyen, süresi dolmuş) dokunulmaz; yenisini personel karttan gönderir.
+- **Hız:** bir istekte en çok `maxPerRequest` (200) davet, en eski kayıt önce; fazlası `remainingCount` olarak döner, istek yeniden çağrılınca gider. Uç `portal-bulk-invite` hız sınırında (kullanıcı başına 10 dakikada 5 istek; 429 `RateLimit.Exceeded`). E-postalar outbox'a yazılır ve `OutboxProcessor` partileriyle gider (`Outbox:BatchSize` × `LoopIntervalSeconds`, varsayılan 50 / 5 sn).
+- Davetler ve e-postalar tek kayıtta yazılır. Ham token yanıtta dönmez.
+- Denetim: `OwnerPortal.Invite.Bulk`, hedef `ClinicId=…` (tek tek davetler ayrıca `OwnerPortalInvites` satırında `CreatedByUserId` ile durur). Abonelik salt okunurken yazma kapısı uygulanır.
 
 ## 5) Portal uçları — Dilim A [A]
 
@@ -432,6 +458,8 @@ Yalnız tutar/durum (AK-9); online ödeme yok. **Bağın kliniğiyle sınırlıd
 | POST | `/api/v1/clients/{clientId}/portal-invites` | A | Personel + `OwnerPortal.Manage` |
 | POST | `/api/v1/clients/{clientId}/portal-invites/{inviteId}/revoke` | A | Personel + `OwnerPortal.Manage` |
 | POST | `/api/v1/clients/{clientId}/portal-links/{linkId}/close` | A | Personel + `OwnerPortal.Manage` |
+| GET | `/api/v1/clinics/{clinicId}/portal-invites/availability`, `/bulk-preview` | §4.5 | Personel + `OwnerPortal.Manage` |
+| POST | `/api/v1/clinics/{clinicId}/portal-invites/bulk` | §4.5 | Personel + `OwnerPortal.Manage`, `portal-bulk-invite` hız sınırı |
 | GET | `/api/portal/v1/legal-documents` | A | Anonim |
 | GET | `/api/portal/v1/invites/{token}` | A | Anonim |
 | POST | `/api/portal/v1/invites/{token}/accept` | A | Anonim |

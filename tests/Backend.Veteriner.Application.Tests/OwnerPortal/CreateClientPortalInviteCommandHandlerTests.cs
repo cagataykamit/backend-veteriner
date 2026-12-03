@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Options;
 using Backend.Veteriner.Application.OwnerPortal.Access;
 using Backend.Veteriner.Application.OwnerPortal.Commands.CreateClientPortalInvite;
+using Backend.Veteriner.Application.OwnerPortal.Invites;
 using Backend.Veteriner.Application.Tests.Tenants;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
@@ -59,21 +60,28 @@ public sealed class CreateClientPortalInviteCommandHandlerTests
         _assignmentGuard.Setup(g => g.MustApplyAssignedClinicScopeAsync(UserId, It.IsAny<CancellationToken>())).ReturnsAsync(false);
     }
 
-    private CreateClientPortalInviteCommandHandler Handler() => new(
-        new OwnerPortalStaffAccess(
-            _tenantContext.Object, _clientContext.Object, _tenants.Object, _clients.Object, _assignmentGuard.Object, _userClinics.Object),
-        _clinicContext.Object,
-        _clinics.Object,
-        _links.Object,
-        _invites.Object,
-        _f.Secrets.Object,
-        _f.Hash.Object,
-        _f.Email.Object,
-        Options.Create(new OwnerPortalOptions { PortalBaseUrl = "https://portal.example.com/" }),
-        Options.Create(new AppOptions()),
-        _f.Clock,
-        new ClinicPortalGate(new Mock<IReadRepository<ClinicPortalSettings>>().Object),
-        PlanFeatureTestFactory.ForPlan(_plan));
+    private CreateClientPortalInviteCommandHandler Handler()
+    {
+        var staffAccess = new OwnerPortalStaffAccess(
+            _tenantContext.Object, _clientContext.Object, _tenants.Object, _clients.Object, _assignmentGuard.Object, _userClinics.Object);
+        var issuer = new OwnerPortalInviteIssuer(
+            _clinicContext.Object,
+            _clinics.Object,
+            _links.Object,
+            _invites.Object,
+            _f.Secrets.Object,
+            _f.Hash.Object,
+            _f.Email.Object,
+            Options.Create(new OwnerPortalOptions { PortalBaseUrl = "https://portal.example.com/" }),
+            Options.Create(new AppOptions()),
+            staffAccess,
+            new ClinicPortalGate(new Mock<IReadRepository<ClinicPortalSettings>>().Object),
+            PlanFeatureTestFactory.ForPlan(_plan));
+        return new(staffAccess, issuer, _invites.Object, _f.Clock);
+    }
+
+    private OwnerPortalInvite PendingInvite(DateTime expiresAtUtc) => OwnerPortalInvite.CreatePending(
+        _tenant.Id, _clinic.Id, _client.Id, "ayse@example.com", "h:old", UserId, expiresAtUtc, OwnerPortalTestFixture.Now.AddDays(-8));
 
     private void VerifyNoEmail() =>
         _f.Email.Verify(e => e.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
@@ -176,6 +184,37 @@ public sealed class CreateClientPortalInviteCommandHandlerTests
 
         previous.Status.Should().Be(OwnerPortalInviteStatus.Revoked);
         _added.Should().ContainSingle();
+    }
+
+    /// <summary>Kullanıcı kuralı (2026-12-03): personelin gönderdiği davet süresi dolmuş bekleyen davetin de yerine geçer.</summary>
+    [Fact]
+    public async Task Should_Replace_Expired_Pending_Invite()
+    {
+        var expired = PendingInvite(OwnerPortalTestFixture.Now.AddMinutes(-1));
+        _pending.Add(expired);
+
+        var result = await Handler().Handle(new CreateClientPortalInviteCommand(_client.Id, null), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        expired.Status.Should().Be(OwnerPortalInviteStatus.Revoked);
+        _added.Should().ContainSingle();
+    }
+
+    /// <summary>Kullanıcı kuralı (2026-12-03): bağlı müşteriye bekleyen daveti olsa da davet gitmez, bekleyen davete dokunulmaz.</summary>
+    [Fact]
+    public async Task Should_Not_Invite_Linked_Client_Even_With_Pending_Invite()
+    {
+        _activeLink = OwnerAccountClientLink.Create(Guid.NewGuid(), _tenant.Id, _clinic.Id, _client.Id, UserId, OwnerPortalTestFixture.Now);
+        var pending = PendingInvite(OwnerPortalTestFixture.Now.AddDays(3));
+        _pending.Add(pending);
+
+        var result = await Handler().Handle(new CreateClientPortalInviteCommand(_client.Id, null), CancellationToken.None);
+
+        pending.Status.Should().Be(OwnerPortalInviteStatus.Pending);
+
+        result.Error.Code.Should().Be("OwnerPortal.AlreadyLinked");
+        _added.Should().BeEmpty();
+        VerifyNoEmail();
     }
 
     [Fact]
