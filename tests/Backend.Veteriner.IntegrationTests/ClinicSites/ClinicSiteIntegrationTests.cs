@@ -34,6 +34,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Backend.IntegrationTests.ClinicSites;
 
@@ -988,6 +989,73 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
         versions[0].GetProperty("versionNumber").GetInt32().Should().Be(ClinicSite.MaxRetainedVersions + 2);
         versions[ClinicSite.MaxRetainedVersions - 1].GetProperty("versionNumber").GetInt32().Should().Be(3);
         (await PublicJsonAsync(slug)).GetProperty("versionNumber").GetInt32().Should().Be(ClinicSite.MaxRetainedVersions + 2);
+    }
+
+    [Fact]
+    public async Task Publish_After_Restoring_Oldest_Version_Should_Keep_Retained_Count_And_Publish_Newest()
+    {
+        var ctx = await SeedAsync();
+        var slug = await PublishNewSiteAsync(ctx, Config("surum-1"));
+        for (var i = 2; i <= ClinicSite.MaxRetainedVersions; i++)
+        {
+            await UpdateDraftAsync(ctx, Config($"surum-{i}"));
+            await PublishAsync(ctx);
+        }
+
+        // En eski saklanan sürüme dönüp yayınlamak yeni sürümdür; dönülen satır sınırdan düşebilir, yayın etkilenmez.
+        await OkJsonAsync(await SendAsync(HttpMethod.Post, $"{ctx.Url}/versions/1/restore", ctx.Token, new { rowVersion = await RowVersionAsync(ctx) }));
+        await PublishAsync(ctx);
+
+        var newest = ClinicSite.MaxRetainedVersions + 1;
+        var versions = await OkJsonAsync(await SendAsync(HttpMethod.Get, $"{ctx.Url}/versions", ctx.Token));
+        versions.EnumerateArray().Select(v => v.GetProperty("versionNumber").GetInt32())
+            .Should().Equal(Enumerable.Range(2, ClinicSite.MaxRetainedVersions).Reverse());
+        versions[0].GetProperty("isPublished").GetBoolean().Should().BeTrue();
+
+        var published = await PublicJsonAsync(slug);
+        published.GetProperty("versionNumber").GetInt32().Should().Be(newest);
+        published.GetProperty("config").GetProperty("content").GetProperty("clinic").GetProperty("slogan").GetString().Should().Be("surum-1");
+    }
+
+    [Fact]
+    public async Task Prune_Command_Should_Trim_Versions_Accumulated_Before_Limit_And_List_Should_Show_Only_Retained()
+    {
+        var ctx = await SeedAsync();
+        await PublishNewSiteAsync(ctx, Config("surum-1"));
+        const int accumulated = ClinicSite.MaxRetainedVersions + 4;
+        Guid siteId = default;
+
+        // Sınır düşmeden önceki durum: yayın yolu dışında, budamadan birikmiş sürümler.
+        await WithDbAsync(async db =>
+        {
+            var site = await db.ClinicSites.SingleAsync(s => s.ClinicId == ctx.ClinicId);
+            siteId = site.Id;
+            var userId = (await db.ClinicSiteVersions.SingleAsync(v => v.SiteId == site.Id)).PublishedByUserId;
+            for (var i = 2; i <= accumulated; i++)
+                db.ClinicSiteVersions.Add(site.Publish(userId, DateTime.UtcNow).Value!);
+            await db.SaveChangesAsync();
+        });
+
+        var listed = await OkJsonAsync(await SendAsync(HttpMethod.Get, $"{ctx.Url}/versions", ctx.Token));
+        listed.GetArrayLength().Should().Be(ClinicSite.MaxRetainedVersions);
+        listed[0].GetProperty("versionNumber").GetInt32().Should().Be(accumulated);
+
+        await WithDbAsync(async db =>
+        {
+            var dryRun = await ClinicSiteVersionPrune.RunAsync(db, dryRun: true, NullLogger.Instance);
+            dryRun.Single(r => r.SiteId == siteId).Should().BeEquivalentTo(new { Total = accumulated, Removed = accumulated - ClinicSite.MaxRetainedVersions });
+            (await db.ClinicSiteVersions.CountAsync(v => v.SiteId == siteId)).Should().Be(accumulated);
+        });
+
+        await WithDbAsync(async db =>
+        {
+            await ClinicSiteVersionPrune.RunAsync(db, dryRun: false, NullLogger.Instance);
+            var numbers = await db.ClinicSiteVersions.Where(v => v.SiteId == siteId).OrderByDescending(v => v.VersionNumber).Select(v => v.VersionNumber).ToListAsync();
+            numbers.Should().Equal(Enumerable.Range(accumulated - ClinicSite.MaxRetainedVersions + 1, ClinicSite.MaxRetainedVersions).Reverse());
+            (await db.ClinicSites.SingleAsync(s => s.Id == siteId)).PublishedVersionNumber.Should().Be(accumulated);
+
+            (await ClinicSiteVersionPrune.RunAsync(db, dryRun: true, NullLogger.Instance)).Should().NotContain(r => r.SiteId == siteId);
+        });
     }
 
     // ---------- görseller ----------
