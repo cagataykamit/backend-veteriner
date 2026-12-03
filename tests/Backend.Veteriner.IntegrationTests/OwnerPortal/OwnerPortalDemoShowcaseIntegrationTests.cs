@@ -66,6 +66,8 @@ public sealed partial class OwnerPortalIntegrationTests
             (await db.OwnerResultShares.CountAsync(s => s.TenantId == tenantId && s.IsShared)).Should().Be(2);
             var requests = await db.AppointmentRequests.AsNoTracking().Where(r => r.OwnerAccountId == accountId).ToListAsync();
             requests.Select(r => r.Status).Should().BeEquivalentTo([AppointmentRequestStatus.Approved, AppointmentRequestStatus.Pending]);
+            (await db.AppointmentRequests.CountAsync(r => r.TenantId == tenantId && r.Source == AppointmentRequestSource.Link))
+                .Should().Be(2, "bağlantı talepleri her gece çalıştırmada birikmez");
 
             // Aydınlatma onayı sonraki çalıştırmaya taşınır (bağ yeniden kurulur).
             var link = await db.OwnerAccountClientLinks.SingleAsync(l => l.OwnerAccountId == accountId);

@@ -828,6 +828,13 @@ public sealed partial class DemoClinicSeeder
 
     private async Task<string> WriteAppointmentRequestsAsync(Ctx ctx, CancellationToken ct)
     {
+        // Bağlantıdan gelen örnek talepler müşteri/hastaya bağlı olmadığından örnek veri temizliğine girmez; her çalıştırmada
+        // birikmesin diye önceki çalıştırmanın randevuya dönmemiş örnek talepleri (example.com adresli) burada silinir.
+        await _db.AppointmentRequests
+            .Where(r => r.TenantId == ctx.TenantId && r.Source == AppointmentRequestSource.Link && r.ClientId == null
+                && r.AppointmentId == null && r.ContactEmail.EndsWith("@example.com"))
+            .ExecuteDeleteAsync(ct);
+
         var tomorrow = OperationDayBounds.ForLocalDate(ctx.Today.AddDays(ctx.Today.DayOfWeek == DayOfWeek.Saturday ? 2 : 1)).DayStartUtc;
         var requests = new[]
         {
