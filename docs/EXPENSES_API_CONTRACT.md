@@ -15,7 +15,7 @@ koordinatör kararı 2026-12-03: **gider kaydı her pakette açık**; çoklu kas
 | Kavram | Kural |
 |---|---|
 | Gider | Kliniğin yaptığı ödeme: kira, maaş, fatura, malzeme. Alanlar: gün (`expenseDate`, İstanbul günü), tür, tutar, ödeme yöntemi, açıklama (isteğe bağlı, en çok 500), belge no (isteğe bağlı, en çok 50), belge eki (isteğe bağlı, dosya katmanı). Tek klinik. |
-| Tür | Kasa ile **aynı liste** (`CashMovementCategory`, `GET /cash-movements/categories`, `CashRegisters.Read` ya da `Expenses.Read`); ikinci liste yok. Pasif tür seçilemez (400). Varsayılanlara gider türleri eklendi: Kira, Maaş, Elektrik, su, doğalgaz, İnternet ve telefon, Malzeme ve ilaç alımı, Vergi ve SGK (§6). |
+| Tür | Kasa ile **aynı liste** (`CashMovementCategory`, `GET /cash-movements/categories`, `CashRegisters.Read` ya da `Expenses.Read`); ikinci liste yok. Pasif tür seçilemez (400). Varsayılanlara gider türleri eklendi: Kira, Maaş, Elektrik, su, doğalgaz, İnternet ve telefon, Malzeme ve ilaç alımı, Vergi ve SGK (§6). Tür ekleme ve düzenleme (`POST/PUT /cash-movements/categories`) gider kaydının parçası: `CashRegisters.Manage` ya da `Expenses.Create`, **her pakette** (paket kilidi yok). |
 | Tutar | > 0, en çok 10.000.000, en çok 2 ondalık, TRY. İleri tarih girilemez; geçmiş gün girilebilir. |
 | Ödeme yöntemi | `Cash`, `Card`, `Transfer` (tahsilatla aynı `PaymentMethod`; JSON'da ad olarak). |
 | Nakit gider | Aynı işlemde kasadan çıkış (`CashMovement`, `kind=Out`, gün/tutar/tür/açıklama giderden) yazılır ve `expenseId` ile gidere bağlanır. Kasa verilmezse kliniğin Ana kasası (yoksa açılır). Ana kasa dışındaki kasa `CashManagement` paketini ister (403 `Subscriptions.FeatureNotInPlan`); pasif kasa 409. |
@@ -114,8 +114,13 @@ Hatalar: 400 `Expenses.Validation` (tutar, tarih, tür boş, uzunluk, kasa yaln�
   Restrict), `Amount` decimal(18,2) > 0, `Currency`, `Method` (int), `Description`, `DocumentNumber`, oluşturma ve iptal alanları
   (iptal üçlüsü birlikte dolu ya da boş, check constraint), `MutationSequence` (eşzamanlılık). İndeks `(TenantId, ClinicId, ExpenseDate)`.
 - `CashMovements.ExpenseId` (null olabilir, FK Expenses, Restrict); filtreli benzersiz indeks (giderin en çok bir kasa çıkışı).
-- Tür doldurma (`ExpenseCategoryBackfill`, migration içinde bir kez): her kiracıya eksik gider türleri adla eklenir; hiç türü olmayan kiracı
-  ilk dört varsayılanı da alır. Aynı adlı tür varsa dokunulmaz.
+- Varsayılan türlerin tek kaynağı `CashMovementCategory.DefaultNames`. Kiracı şu yollarla alır: kayıt (`PublicOwnerSignup`) ve platform
+  yönetiminden kiracı açma (`CreateTenant`) açılışta; DbMigrator `seed` adımı (`CashMovementCategorySeeder`, idempotent) hiç türü olmayan
+  her kiracıya (platform kiracısı hariç; tohum ve diğer yollar); tanıtım kliniği tohumu aynı kuralla.
+- Tür doldurma (`ExpenseCategoryBackfill`, migration içinde bir kez): **türü olan** mevcut kiracılara yeni gider türleri adla eklenir; aynı
+  adlı tür varsa dokunulmaz. Hiç türü olmayan kiracıya migration dokunmaz, tam listeyi `seed` adımı verir (liste iki yerde yaşamaz).
+- Tanıtım kliniği (`seed-demo-clinic`): geçen ay ve bu ay kira, maaş, malzeme giderleri (havale/kart, kasaya dokunmaz; etiketli, her
+  çalıştırmada silinip yeniden yazılır), gelir-gider raporu demoda boş görünmez.
 - Kiracı silme: tablo `TenantId` taşır ve yabancı anahtarlarla bağlıdır; silme planı modelden çıkar. Kiracı veri dışa aktarması:
   `giderler.csv`; `kasa_hareketleri.csv`'ye `GiderId` sütunu eklendi.
 
@@ -135,8 +140,8 @@ kasa çıkışı ayrıca denetim kaydı yazmaz (aynı komutun parçası).
 
 ## 9) Çalışma varsayımları
 
-1. Gider her pakette; Ana kasa dışında kasa seçmek ve tür tanımlamak (`CashRegisters.Manage` + `CashManagement`) Profesyonel'de kalır.
-   Temel pakette klinik yeni tür ekleyemez; varsayılan gider türleri ve "Diğer" + açıklama kullanılır.
+1. Gider ve gider türü ekleme/düzenleme her pakette (koordinatör kararı, 2026-12-03); Ana kasa dışında kasa seçmek
+   (`CashManagement`) Profesyonel'de kalır.
 2. Gelir-gider raporu yönetim raporudur, resmî kâr-zarar değildir (M12 dışı).
 3. Tedarikçi ve vade (M5, M7) bu dilimde yok.
 
@@ -147,4 +152,6 @@ kasa çıkışı ayrıca denetim kaydı yazmaz (aynı komutun parçası).
 - Application: `ExpensesPermissionBindingsTests`, `IncomeExpenseReportTests` (net, gizli tahsilat, türe/yönteme göre, dışa aktarma satırları).
 - Entegrasyon (`DailyTransactionsReportIntegrationTests` kısmi sınıfı, `ExpenseIntegrationTests.cs`): Temel pakette nakit gider Ana kasa
   çıkışı, liste toplamı ve filtre, bağlı çıkışın kasadan iptali Temel pakette paket kilidi (403; 409 kuralı alan testinde), rapor ve performans bölümü (tahsilat − gider = net), iptal, iptal
-  edilen gidere belge 409, Excel ve PDF; kurallar (ileri tarih, kasa yalnız nakitte), yetki (403) ve kiracı izolasyonu (404).
+  edilen gidere belge 409, Excel ve PDF; kurallar (ileri tarih, kasa yalnız nakitte), yetki (403) ve kiracı izolasyonu (404); Temel pakette
+  gider giren türü ekler ve düzenler, yalnız okuyan 403; `CashMovementCategorySeeder` yalnız türü olmayan kiracıya, iki kez çalışınca
+  tekrarlamaz, platform kiracısına yazmaz; `ExpenseCategoryBackfill` yalnız türü olan kiracıya, tekrar çalışınca çoğaltmaz.

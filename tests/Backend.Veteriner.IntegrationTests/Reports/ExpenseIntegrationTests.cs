@@ -8,8 +8,11 @@ using Backend.Veteriner.Application.Reports.IncomeExpense;
 using Backend.Veteriner.Application.Reports.Performance;
 using Backend.Veteriner.Domain.CashRegisters;
 using Backend.Veteriner.Domain.Payments;
+using Backend.Veteriner.Domain.Tenants;
 using Backend.Veteriner.Infrastructure.Persistence;
+using Backend.Veteriner.Infrastructure.Persistence.Seeding;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Backend.IntegrationTests.Reports;
@@ -142,6 +145,68 @@ public sealed partial class DailyTransactionsReportIntegrationTests
             .Items.Should().BeEmpty();
         (await otherManager.PostAsJsonAsync(Expenses, new { clinicId = other.ClinicId, expenseDate = Today, categoryId = rent.Id, amount = 10m, method = "Card" }))
             .StatusCode.Should().Be(HttpStatusCode.NotFound, "başka kiracının türü bulunmaz");
+    }
+
+    [Fact]
+    public async Task Expense_Categories_Should_Be_Managed_On_Basic_Plan_By_Expense_Users()
+    {
+        var env = await SeedTenantAsync();
+        var manager = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Expenses.Read, PermissionCatalog.Expenses.Create]);
+        var reader = await env.NewHttpForAnotherUserAsync([PermissionCatalog.Expenses.Read]);
+        const string categories = "/api/v1/cash-movements/categories";
+
+        var created = await PostOkAsync<CashMovementCategoryDto>(manager, categories, new { name = "Laboratuvar dış hizmet" });
+        var renamed = await manager.PutAsJsonAsync($"{categories}/{created.Id}", new { name = "Dış laboratuvar", isActive = true });
+        renamed.StatusCode.Should().Be(HttpStatusCode.OK, "Temel pakette gider giren türü düzenler; kasa yönetimi izni ve paketi gerekmez");
+        (await reader.GetFromJsonAsync<List<CashMovementCategoryDto>>(categories))!.Select(c => c.Name).Should().Contain("Dış laboratuvar");
+        (await reader.PostAsJsonAsync(categories, new { name = "Yetkisiz tür" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Category_Seeder_Should_Give_Defaults_Only_To_Tenants_Without_Categories()
+    {
+        var empty = await SeedTenantAsync();
+        var customised = await SeedTenantAsync();
+        await SeedExpenseCategoryAsync(customised, "Kendi türümüz");
+
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Paylaşılan test veritabanında diğer kiracılara kalıcı tür yazılmasın: adım işlem içinde çalışır, sonra geri alınır.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var platformCategories = () => db.CashMovementCategories.IgnoreQueryFilters()
+            .CountAsync(c => db.Tenants.IgnoreQueryFilters().Any(t => t.Id == c.TenantId && t.Name == Tenant.PlatformTenantName));
+        var platformBefore = await platformCategories();
+        await CashMovementCategorySeeder.SeedAsync(db);
+        await CashMovementCategorySeeder.SeedAsync(db);
+
+        var names = await db.CashMovementCategories.IgnoreQueryFilters().Where(c => c.TenantId == empty.TenantId).Select(c => c.Name).ToListAsync();
+        names.Should().BeEquivalentTo(CashMovementCategory.DefaultNames, "ikinci çalıştırma tekrar eklemez");
+        (await db.CashMovementCategories.IgnoreQueryFilters().Where(c => c.TenantId == customised.TenantId).Select(c => c.Name).ToListAsync())
+            .Should().Equal("Kendi türümüz");
+        (await platformCategories()).Should().Be(platformBefore, "platform kiracısı boş tutulur");
+        await transaction.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task Expense_Category_Backfill_Should_Add_New_Names_Only_To_Tenants_With_Categories()
+    {
+        var empty = await SeedTenantAsync();
+        var existing = await SeedTenantAsync();
+        await SeedExpenseCategoryAsync(existing, "Masraf");
+        await SeedExpenseCategoryAsync(existing, "Kira");
+
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync(ExpenseCategoryBackfill.Sql);
+        await db.Database.ExecuteSqlRawAsync(ExpenseCategoryBackfill.Sql);
+
+        var names = await db.CashMovementCategories.IgnoreQueryFilters().Where(c => c.TenantId == existing.TenantId).Select(c => c.Name).ToListAsync();
+        names.Should().BeEquivalentTo(["Masraf", "Kira", "Maaş", "Elektrik, su, doğalgaz", "İnternet ve telefon", "Malzeme ve ilaç alımı", "Vergi ve SGK"],
+            "aynı adlı tür tekrar eklenmez");
+        (await db.CashMovementCategories.IgnoreQueryFilters().AnyAsync(c => c.TenantId == empty.TenantId))
+            .Should().BeFalse("türü olmayan kiracı tam listeyi seed adımından alır");
+        await transaction.RollbackAsync();
     }
 
     private async Task<CashMovementCategoryDto> SeedExpenseCategoryAsync(Env env, string name)

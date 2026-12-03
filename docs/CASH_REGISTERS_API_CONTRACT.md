@@ -55,7 +55,7 @@ bileşenden. Klinik yoksa `{Modül}.ClinicScopeRequired` (400); atanmamış klin
 | `POST /api/v1/cash-movements/transfers` → `CashMovementDto` (çıkış bacağı) | `CashMovements.Create` | Pro, Premium |
 | `POST /api/v1/cash-movements/{id}/void` `{ reason }` → 204 | `CashMovements.Void` | Pro, Premium |
 | `GET /api/v1/cash-movements/categories?includeInactive=false` → `CashMovementCategoryDto[]` | `CashRegisters.Read` ya da `Expenses.Read` (gider formu, 2026-12-03) | Her paket |
-| `POST /api/v1/cash-movements/categories` `{ name }`, `PUT /categories/{id}` `{ name, isActive }` | `CashRegisters.Manage` | Pro, Premium |
+| `POST /api/v1/cash-movements/categories` `{ name }`, `PUT /categories/{id}` `{ name, isActive }` | `CashRegisters.Manage` ya da `Expenses.Create` (gider türü, 2026-12-03) | Her paket |
 
 Pakette yoksa 403 `Subscriptions.FeatureNotInPlan`, `requiredPlanCode: "Pro"`. Okumalar paket düşünce de açıktır (kasalar ve hareketler silinmez).
 Tarih aralığı en çok 366 gün (`Registers.DateRangeInvalid` / `Registers.RangeTooLong`).
