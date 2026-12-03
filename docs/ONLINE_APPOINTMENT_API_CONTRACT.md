@@ -111,7 +111,7 @@ salt okunur ise sebep ayırt edilmeden 404 `OnlineBooking.NotFound`.
 
 | Uç | Açıklama |
 |---|---|
-| `GET` | `OnlineBookingPageDto`: `{ clinicName, clinicCity, clinicPhone, clinicAddress, minLeadMinutes, maxAdvanceDays, maxPendingRequests, reasons: [{ id, name, durationMinutes, requiresNote }], branding: { accentColor, hasLogo } }` (aktif + online nedenler; sonda her zaman "Diğer", §11; `branding` §16). |
+| `GET` | `OnlineBookingPageDto`: `{ clinicName, clinicCity, clinicPhone, clinicAddress, minLeadMinutes, maxAdvanceDays, maxPendingRequests, reasons: [{ id, name, durationMinutes, requiresNote }], branding: { accentColor, hasLogo, logoDisplay } }` (aktif + online nedenler; sonda her zaman "Diğer", §11; `branding` §16). |
 | `GET /logo` | Kliniğin sitesindeki logo (§16). Hız sınırı `portal-auth` değil site görseliyle aynı `public-site-image` (dakikada 600); yanıt başlıkları herkese açık site görseliyle aynı (`Cache-Control: public, max-age=300`, `ETag`, `nosniff`). Logo yoksa 404 `OnlineBooking.NotFound`. |
 | `GET /availability?reasonId&from&days` | `[{ date, slots: [{ startUtc, endUtc }] }]`; online sınırlar uygulanır, hekim bilgisi dönmez. `reasonId` isteğe bağlı: boşsa "Diğer" (§11). |
 | `POST /verification-code` | `{ email }` → 204. 6 haneli kod, 10 dk, 5 deneme, 60 sn yeniden gönderim beklemesi (portal kod kuralları). |
@@ -337,10 +337,15 @@ bir yükleme alanı yoktur. Paket kilidi yoktur.
 
 - Yalnız yayında ve geçici kapalı olmayan sitenin **yayındaki sürümü** okunur; taslak okunmaz. Site yoksa ya da kapalıysa marka boştur,
   sayfa Vetinity görünümündedir. Abonelik ve klinik kapısı §5 kapısıdır.
-- Okunan iki alan (tek yer `ClinicSiteBrand`, domain): `content.clinic.logo` yalnız `site-image:{id}` ve yayındaki sürümün başvurduğu,
-  silinmemiş görsel (hazır fotoğraf `stock:` logo sayılmaz); `design.colors.primary` yalnız `#rrggbb`, küçük harfle döner.
-- `branding`: `{ "accentColor": "#0a7d6f", "hasLogo": true }`; değer yoksa `accentColor: null`, `hasLogo: false`. Yalnız §5 sayfasında
-  dolar, §6 portal ucunda `null`.
+- Okunan üç alan (tek yer `ClinicSiteBrand`, domain): `content.clinic.logo` yalnız `site-image:{id}` ve yayındaki sürümün başvurduğu,
+  silinmemiş görsel (hazır fotoğraf `stock:` logo sayılmaz); `design.colors.primary` yalnız `#rrggbb`, küçük harfle döner;
+  `design.logoDisplay` (2026-12-03, sitenin "Logo görünümü" seçimi) yalnız `logoVeAd` | `yalnizLogo`, başka değer boş sayılır.
+- `branding`: `{ "accentColor": "#0a7d6f", "hasLogo": true, "logoDisplay": "yalnizLogo" }`; değer yoksa `accentColor: null`,
+  `hasLogo: false`, `logoDisplay: null`. `logoDisplay` logo yoksa her zaman `null`. Yalnız §5 sayfasında dolar, §6 portal ucunda `null`.
+- **Logo ve ad:** `logoDisplay` `yalnizLogo` ise sayfa başlığında klinik adı yazılmaz (logo adı da yazar; görselin alt metni klinik
+  adıdır), `logoVeAd` ise logonun yanında ad yazılır. `null` (klinik seçmemiş, eski kayıt) ise karar sitedekiyle aynı oran kuralıdır:
+  logo en/boy ≥ 2,2 → yalnız logo, altı → logo ve ad (frontend `autoLogoDisplay`, `projects/site-engine`; oran tarayıcıda ölçülür).
+  Logo yoksa ya da yüklenemezse ad yazılır.
 - Logo: `GET /api/portal/v1/booking/{bookingCode}/logo` (§5 tablo). Logo yoksa, site kapalıysa ya da kod bilinmiyorsa 404
   `OnlineBooking.NotFound` (ayrım yapılmaz).
 - **Kontrast portalın kuralıdır:** renk beyaz yazılı zemin (adım numarası, gönder düğmesi), seçili saat ve odak halkası olur. Kart,
