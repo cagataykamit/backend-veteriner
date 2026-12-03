@@ -6137,6 +6137,68 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.ToTable("OwnerPushDevices", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Veteriner.Domain.OwnerPortal.OwnerResultShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClinicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsShared")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OwnerNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("PetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ResultId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("SharedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("SharedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UnsharedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UnsharedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Kind", "ResultId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "PetId", "IsShared");
+
+                    b.ToTable("OwnerResultShares", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Veteriner.Domain.Payments.Payment", b =>
                 {
                     b.Property<Guid>("Id")
