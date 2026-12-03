@@ -20,7 +20,7 @@ kullanıcı kararı: kasa yönetimi Profesyonel ve Kurumsal'da). İlgili: `CASH_
 | Kasası boş nakit | Kasası belirtilmemiş nakit tahsilat ve nakit kredi iadesi (eski kayıt, örnek veri) **kliniğin Ana kasasınındır**. Okumaların tek kuralı (`FinanceEvents` kasa filtresi). |
 | Pasif kasa | Yeni hareket (tahsilat, iade, giriş/çıkış, aktarım, sayım) girilmez (`CashRegisters.Inactive`, 409); geçmişi okunur, düzeltme ve iptal yapılabilir. |
 | Kart, havale | Kasaya bağlanmaz (banka hesapları bu dilimde yok). Kart/havale ödemesine `cashRegisterId` verilirse `Payments.Validation` (400). |
-| Gelir/gider türü | Kiracı başına küçük liste (`CashMovementCategory`): ad (kiracıda benzersiz, en çok 100), `isActive`. Varsayılanlar: Bankaya yatırma, Masraf, Bozuk para, Diğer. Silinmez; pasif tür yeni harekette seçilemez. |
+| Gelir/gider türü | Kiracı başına küçük liste (`CashMovementCategory`): ad (kiracıda benzersiz, en çok 100), `isActive`. Varsayılanlar: Bankaya yatırma, Masraf, Bozuk para, Kira, Maaş, Elektrik, su, doğalgaz, İnternet ve telefon, Malzeme ve ilaç alımı, Vergi ve SGK, Diğer (gider türleri 2026-12-03, M1; gider kaydı aynı listeyi kullanır). Silinmez; pasif tür yeni harekette seçilemez. |
 | Kasa hareketi | Giriş (`In`), çıkış (`Out`), aktarım bacakları (`TransferIn`, `TransferOut`). Tutar > 0, en çok 10.000.000, en çok 2 ondalık, TRY. İleri tarih girilemez; geçmiş gün girilebilir. |
 | Aktarım | Aynı klinikteki iki aktif kasa arasında; tek işlemde iki bacak (`transferId` ortak). İptali iki bacağı birlikte iptal eder. Başka klinikteki kasa bulunmaz (404). |
 | Düzeltme | Kayıt ezilmez: gerekçeli iptal (5–500 karakter, `CorrectionReason`) ve yeni kayıt. İptal edilen hareket bakiyeye girmez; kaydı kalır. |
@@ -54,7 +54,7 @@ bileşenden. Klinik yoksa `{Modül}.ClinicScopeRequired` (400); atanmamış klin
 | `POST /api/v1/cash-movements` → `CashMovementDto` | `CashMovements.Create` | Pro, Premium |
 | `POST /api/v1/cash-movements/transfers` → `CashMovementDto` (çıkış bacağı) | `CashMovements.Create` | Pro, Premium |
 | `POST /api/v1/cash-movements/{id}/void` `{ reason }` → 204 | `CashMovements.Void` | Pro, Premium |
-| `GET /api/v1/cash-movements/categories?includeInactive=false` → `CashMovementCategoryDto[]` | `CashRegisters.Read` | Her paket |
+| `GET /api/v1/cash-movements/categories?includeInactive=false` → `CashMovementCategoryDto[]` | `CashRegisters.Read` ya da `Expenses.Read` (gider formu, 2026-12-03) | Her paket |
 | `POST /api/v1/cash-movements/categories` `{ name }`, `PUT /categories/{id}` `{ name, isActive }` | `CashRegisters.Manage` | Pro, Premium |
 
 Pakette yoksa 403 `Subscriptions.FeatureNotInPlan`, `requiredPlanCode: "Pro"`. Okumalar paket düşünce de açıktır (kasalar ve hareketler silinmez).
@@ -80,11 +80,13 @@ Kaynak = hedef ya da farklı klinik: `CashMovements.Validation` (400) / `CashReg
 ### 3.4 `CashMovementDto`
 `id`, `clinicId`, `cashRegisterId`, `cashRegisterName`, `kind` (`In|Out|TransferIn|TransferOut`), `businessDate`, `amount`, `currency`,
 `categoryId`, `categoryName`, `description`, `transferId`, `counterpartCashRegisterId`, `counterpartCashRegisterName`, `createdByUserId`,
-`createdByName`, `createdAtUtc`, `isVoided`, `voidedAtUtc`, `voidedByName`, `voidReason`. Sıra: gün, sonra kayıt zamanı azalan.
+`createdByName`, `createdAtUtc`, `isVoided`, `voidedAtUtc`, `voidedByName`, `voidReason`, `expenseId` (nakit giderin çıkışında gider; 2026-12-03,
+`EXPENSES_API_CONTRACT.md`). Sıra: gün, sonra kayıt zamanı azalan.
 
 ### 3.5 `POST /cash-movements/{id}/void`
 Aktarımın herhangi bir bacağı verilirse iki bacak birlikte iptal edilir (biri iptalliyse hiçbiri değişmez). Hatalar: `CashMovements.NotFound` (404;
-aktif klinik bağlamı dışı dahil), `CashMovements.AlreadyVoided` (409), `CashMovements.Validation` (400), `CashMovements.ConcurrencyConflict` (409).
+aktif klinik bağlamı dışı dahil), `CashMovements.AlreadyVoided` (409), `CashMovements.Validation` (400), `CashMovements.ConcurrencyConflict` (409),
+`CashMovements.LinkedToExpense` (409; gidere bağlı çıkış yalnız gider iptaliyle iptal edilir).
 
 ### 3.6 `CashRegisterReportDto`
 `clinicId`, `cashRegisterId` (boşsa klinikteki tüm kasalar), `cashRegisterName`, `from`, `to`, `currency`, `openingBalance` (devreden), `totals`
@@ -100,6 +102,7 @@ aktif klinik bağlamı dışı dahil), `CashMovements.AlreadyVoided` (409), `Cas
 | `description` | Müşteri adı (+ iptal/iade gerekçesi); tür adı ya da "Hedef/Kaynak: kasa" (+ açıklama) |
 | `inAmount`, `outAmount`, `balance` | Yürüyen bakiye satırdan sonradır; son satırın bakiyesi `closingBalance` |
 | `performedByName` | Tahsilatta alan, iptal/iadede yapan, harekette kaydeden. Tüm satırlarda aynı kural (`UserDisplayName`): görünen ad, yoksa e-postanın `@` öncesi (e-postanın tamamı yazılmaz) |
+| `expenseId` | Nakit giderin kasa çıkışında gider kimliği, diğer satırlarda `null` (2026-12-03, M1). Bu satır kasadan iptal edilmez (409 `CashMovements.LinkedToExpense`); panel iptal düğmesini göstermez |
 
 İptal edilmiş kasa hareketleri rapora girmez; tahsilat iptali (gün sonu kuralı) iptal anında eksi satırdır. Satır sınırı 50.000
 (`CashRegisters.TooManyRows`, 400). Dosya: Tarih (iş günü), Tarih ve saat (`atUtc`, İstanbul `dd.MM.yyyy HH:mm`; eski adı "Saat"), Kasa, Hareket, Açıklama, Giriş, Çıkış, Bakiye, İşlemi Yapan; ilk satır "Devreden
