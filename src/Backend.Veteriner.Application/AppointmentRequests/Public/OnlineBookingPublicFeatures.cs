@@ -112,7 +112,7 @@ public sealed class GetOnlineBookingPageQueryHandler : IRequestHandler<GetOnline
 
         var page = await _intake.GetPageAsync(scope.Value!, ct);
         var brand = await _brand.ReadAsync(scope.Value!, ct);
-        return Result<OnlineBookingPageDto>.Success(page with { Branding = new OnlineBookingBrandingDto(brand.AccentColor, brand.Logo is not null) });
+        return Result<OnlineBookingPageDto>.Success(page with { Branding = new OnlineBookingBrandingDto(brand.AccentColor, brand.Logo is not null, brand.LogoDisplay) });
     }
 }
 

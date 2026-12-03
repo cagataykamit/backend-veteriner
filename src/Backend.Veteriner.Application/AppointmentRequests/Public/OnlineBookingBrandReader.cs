@@ -5,8 +5,11 @@ using Backend.Veteriner.Domain.ClinicSites;
 
 namespace Backend.Veteriner.Application.AppointmentRequests.Public;
 
-/// <summary>Randevu sayfasının markası: rengi ve logosu (görsel kaydı; içerik ayrı uçtan açılır).</summary>
-public sealed record OnlineBookingBrand(string? AccentColor, ClinicSiteImage? Logo);
+/// <summary>
+/// Randevu sayfasının markası: rengi, logosu (görsel kaydı; içerik ayrı uçtan açılır) ve kliniğin logo görünümü seçimi (logo
+/// yoksa boş).
+/// </summary>
+public sealed record OnlineBookingBrand(string? AccentColor, ClinicSiteImage? Logo, string? LogoDisplay);
 
 /// <summary>
 /// Kliniğe özel bağlantı sayfasının markası — tek yer (APPT-022). Kaynak kliniğin sitesidir (ADR-045); yalnız yayında ve geçici
@@ -16,7 +19,7 @@ public sealed record OnlineBookingBrand(string? AccentColor, ClinicSiteImage? Lo
 /// </summary>
 public sealed class OnlineBookingBrandReader
 {
-    private static readonly OnlineBookingBrand None = new(null, null);
+    private static readonly OnlineBookingBrand None = new(null, null, null);
 
     private readonly IReadRepository<ClinicSite> _sites;
     private readonly IReadRepository<ClinicSiteVersion> _versions;
@@ -46,6 +49,6 @@ public sealed class OnlineBookingBrandReader
         var logo = brand.LogoImageId is { } logoId && version.ReferencesImage(logoId)
             ? await _images.FirstOrDefaultAsync(new ClinicSiteImageByIdSpec(site.TenantId, site.Id, logoId), ct)
             : null;
-        return new OnlineBookingBrand(brand.AccentColor, logo);
+        return new OnlineBookingBrand(brand.AccentColor, logo, logo is null ? null : brand.LogoDisplay);
     }
 }

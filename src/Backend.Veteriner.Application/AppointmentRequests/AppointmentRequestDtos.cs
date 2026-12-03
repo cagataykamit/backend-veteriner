@@ -27,9 +27,10 @@ public sealed record OnlineBookingPageDto(
 
 /// <summary>
 /// Bağlantı sayfasının markası, kliniğin yayındaki sitesinden (APPT-022). <see cref="AccentColor"/> <c>#rrggbb</c> ya da boş;
-/// <see cref="HasLogo"/> doğruysa logo <c>GET …/booking/{kod}/logo</c> ucundadır.
+/// <see cref="HasLogo"/> doğruysa logo <c>GET …/booking/{kod}/logo</c> ucundadır. <see cref="LogoDisplay"/> kliniğin sitedeki
+/// "Logo görünümü" seçimi (<c>logoVeAd</c> | <c>yalnizLogo</c>); seçim ya da logo yoksa boş, sayfa sitenin oran kuralını uygular.
 /// </summary>
-public sealed record OnlineBookingBrandingDto(string? AccentColor, bool HasLogo);
+public sealed record OnlineBookingBrandingDto(string? AccentColor, bool HasLogo, string? LogoDisplay);
 
 /// <summary>Talep oluşturma yanıtı; talep kesin randevu değildir.</summary>
 /// <remarks>Portal ve bağlantı yüzeyinde <c>status</c> metindir (portal sözleşmesi §1, §13.4).</remarks>
