@@ -144,7 +144,7 @@ public sealed class CashMovementsController : ControllerBase
     }
 
     [HttpPost("categories")]
-    [Authorize(Policy = PermissionCatalog.CashRegisters.Manage)]
+    [Authorize(Policy = AuthorizationPolicyNames.CashMovementCategoriesManage)]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(CashMovementCategoryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -159,7 +159,7 @@ public sealed class CashMovementsController : ControllerBase
     }
 
     [HttpPut("categories/{id:guid}")]
-    [Authorize(Policy = PermissionCatalog.CashRegisters.Manage)]
+    [Authorize(Policy = AuthorizationPolicyNames.CashMovementCategoriesManage)]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(CashMovementCategoryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

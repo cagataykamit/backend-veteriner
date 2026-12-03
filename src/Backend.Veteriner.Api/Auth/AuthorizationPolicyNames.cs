@@ -60,7 +60,13 @@ public static class AuthorizationPolicyNames
 
     /// <summary>
     /// Gelir/gider türlerini okuma (M1, 2026-12-03): kasayı gören (<c>CashRegisters.Read</c>) ve gider giren (<c>Expenses.Read</c>) aynı
-    /// listeyi kullanır. Yazma uçları <c>CashRegisters.Manage</c> ile korunur.
+    /// listeyi kullanır.
     /// </summary>
     public const string CashMovementCategoriesRead = "CashMovements_CategoriesRead";
+
+    /// <summary>
+    /// Gelir/gider türü ekleme ve düzenleme (M1, 2026-12-03): türler gider kaydının parçası olduğundan gider giren
+    /// (<c>Expenses.Create</c>) da yönetir; kasa yöneticisi (<c>CashRegisters.Manage</c>) eskisi gibi. Paket kilidi yok, her pakette açık.
+    /// </summary>
+    public const string CashMovementCategoriesManage = "CashMovements_CategoriesManage";
 }
