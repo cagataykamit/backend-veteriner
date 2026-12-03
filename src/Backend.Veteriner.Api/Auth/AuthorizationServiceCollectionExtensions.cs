@@ -74,6 +74,14 @@ namespace Backend.Veteriner.Api.Auth
                         PermissionCatalog.Clinics.Update,
                     })));
 
+                // Composite (any-of) policy: portal daveti. Yalnız Manage atanmış özel roller de davet etmeye devam eder.
+                options.AddPolicy(AuthorizationPolicyNames.OwnerPortalInviteAccess, p =>
+                    p.Requirements.Add(new PermissionAnyOfRequirement(new[]
+                    {
+                        PermissionCatalog.OwnerPortal.Invite,
+                        PermissionCatalog.OwnerPortal.Manage,
+                    })));
+
                 // Hasta sahibi portalı (ADR-031 K6): yalnız portal şeması ve portal hesabı. Personel token'ı bu şemada
                 // hedef kitle uyuşmazlığıyla doğrulanmaz; personel politikaları da portal şemasını kullanmaz.
                 options.AddPolicy(AuthorizationPolicyNames.PlatformAdmin, p => p

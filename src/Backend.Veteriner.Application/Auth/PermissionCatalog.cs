@@ -344,9 +344,13 @@ public static class PermissionCatalog
         public const string Commit = "Imports.Commit";
     }
 
-    /// <summary>Hasta sahibi portalı yönetimi (ADR-031 K6): davet gönderme/iptal, bağ durumu, erişimi kapatma. Yönetici düzeyi.</summary>
+    /// <summary>
+    /// Hasta sahibi portalı (ADR-031 K6). <c>Invite</c>: bağ durumunu görme ve tek tek davet gönderme (resepsiyon ve hekim de,
+    /// 2026-12-03). <c>Manage</c>: davet iptali, erişimi kapatma, toplu davet ve gelen kutusu; yönetici düzeyi.
+    /// </summary>
     public static class OwnerPortal
     {
+        public const string Invite = "OwnerPortal.Invite";
         public const string Manage = "OwnerPortal.Manage";
     }
 
@@ -557,7 +561,8 @@ public static class PermissionCatalog
         new(Imports.Manage, "İçe aktarma partisi yükleme, eşleme, doğrulama ve taslak silme yetkisi", "Imports"),
         new(Imports.Commit, "İçe aktarmayı onaylayıp uygulama, hatırlatmaları serbest bırakma ve geri alma yetkisi", "Imports"),
 
-        new(OwnerPortal.Manage, "Hasta sahibi portalı daveti gönderme/iptal etme, bağ durumunu görme ve erişimi kapatma yetkisi", "OwnerPortal"),
+        new(OwnerPortal.Invite, "Hasta sahibinin portal durumunu görme ve müşteriye portal daveti gönderme yetkisi", "OwnerPortal"),
+        new(OwnerPortal.Manage, "Hasta sahibi portalı davetini iptal etme, erişimi kapatma, toplu davet ve portal gelen kutusu yetkisi", "OwnerPortal"),
 
         new(AppointmentRequests.Manage, "Online randevu taleplerini görme, onaylama ve reddetme yetkisi", "AppointmentRequests"),
 

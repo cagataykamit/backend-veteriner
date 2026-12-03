@@ -212,7 +212,8 @@ public static class RolePermissionBindings
                 PermissionCatalog.Imports.Manage,
                 PermissionCatalog.Imports.Commit,
 
-                // Hasta sahibi portalı daveti ve erişim yönetimi yalnız yönetici düzeyi (ADR-031).
+                // Hasta sahibi portalı: davet herkesin, iptal/kapatma/toplu davet yönetici düzeyi (ADR-031, 2026-12-03).
+                PermissionCatalog.OwnerPortal.Invite,
                 PermissionCatalog.OwnerPortal.Manage,
 
                 // Online randevu talep kuyruğu (ADR-042 K4).
@@ -382,7 +383,8 @@ public static class RolePermissionBindings
                 PermissionCatalog.Imports.Manage,
                 PermissionCatalog.Imports.Commit,
 
-                // Hasta sahibi portalı daveti ve erişim yönetimi yalnız yönetici düzeyi (ADR-031).
+                // Hasta sahibi portalı: davet herkesin, iptal/kapatma/toplu davet yönetici düzeyi (ADR-031, 2026-12-03).
+                PermissionCatalog.OwnerPortal.Invite,
                 PermissionCatalog.OwnerPortal.Manage,
 
                 // Online randevu talep kuyruğu (ADR-042 K4).
@@ -552,7 +554,8 @@ public static class RolePermissionBindings
                 PermissionCatalog.Imports.Manage,
                 PermissionCatalog.Imports.Commit,
 
-                // Hasta sahibi portalı daveti ve erişim yönetimi yalnız yönetici düzeyi (ADR-031).
+                // Hasta sahibi portalı: davet herkesin, iptal/kapatma/toplu davet yönetici düzeyi (ADR-031, 2026-12-03).
+                PermissionCatalog.OwnerPortal.Invite,
                 PermissionCatalog.OwnerPortal.Manage,
 
                 // Online randevu talep kuyruğu (ADR-042 K4).
@@ -658,6 +661,9 @@ public static class RolePermissionBindings
 
                 // AI taslak özellikleri (ADR-008, ADR-044); kullanım ayrıca kliniğin AI'si açıksa mümkündür.
                 PermissionCatalog.Ai.Use,
+
+                // Hasta sahibine portal daveti gönderir; iptal/kapatma/toplu davet verilmez (2026-12-03).
+                PermissionCatalog.OwnerPortal.Invite,
             ],
 
             // Resepsiyon/operasyon: müşteri/pet, randevu (Complete hariç), ödeme yönetimi.
@@ -732,6 +738,9 @@ public static class RolePermissionBindings
 
                 // Online randevu talep kuyruğu resepsiyon işidir (ADR-042 K4).
                 PermissionCatalog.AppointmentRequests.Manage,
+
+                // Hasta sahibine portal daveti gönderir; iptal/kapatma/toplu davet verilmez (2026-12-03).
+                PermissionCatalog.OwnerPortal.Invite,
             ],
         };
 

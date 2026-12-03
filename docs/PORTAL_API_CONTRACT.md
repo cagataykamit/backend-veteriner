@@ -10,7 +10,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `decisions/ADR-031-ha
 
 | Yüzey | Yol öneki | Kimlik | Kim |
 |---|---|---|---|
-| Klinik paneli (personel) | `/api/v1/...` | Mevcut personel JWT (varsayılan şema, `Jwt:Audience`) + `OwnerPortal.Manage` | Klinik çalışanı |
+| Klinik paneli (personel) | `/api/v1/...` | Mevcut personel JWT (varsayılan şema, `Jwt:Audience`) + `OwnerPortal.Invite` ya da `OwnerPortal.Manage` (§4) | Klinik çalışanı |
 | Hasta sahibi portalı | `/api/portal/v1/...` | **Ayrı şema** `PortalBearer`, **ayrı hedef kitle** `OwnerPortal:Audience` (varsayılan `Backend.Veteriner.Portal`) | Hasta sahibi (`OwnerAccount`) |
 
 - Portal access token'ı: `aud` = portal hedef kitlesi, `sub` = `OwnerAccountId`, `principal_type` = `owner`, `email`. İzin (`permission`), `tenant_id`, `clinic_id` claim'i **taşımaz**.
@@ -50,7 +50,14 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `decisions/ADR-031-ha
 
 ## 4) Klinik paneli uçları [A]
 
-Hepsi personel JWT + `[Authorize(Policy = "OwnerPortal.Manage")]`, kiracı JWT `tenant_id`'den. İzin rolleri: `Admin`, `Owner`, `ClinicAdmin` (`RolePermissionBindings`). Klinik ataması olan (tenant-wide olmayan) kullanıcı yalnız atandığı kliniğin daveti/bağı üzerinde işlem yapar (`Clinics.AccessDenied` 403).
+Hepsi personel JWT, kiracı JWT `tenant_id`'den. İki izin (2026-12-03 kullanıcı kararı: davet resepsiyon ve hekimin de işi, yönetim yöneticide):
+
+| İzin | Roller (`RolePermissionBindings`) | Uçlar |
+|---|---|---|
+| `OwnerPortal.Invite` | `Admin`, `Owner`, `ClinicAdmin`, `Veteriner`, `Sekreter` | §4.1 durum okuma, §4.2 tek davet, §4.5 `availability` |
+| `OwnerPortal.Manage` | `Admin`, `Owner`, `ClinicAdmin` | §4.3 davet iptali, §4.4 erişimi kapatma, §4.5 `bulk-preview` ve `bulk`, gelen kutusu (§11.2) |
+
+Davet uçları bileşik politika `OwnerPortal_InviteAccess` ile korunur: `OwnerPortal.Invite` **ya da** `OwnerPortal.Manage` yeter (yalnız `Manage` atanmış özel roller davet etmeye devam eder). Yeni izin rol bağlarına `DbMigrator -- seed` ile iner; roller kiracılar arası ortak olduğundan seed mevcut tüm kiracılara uygulanır, migration gerekmez. Kullanıcı yeni izni oturum yenilenince (yeni erişim belirteci) alır. Klinik ataması olan (tenant-wide olmayan) kullanıcı yalnız atandığı kliniğin daveti/bağı üzerinde işlem yapar (`Clinics.AccessDenied` 403).
 
 ### 4.1 `GET /api/v1/clients/{clientId}/portal-access`
 
@@ -113,7 +120,7 @@ Erişimi kapatır (tek tıkla, K3). Bağ `Closed` olur, silinmez; hasta sahibi o
 
 ### 4.5 Klinik düzeyinde davet: uygunluk ve toplu davet (2026-12-03 kullanıcı kararı)
 
-Kök `api/v1/clinics/{clinicId}/portal-invites`; personel JWT + `OwnerPortal.Manage`. Rota kliniği aktif klinik bağlamıyla uyuşmazsa 400 `OwnerPortal.ClinicContextMismatch`. Klinik kapısı §4.2 ile aynıdır (tek yer `OwnerPortalInviteIssuer.ResolveClinicAsync`): paket (`Subscriptions.FeatureNotInPlan` 403), klinik aktif (`OwnerPortal.ClinicInvalid` 400), atama (`Clinics.AccessDenied` 403), klinik portalı açık (`OwnerPortal.ClinicPortalDisabled` 409).
+Kök `api/v1/clinics/{clinicId}/portal-invites`; personel JWT; `availability` davet erişimi (`OwnerPortal.Invite` ya da `OwnerPortal.Manage`), `bulk-preview` ve `bulk` yalnız `OwnerPortal.Manage`. Rota kliniği aktif klinik bağlamıyla uyuşmazsa 400 `OwnerPortal.ClinicContextMismatch`. Klinik kapısı §4.2 ile aynıdır (tek yer `OwnerPortalInviteIssuer.ResolveClinicAsync`): paket (`Subscriptions.FeatureNotInPlan` 403), klinik aktif (`OwnerPortal.ClinicInvalid` 400), atama (`Clinics.AccessDenied` 403), klinik portalı açık (`OwnerPortal.ClinicPortalDisabled` 409).
 
 **`GET …/availability`** — yeni müşteri formundaki "Portal daveti gönder" kutusu. Yanıt `{ "clinicId": "…", "canInvite": true, "blockedCode": null }`. Paket ve klinik ayarı engelse **200** ile `canInvite=false`, `blockedCode` = `Subscriptions.FeatureNotInPlan` | `OwnerPortal.ClinicPortalDisabled`; bağlam/erişim hataları hata olarak döner. Müşteriye özgü kural (e-posta, KVKK Ret, bağ) burada yoktur; kayıttan sonra §4.2 uygular.
 
@@ -454,11 +461,12 @@ Yalnız tutar/durum (AK-9); online ödeme yok. **Bağın kliniğiyle sınırlıd
 
 | Yöntem | Yol | Dilim | Kimlik |
 |---|---|---|---|
-| GET | `/api/v1/clients/{clientId}/portal-access` | A | Personel + `OwnerPortal.Manage` |
-| POST | `/api/v1/clients/{clientId}/portal-invites` | A | Personel + `OwnerPortal.Manage` |
+| GET | `/api/v1/clients/{clientId}/portal-access` | A | Personel + `OwnerPortal.Invite` ya da `OwnerPortal.Manage` |
+| POST | `/api/v1/clients/{clientId}/portal-invites` | A | Personel + `OwnerPortal.Invite` ya da `OwnerPortal.Manage` |
 | POST | `/api/v1/clients/{clientId}/portal-invites/{inviteId}/revoke` | A | Personel + `OwnerPortal.Manage` |
 | POST | `/api/v1/clients/{clientId}/portal-links/{linkId}/close` | A | Personel + `OwnerPortal.Manage` |
-| GET | `/api/v1/clinics/{clinicId}/portal-invites/availability`, `/bulk-preview` | §4.5 | Personel + `OwnerPortal.Manage` |
+| GET | `/api/v1/clinics/{clinicId}/portal-invites/availability` | §4.5 | Personel + `OwnerPortal.Invite` ya da `OwnerPortal.Manage` |
+| GET | `/api/v1/clinics/{clinicId}/portal-invites/bulk-preview` | §4.5 | Personel + `OwnerPortal.Manage` |
 | POST | `/api/v1/clinics/{clinicId}/portal-invites/bulk` | §4.5 | Personel + `OwnerPortal.Manage`, `portal-bulk-invite` hız sınırı |
 | GET | `/api/portal/v1/legal-documents` | A | Anonim |
 | GET | `/api/portal/v1/invites/{token}` | A | Anonim |

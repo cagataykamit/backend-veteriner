@@ -51,4 +51,10 @@ public static class AuthorizationPolicyNames
     /// Veri izniyle birlikte (ayrı <c>[Authorize]</c>) uygulanır. Kural <c>Application.Reports.Access.FinanceReportAccess</c>.
     /// </summary>
     public const string FinanceReports = "Reports_Finance";
+
+    /// <summary>
+    /// Hasta sahibi portalı daveti (2026-12-03): bağ durumunu görme, tek davet ve klinik davet uygunluğu. <c>OwnerPortal.Invite</c>
+    /// (Sekreter, Veteriner, yöneticiler) ya da <c>OwnerPortal.Manage</c> yeter; iptal, kapatma ve toplu davet yalnız <c>Manage</c>.
+    /// </summary>
+    public const string OwnerPortalInviteAccess = "OwnerPortal_InviteAccess";
 }
