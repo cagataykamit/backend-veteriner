@@ -67,6 +67,8 @@ Kiracı ayarıdır (klinik başına değil). Bir hatırlatma ancak hem kendi ana
 
 Kural domain'de tek yerdedir (`TenantReminderSettings.SendsAppointmentReminders` / `SendsVaccinationReminders`). Kliniğin otomatik hatırlatıcı kuralları (TIER-003, "uzun süredir gelmeyen" vb.) bu alana girmez.
 
+Aynı etkin değerler `GET/PUT /reminders/settings` yanıtında da döner (eklenen alanlar, mevcut alanlar değişmedi): `sendsAppointmentReminders`, `sendsVaccinationReminders`. Aşı kaydından sonraki "sahibine haber gitmeyecek" uyarısı bunu okur; hekim ve sekreter `Clinics.Read` taşımadığı için bu ucu değil `Reminders.Read` ile hatırlatma ayarını okur.
+
 ## 5) Hatalar
 
 | Kod | HTTP | Durum |
@@ -83,4 +85,4 @@ Klinik başına sabit sayıda tekil okuma: yedi ayar satırı, bir abonelik değ
 ## 7) Testler
 
 - Domain: `TenantReminderSettingsTests` (etkin hatırlatma: e-posta kanalı kapalıyken anahtar açık olsa da gitmez).
-- Entegrasyon: `ClinicFeatureStatusIntegrationTests` (yeni klinikte varsayılanlar; ayarlar açılınca alanlar değişir; site durum sırası: yok, taslak, yayında, geçici kapalı; `Reminders.Read` yoksa `reminders` null; başka kiracının kliniği 404).
+- Entegrasyon: `RemindersEndpointTests` (ayar yanıtındaki etkin değerler), `ClinicFeatureStatusIntegrationTests` (yeni klinikte varsayılanlar; ayarlar açılınca alanlar değişir; site durum sırası: yok, taslak, yayında, geçici kapalı; `Reminders.Read` yoksa `reminders` null; başka kiracının kliniği 404).

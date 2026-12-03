@@ -33,26 +33,10 @@ public sealed class GetReminderSettingsQueryHandler
                 "Kiracı bağlamı yok. JWT tenant_id veya sorgu tenantId gerekir.");
         }
 
-        var row = await _settingsRead.FirstOrDefaultAsync(new TenantReminderSettingsByTenantSpec(tenantId), ct);
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        if (row is null)
-        {
-            var defaults = TenantReminderSettings.CreateDefault(tenantId, utcNow);
-            return Result<ReminderSettingsDto>.Success(new ReminderSettingsDto(
-                defaults.AppointmentRemindersEnabled,
-                defaults.AppointmentReminderHoursBefore,
-                defaults.VaccinationRemindersEnabled,
-                defaults.VaccinationReminderDaysBefore,
-                defaults.EmailChannelEnabled,
-                null));
-        }
+        // Kayıt yoksa varsayılan (UpdatedAtUtc boş).
+        var row = await _settingsRead.FirstOrDefaultAsync(new TenantReminderSettingsByTenantSpec(tenantId), ct)
+                  ?? TenantReminderSettings.CreateDefault(tenantId, _timeProvider.GetUtcNow().UtcDateTime);
 
-        return Result<ReminderSettingsDto>.Success(new ReminderSettingsDto(
-            row.AppointmentRemindersEnabled,
-            row.AppointmentReminderHoursBefore,
-            row.VaccinationRemindersEnabled,
-            row.VaccinationReminderDaysBefore,
-            row.EmailChannelEnabled,
-            row.UpdatedAtUtc));
+        return Result<ReminderSettingsDto>.Success(ReminderSettingsDto.From(row));
     }
 }

@@ -68,12 +68,6 @@ public sealed class UpdateReminderSettingsCommandHandler
 
         await _settingsWrite.SaveChangesAsync(ct);
 
-        return Result<ReminderSettingsDto>.Success(new ReminderSettingsDto(
-            row.AppointmentRemindersEnabled,
-            row.AppointmentReminderHoursBefore,
-            row.VaccinationRemindersEnabled,
-            row.VaccinationReminderDaysBefore,
-            row.EmailChannelEnabled,
-            row.UpdatedAtUtc));
+        return Result<ReminderSettingsDto>.Success(ReminderSettingsDto.From(row));
     }
 }
