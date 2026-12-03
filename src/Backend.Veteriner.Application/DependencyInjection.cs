@@ -192,6 +192,11 @@ public static class DependencyInjection
         services.AddScoped<OwnerPortalBulkInvitePlanner>();
         services.AddScoped<OwnerPortalSessionIssuer>();
         services.AddScoped<OwnerPortalCodeService>();
+        // Sonucun hasta sahibiyle paylaşımı (PORTAL-012): sonuç çözümü, kart durumu, bildirim ve portal okuması.
+        services.AddScoped<OwnerPortal.ResultShares.OwnerResultSubjectResolver>();
+        services.AddScoped<OwnerPortal.ResultShares.OwnerResultShareStatusReader>();
+        services.AddScoped<OwnerPortal.ResultShares.OwnerResultSharedNotifier>();
+        services.AddScoped<OwnerPortal.ResultShares.PortalSharedResultReader>();
 
         // Dış API (TIER-009): anahtar doğrulama, kiracı bağlama ve paket kapısı.
         services.AddScoped<ExternalApiAccess>();

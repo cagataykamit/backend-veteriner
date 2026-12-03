@@ -785,7 +785,7 @@ Yanıt (üç yöntemde de **200**, aynı şekil):
 
 - `canShare`: sonuç paylaşılabilir (§15.1) **ve** kiracının paketinde portal var. Değilse `shareBlockedCode`: `OwnerResultShares.NotFinal` (lab sonuçlanmamış / kayıt iptal) ya da `Subscriptions.FeatureNotInPlan`. Paylaşılmış ama sonradan iptal edilmiş kayıtta `isShared: true`, `canShare: false` döner (portal göstermez; panel "paylaşımı kaldır" sunar).
 - `ownerPortalLinked`: hayvanın sahibinin (müşteri) aktif portal bağı var. `false` iken paylaşım yine kaydedilir; e-posta gitmez, sahip bağlandığında görür. Panel bunu ipucu olarak gösterir.
-- `PUT` gövdesi `{ "ownerNote": "…" | null }`. Paylaşır ya da paylaşılmışsa notu günceller. Hatalar: 409 `OwnerResultShares.NotFinal`, 403 `Subscriptions.FeatureNotInPlan`, 400 `Validation.FluentValidation` (`ownerNote` > 1000). Abonelik salt okunurken yazma kapısı uygulanır.
+- `PUT` gövdesi `{ "ownerNote": "…" | null }`. Paylaşır ya da paylaşılmışsa notu günceller. Hatalar: 409 `OwnerResultShares.NotFinal`, 409 `OwnerResultShares.ConcurrencyConflict` (aynı sonuç için eşzamanlı ilk paylaşım; yeniden deneyin), 403 `Subscriptions.FeatureNotInPlan`, 400 `Validation.FluentValidation` (`ownerNote` > 1000). Abonelik salt okunurken yazma kapısı uygulanır.
 - `DELETE`: paylaşımı kaldırır; zaten paylaşılmamışsa değişiklik yapmaz (200). Abonelik salt okunurken de çalışır (sahibin göreceği veriyi kısmak güvenli taraftır; bağ kapatma ile aynı).
 - Denetim: `OwnerResultShare.Share`, `OwnerResultShare.Unshare`; hedef `Kind=…;ResultId=…`. `ownerNote` denetim yükünde maskelenir (serbest metin, `***`).
 
@@ -806,7 +806,7 @@ Ortak kurallar §6 ile aynıdır: `PortalOwner` politikası, `portal` hız sın�
 | `GET /api/portal/v1/links/{linkId}/pets/{petId}/results/imaging/{resultId}` | `Portal.Read.ImagingResult` |
 | `GET /api/portal/v1/links/{linkId}/pets/{petId}/results/{kind}/{resultId}/files/{fileId}/content[?download=true]` | `Portal.Read.ResultFile` |
 
-Denetim hedefi `OwnerAccountId=…;LinkId=…;PetId=…[;ResultId=…][;FileId=…]`, `ActorUserId` boş; yanıt içeriği yazılmaz. Dosya akışı da denetime yazılır (personel akışından farklı olarak; K4 "her okuma").
+Denetim hedefi `OwnerAccountId=…;LinkId=…;PetId=…[;ResultId=…]`, dosyada `OwnerAccountId=…;LinkId=…;ResultId=…;FileId=…` (hedef sütunu 200 karakter; hayvan sonuçtan türetilir), `ActorUserId` boş; yanıt içeriği yazılmaz. Dosya akışı da denetime yazılır (personel akışından farklı olarak; K4 "her okuma").
 
 **Liste** — en yeni önce (lab `resultDateUtc`, görüntüleme `performedAtUtc`), sayfalama yok (hayvan başına küçük liste; en çok 100):
 
