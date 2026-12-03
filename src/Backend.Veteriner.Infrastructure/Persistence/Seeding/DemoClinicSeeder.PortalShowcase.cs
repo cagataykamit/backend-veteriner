@@ -112,11 +112,16 @@ public sealed partial class DemoClinicSeeder
 
         var codes = new[] { "MIXED_CAT", "RABIES", "INTERNAL_PARASITE" };
         var definitions = await _db.VaccineDefinitions.Where(d => d.TenantId == null && codes.Contains(d.Code)).ToListAsync(ct);
+        // Örnek veri üreteci Pamuk'a rastgele bir planlı rapel vermiş olabilir; aynı aşı ikinci kez "yaklaşan" görünmesin.
+        var alreadyScheduled = await _db.Vaccinations
+            .Where(v => v.PetId == pamuk.Id && v.Status == VaccinationStatus.Scheduled)
+            .Select(v => v.VaccineDefinitionId)
+            .ToListAsync(ct);
         var vaccinations = 0;
         void Add(string code, VaccinationStatus status, Guid? examinationId, DateTime? appliedAtUtc, DateTime? dueAtUtc, string note)
         {
             var definition = definitions.FirstOrDefault(d => d.Code == code);
-            if (definition is null)
+            if (definition is null || (status == VaccinationStatus.Scheduled && alreadyScheduled.Contains(definition.Id)))
                 return;
             _db.Vaccinations.Add(new Vaccination(ctx.TenantId, pamuk.Id, ctx.Clinic.Id, examinationId, definition.Id, definition.Name, status,
                 appliedAtUtc, dueAtUtc, Tag(note), ctx.NowUtc));
@@ -142,7 +147,7 @@ public sealed partial class DemoClinicSeeder
             PaymentProjectionSnapshotFactory.Create(partial, owner.FullName, ctx.Clinic.Name, karamel.Name)), ct);
 
         await _db.SaveChangesAsync(ct);
-        return $"Portal vitrini ({owner.FullName}): Pamuk {vaccinations} aşı kaydı (1 gecikmiş), 3 randevu (1 iptal), 2 ödeme; açık bakiye 1.850 TL.";
+        return $"Portal vitrini ({owner.FullName}): Pamuk {vaccinations} aşı kaydı (1 gecikmiş), 3 randevu (1 iptal), 2 ödeme; tetkiklerden 1.850 TL açık kaldı.";
     }
 
     /// <summary>Ücret + ona tahsis edilen ödeme (<paramref name="paidAmount"/> ücretten azsa kalan açık bakiyedir).</summary>
