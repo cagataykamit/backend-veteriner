@@ -30,6 +30,12 @@ public enum OwnerNotificationType
     /// Bekleme listesi teklifi: boşalan saat (TIER-018). Hizmet iletisidir, ticari değildir (ADR-046); hatırlatma tercihine uyar.
     /// </summary>
     WaitlistOffer = 16,
+
+    /// <summary>
+    /// Hekim lab sonucunu ya da görüntüleme kaydını portalda paylaştı (PORTAL-012). İşlemsel iletidir; metinde sonuç içeriği yoktur,
+    /// yalnız hayvan adı ve portal bağlantısı.
+    /// </summary>
+    ResultShared = 17,
 }
 
 /// <summary>Bildirim kategorisi: kanal kuralını belirler.</summary>

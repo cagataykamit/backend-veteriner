@@ -305,7 +305,7 @@ Ortak kurallar:
 - Genel arama/liste ucu yoktur; yalnız bağ ve hayvan kimliğiyle erişim.
 - Başka hesabın, kapalı ya da pasif kiracıdaki bağ: **404** `Portal.Links.NotFound`. Bağın müşterisine ait olmayan (başka müşterinin/kiracının ya da hiç olmayan) hayvan: **404** `Portal.Pets.NotFound`. İkisi de sebebini ayırt etmez.
 - **Okuma denetim kaydı:** her istek (başarılı veya değil) `AuditLogs`'a yazılır: eylem `Portal.Read.*` (tablo aşağıda), hedef `OwnerAccountId=…;LinkId=…[;PetId=…]`, `ActorUserId` boş. `RequestPayload` yalnız istek parametreleridir (kimlikler, `scope`, `page`, `pageSize`); **yanıt içeriği yazılmaz** (K4).
-- **Ayrı DTO:** personel DTO'ları kullanılmaz. Şu alanlar **hiçbir yanıtta yoktur**: `tenantId`, `rowVersion`/`mutationSequence`, kullanıcı kimlikleri (`createdByUserId` vb.), not alanları (`notes`, hayvan uyarı notu, iptal/gelmedi gerekçesi, ödeme notu), muayene/lab/görüntü/reçete/tedavi verisi, ücret kalemi ve açıklaması.
+- **Ayrı DTO:** personel DTO'ları kullanılmaz. Şu alanlar **hiçbir yanıtta yoktur**: `tenantId`, `rowVersion`/`mutationSequence`, kullanıcı kimlikleri (`createdByUserId` vb.), not alanları (`notes`, hayvan uyarı notu, iptal/gelmedi gerekçesi, ödeme notu), muayene/reçete/tedavi verisi, ücret kalemi ve açıklaması. Lab ve görüntüleme yalnız hekim paylaşınca, yalnız §15 alanlarıyla döner (AK-8 eki, 2026-12-03); muayene notu hiçbir uçta yoktur.
 - Enum alanları metin. Tarih-saat alanları (`…Utc`) UTC'dir; veritabanından okunduğu için personel API'leriyle aynı biçimde **`Z` soneki olmadan** döner (ör. `2026-10-19T05:48:39.0565737`), istemci UTC kabul eder. Takvim tarihi `yyyy-MM-dd`, saat `HH:mm:ss`. Tutarlar sayı, iki ondalık.
 - Örnek yanıtlar entegrasyon testindeki gerçek yanıtlardan alınmıştır (kimlikler kısaltıldı).
 - **Vefat:** vefat eden hayvan listede `status: "Deceased"` ile görünür; aşı geçmişi döner, **yaklaşan/gecikmiş aşı listesi boştur** (ADR-028 kuralı: vefat eden hastanın aşısı ne gecikmiş ne yaklaşan sayılır; `Pet.ReceivesCare`, ADR-020 S5 / ADR-025).
@@ -480,6 +480,7 @@ Yalnız tutar/durum (AK-9); online ödeme yok. **Bağın kliniğiyle sınırlıd
 | GET/PUT | `/api/portal/v1/links/{linkId}/reminder-preferences` | A (APPT-014) | Portal |
 | GET | `/api/portal/v1/links/{linkId}/clinic`, `/pets`, `/pets/{petId}`, `/appointments`, `/pets/{petId}/vaccinations`, `/balance`, `/payments` | B | Portal |
 | GET | `/api/portal/v1/links/{linkId}/pets/{petId}/prescriptions`, `/treatments` | v1 | Portal |
+| GET | `/api/portal/v1/links/{linkId}/pets/{petId}/results`, `…/results/lab/{resultId}`, `…/results/imaging/{resultId}`, `…/results/{kind}/{resultId}/files/{fileId}/content` | §15 (PORTAL-012) | Portal |
 
 ## 8) Yapılandırma (`OwnerPortal` bölümü)
 
@@ -738,3 +739,121 @@ Tablo `OwnerPushDevices`: `Id`, `OwnerAccountId` (FK, hesap silinince cascade), 
 ### 6.4 Bakım ve taburcu talimatları (2026-11-30, süreç denetimi bulgu 41)
 
 `GET /api/portal/v1/links/{linkId}/pets/{petId}/care-instructions` → `PortalCareInstructionDto[]` (`id`, `text`, `createdAtUtc`, `updatedAtUtc`, `hospitalizationAdmittedAtUtc`, `hospitalizationDischargedAtUtc`). Bağın müşterisinin hayvanı değilse `404 Portal.Pets.NotFound`. En yeni önce, en çok 20; iptal edilmiş yatışın talimatı dönmez. Oluşturan kullanıcı ve kayıt sürümü dönmez.
+
+---
+
+# PORTAL-012 eki — lab sonucu ve görüntüleme kaydı (ADR-031 AK-8 eki, 2026-12-03) — dal `feature/portal-sonuclar`
+
+Migration: **`AddOwnerResultShares`** (`OwnerResultShares` tablosu). Yalnız ayrı yerel deneme veritabanında denendi; paylaşılan/canlı veritabanına uygulanmadı. Yeni izin yok (panel uçları mevcut `LabResults.*` / `Imaging.*` izinlerini kullanır), seed gerekmez.
+
+## 15) Sonuç paylaşımı
+
+Kullanıcı kararı (2026-12-03, AK-8 eki): lab sonucu ve görüntüleme kaydı **hekim paylaşınca** portalda görünür; muayene notu gizli kalır. Sonuç kendiliğinden yayınlanmaz.
+
+### 15.1 Model ve kurallar (tek yer: `Domain/OwnerPortal/OwnerResultShare`)
+
+Tablo `OwnerResultShares` (kiracı): `Id`, `TenantId`, `ClinicId` (sonucun kliniği), `PetId`, `Kind` (`LabResult` = 1, `ImagingRecord` = 2), `ResultId`, `IsShared`, `OwnerNote nvarchar(1000)?`, `SharedAtUtc?`, `SharedByUserId?`, `UnsharedAtUtc?`, `UnsharedByUserId?`, `CreatedAtUtc`, `UpdatedAtUtc?`, `RowVersion`. Sonuç başına tek satır: benzersiz indeks `(TenantId, Kind, ResultId)`; portal okuması için indeks `(TenantId, PetId, IsShared)`.
+
+| Kural | Değer |
+|---|---|
+| Varsayılan | Paylaşılmamış (satır yok = paylaşılmamış) |
+| Paylaşılabilir sonuç | Lab: `status = Resulted` (istenmiş/iptal edilmiş paylaşılamaz). Görüntüleme: `status = Active`. Kural tek yerde: `LabResult.IsShareableWithOwner`, `ImagingRecord.IsShareableWithOwner` (sorgu ifadeleri aynı adla) |
+| Paylaşımdan sonra iptal | Kayıt iptal edilirse paylaşım satırı değişmez ama portal **göstermez** (portal sorgusu paylaşılabilirlik kuralını her okumada uygular); dosyaları zaten `Deleted` olur |
+| Hekim notu (`ownerNote`) | İsteğe bağlı, en çok 1000 karakter, boş metin `null`. Portalda görünen **tek** hekim metnidir. Paylaşımı kaldırınca not kalır (yeniden paylaşırken düzenlenir) |
+| Geri alma | "Paylaşımı kaldır" sonucu portaldan hemen düşürür; satır silinmez, `UnsharedAtUtc/UnsharedByUserId` yazılır. Yeniden paylaşım aynı satırı açar |
+| Portala çıkmayan alanlar | Lab: `interpretation` (hekim yorumu), `notes`, istem bilgisi, iptal gerekçesi, kullanıcı kimlikleri, trend. Görüntüleme: `description`, `clinicalNote`, muayene bağı, kullanıcı kimlikleri. Muayene notu hiçbir uçta yoktur |
+
+### 15.2 Klinik paneli uçları
+
+Personel JWT; klinik kapsamı lab/görüntüleme detayıyla aynıdır (kiracı + aktif klinik bağlamı + klinik ataması; kapsam dışı kayıt sahibinin `NotFound` kodu, varlık sızdırılmaz).
+
+| Yöntem | Yol | İzin |
+|---|---|---|
+| GET | `/api/v1/lab-results/{id}/owner-share` | `LabResults.Read` |
+| PUT | `/api/v1/lab-results/{id}/owner-share` | `LabResults.Update` |
+| DELETE | `/api/v1/lab-results/{id}/owner-share` | `LabResults.Update` |
+| GET | `/api/v1/imaging-records/{id}/owner-share` | `Imaging.Read` |
+| PUT | `/api/v1/imaging-records/{id}/owner-share` | `Imaging.Update` |
+| DELETE | `/api/v1/imaging-records/{id}/owner-share` | `Imaging.Update` |
+
+Yanıt (üç yöntemde de **200**, aynı şekil):
+
+```json
+{ "isShared": true, "ownerNote": "Değerler normal, kontrol gerekmiyor.", "sharedAtUtc": "2026-12-03T09:12:00",
+  "canShare": true, "shareBlockedCode": null, "ownerPortalLinked": true }
+```
+
+- `canShare`: sonuç paylaşılabilir (§15.1) **ve** kiracının paketinde portal var. Değilse `shareBlockedCode`: `OwnerResultShares.NotFinal` (lab sonuçlanmamış / kayıt iptal) ya da `Subscriptions.FeatureNotInPlan`. Paylaşılmış ama sonradan iptal edilmiş kayıtta `isShared: true`, `canShare: false` döner (portal göstermez; panel "paylaşımı kaldır" sunar).
+- `ownerPortalLinked`: hayvanın sahibinin (müşteri) aktif portal bağı var. `false` iken paylaşım yine kaydedilir; e-posta gitmez, sahip bağlandığında görür. Panel bunu ipucu olarak gösterir.
+- `PUT` gövdesi `{ "ownerNote": "…" | null }`. Paylaşır ya da paylaşılmışsa notu günceller. Hatalar: 409 `OwnerResultShares.NotFinal`, 409 `OwnerResultShares.ConcurrencyConflict` (aynı sonuç için eşzamanlı ilk paylaşım; yeniden deneyin), 403 `Subscriptions.FeatureNotInPlan`, 400 `Validation.FluentValidation` (`ownerNote` > 1000). Abonelik salt okunurken yazma kapısı uygulanır.
+- `DELETE`: paylaşımı kaldırır; zaten paylaşılmamışsa değişiklik yapmaz (200). Abonelik salt okunurken de çalışır (sahibin göreceği veriyi kısmak güvenli taraftır; bağ kapatma ile aynı).
+- Denetim: `OwnerResultShare.Share`, `OwnerResultShare.Unshare`; hedef `Kind=…;ResultId=…`. `ownerNote` denetim yükünde maskelenir (serbest metin, `***`).
+
+### 15.3 Bildirim
+
+Paylaşılmamış → paylaşılmış geçişinde (ilk paylaşım ya da kaldırıldıktan sonra yeniden paylaşım; not güncellemesinde değil) `OwnerNotificationType.ResultShared = 17` (kategori `Transactional`: e-posta her zaman; push tercihle; WhatsApp yok, §13) dağıtıcıdan geçer ve paylaşım kaydıyla **aynı commit'te** outbox'a yazılır. Gönderim koşulları (biri yoksa sessizce gitmez, paylaşım yine kaydedilir): müşterinin aktif portal bağı, hesap aktif ve e-postası dolu, bağın kliniğinde portal açık (§12).
+
+- Konu: `{klinik}: {hayvan} için yeni sonuç paylaşıldı`. Gövde: klinik adı, hayvan adı ve portal bağlantısı `{PortalRoot}/pets/{petId}` (§4.2 kök kuralı). **Sonuç içeriği, test adı, değer, dosya ve hekim notu e-postada yoktur.** Push: başlık `{hayvan} için yeni sonuç`, gövde `Görmek için portalı açın.`
+
+### 15.4 Portal uçları
+
+Ortak kurallar §6 ile aynıdır: `PortalOwner` politikası, `portal` hız sınırı, `ResolveLinkAsync` (bağ + kiracı + klinik portalı + paket kapısı) ve `PortalPetOfClientSpec` (hayvan bağın müşterisinin; değilse 404 `Portal.Pets.NotFound`). Hayvanın kiracıdaki **tüm kliniklerindeki** paylaşılmış sonuçları döner (aşı ve randevu ile aynı; müşteri kiracı düzeyindedir). Paylaşılmamış, paylaşımı kaldırılmış, başka hayvanın ya da paylaşılabilirlik kuralını yitirmiş (iptal) sonuç: **404** `Portal.Results.NotFound` (sebep ayırt edilmez).
+
+| Uç | Denetim eylemi |
+|---|---|
+| `GET /api/portal/v1/links/{linkId}/pets/{petId}/results` | `Portal.Read.Results` |
+| `GET /api/portal/v1/links/{linkId}/pets/{petId}/results/lab/{resultId}` | `Portal.Read.LabResult` |
+| `GET /api/portal/v1/links/{linkId}/pets/{petId}/results/imaging/{resultId}` | `Portal.Read.ImagingResult` |
+| `GET /api/portal/v1/links/{linkId}/pets/{petId}/results/{kind}/{resultId}/files/{fileId}/content[?download=true]` | `Portal.Read.ResultFile` |
+
+Denetim hedefi `OwnerAccountId=…;LinkId=…;PetId=…[;ResultId=…]`, dosyada `OwnerAccountId=…;LinkId=…;ResultId=…;FileId=…` (hedef sütunu 200 karakter; hayvan sonuçtan türetilir), `ActorUserId` boş; yanıt içeriği yazılmaz. Dosya akışı da denetime yazılır (personel akışından farklı olarak; K4 "her okuma").
+
+**Liste** — en yeni önce (lab `resultDateUtc`, görüntüleme `performedAtUtc`), sayfalama yok (hayvan başına küçük liste; en çok 100):
+
+```json
+[
+  { "resultId": "…", "kind": "Lab", "dateUtc": "2026-12-02T08:30:00", "title": "Hemogram", "modality": null,
+    "outOfRangeCount": 2, "fileCount": 1, "hasOwnerNote": true, "sharedAtUtc": "2026-12-03T09:12:00" },
+  { "resultId": "…", "kind": "Imaging", "dateUtc": "2026-11-28T10:00:00", "title": "Röntgen", "modality": "XRay",
+    "outOfRangeCount": 0, "fileCount": 2, "hasOwnerNote": false, "sharedAtUtc": "2026-11-28T12:00:00" }
+]
+```
+
+- `kind`: `Lab` | `Imaging`. `title`: lab test adı; görüntülemede türün Türkçe adı (`ImagingModalityLabels`). `modality` yalnız görüntülemede (`XRay`, `Ultrasound`, `CT`, `MRI`, `Endoscopy`, `ClinicalPhoto`, `Other`). `outOfRangeCount`: lab değer satırlarında düşük/yüksek işaretli satır sayısı (görüntülemede 0). `fileCount`: hazır (`Ready`) dosya sayısı.
+
+**Lab detayı**:
+
+```json
+{ "resultId": "…", "testName": "Hemogram", "resultDateUtc": "2026-12-02T08:30:00", "clinicName": "Merkez",
+  "resultText": null, "ownerNote": "Değerler normal, kontrol gerekmiyor.", "sharedAtUtc": "…",
+  "lines": [ { "parameterName": "WBC", "value": 18.2, "unit": "10^9/L", "referenceLow": 6.0, "referenceHigh": 17.0, "flag": "High" } ],
+  "files": [ { "fileId": "…", "fileName": "hemogram.pdf", "contentType": "application/pdf", "kind": "Pdf", "sizeBytes": 182211 } ] }
+```
+
+- `lines` sıra numarasına göre; `flag` `Low` | `Normal` | `High` | `null` (sınır yoksa). İşaret sunucuda tek kuralla hesaplanır (`LabResultLine.Evaluate`), istemci yeniden hesaplamaz; tanı değildir.
+- `resultText`: laboratuvarın serbest metin sonucu (ör. "Negatif"); yoksa `null`.
+
+**Görüntüleme detayı**:
+
+```json
+{ "resultId": "…", "modality": "XRay", "title": "Röntgen", "performedAtUtc": "2026-11-28T10:00:00", "clinicName": "Merkez",
+  "ownerNote": "Kırık yok.", "sharedAtUtc": "…",
+  "files": [ { "fileId": "…", "fileName": "toraks-lateral.jpg", "contentType": "image/jpeg", "kind": "Image", "sizeBytes": 1832211 } ] }
+```
+
+**Dosya akışı**: `{kind}` = `lab` | `imaging`. Dosya, rotadaki paylaşılmış sonuca ait ve `Ready` olmalıdır; değilse 404 `Files.NotFound` (sonuç kuralı önce: 404 `Portal.Results.NotFound`). Başlıklar personel akışıyla aynıdır (IMAGING_API_CONTRACT §2): sabit `Content-Type`, `nosniff`, `Cache-Control: private, no-store`, `inline` ya da `?download=true` ile `attachment`, ad `filename*`. İstemci dosyayı Bearer ile blob olarak alır (görsel ve PDF önizleme); imzalı URL yoktur.
+
+| Kod | HTTP | Durum |
+|---|---|---|
+| `Portal.Links.NotFound` | 404 | §6.7 |
+| `Portal.Pets.NotFound` | 404 | Hayvan bağın müşterisinin değil |
+| `Portal.Results.NotFound` | 404 | Sonuç yok, paylaşılmamış, başka hayvanın ya da iptal |
+| `Files.NotFound` | 404 | Dosya bu sonucun değil ya da hazır değil |
+| `Files.StorageUnavailable` | 503 | Dosya deposu yok |
+
+### 15.5 Uç tablosu eki
+
+| Yöntem | Yol | Kimlik |
+|---|---|---|
+| GET/PUT/DELETE | `/api/v1/lab-results/{id}/owner-share`, `/api/v1/imaging-records/{id}/owner-share` | Personel + `LabResults.*` / `Imaging.*` |
+| GET | `/api/portal/v1/links/{linkId}/pets/{petId}/results`, `…/results/lab/{resultId}`, `…/results/imaging/{resultId}`, `…/results/{kind}/{resultId}/files/{fileId}/content` | Portal |

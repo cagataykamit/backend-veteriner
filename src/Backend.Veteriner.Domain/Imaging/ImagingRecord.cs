@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Backend.Veteriner.Domain.Shared;
 
 namespace Backend.Veteriner.Domain.Imaging;
@@ -37,6 +38,16 @@ public sealed class ImagingRecord : AggregateRoot, IClinicScoped, ITenantOwned
 
     /// <summary>SQL Server rowversion — eşzamanlı güncelleme için.</summary>
     public byte[] RowVersion { get; private set; } = default!;
+
+    /// <summary>
+    /// Hasta sahibiyle paylaşılabilir mi (ADR-031 AK-8 eki, PORTAL-012; tek kural): iptal edilmemiş kayıt. Paylaşıldıktan sonra iptal
+    /// edilen kayıt portalda görünmez. Sorgularda bu ifade, bellekte <see cref="ShareableWithOwner"/> kullanılır.
+    /// </summary>
+    public static readonly Expression<Func<ImagingRecord, bool>> IsShareableWithOwner = r => r.Status == ImagingRecordStatus.Active;
+
+    private static readonly Func<ImagingRecord, bool> IsShareableWithOwnerCompiled = IsShareableWithOwner.Compile();
+
+    public bool ShareableWithOwner => IsShareableWithOwnerCompiled(this);
 
     private ImagingRecord() { }
 

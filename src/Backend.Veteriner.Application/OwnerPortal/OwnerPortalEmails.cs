@@ -96,6 +96,25 @@ public static class OwnerPortalEmails
             .AppendLine("Vetinity")
             .ToString());
 
+    /// <summary>
+    /// Hekim sonucu portalda paylaştı (PORTAL-012): klinik ve hayvan adı, portal bağlantısı. Test adı, değer, dosya ve hekim notu
+    /// e-postaya yazılmaz; sahip sonucu oturum açarak portalda görür.
+    /// </summary>
+    public static Message ResultShared(string clinicName, string petName, string portalUrl) => new(
+        $"{clinicName}: {petName} için yeni sonuç paylaşıldı",
+        new StringBuilder()
+            .AppendLine("Merhaba,")
+            .AppendLine()
+            .AppendLine($"{clinicName}, {petName} için yeni bir sonucu hasta sahibi portalında sizinle paylaştı.")
+            .AppendLine()
+            .AppendLine("Sonucu görmek için portala giriş yapın:")
+            .AppendLine(portalUrl)
+            .AppendLine()
+            .AppendLine("Sonuçla ilgili sorularınız için kliniğinize başvurabilirsiniz.")
+            .AppendLine()
+            .AppendLine("Vetinity")
+            .ToString());
+
     public static string DataRequestTypeLabel(OwnerDataRequestType type) => type switch
     {
         OwnerDataRequestType.Access => "Verilerime erişim",

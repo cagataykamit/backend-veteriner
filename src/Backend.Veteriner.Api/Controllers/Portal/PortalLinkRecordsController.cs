@@ -13,6 +13,7 @@ using Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalPayments;
 using Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalPet;
 using Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalPets;
 using Backend.Veteriner.Application.OwnerPortal.Queries.GetPortalPetVaccinations;
+using Backend.Veteriner.Application.OwnerPortal.ResultShares;
 using Backend.Veteriner.Domain.Shared;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
@@ -76,6 +77,61 @@ public sealed class PortalLinkRecordsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public Task<IActionResult> GetPetCareInstructions([FromRoute] Guid linkId, [FromRoute] Guid petId, CancellationToken ct)
         => SendAsync(ownerAccountId => new GetPortalPetCareInstructionsQuery(ownerAccountId, linkId, petId), ct);
+
+    /// <summary>Hekimin paylaştığı lab ve görüntüleme sonuçları, en yeni önce (ADR-031 AK-8 eki; sözleşme §15.4).</summary>
+    [HttpGet("pets/{petId:guid}/results")]
+    [ProducesResponseType(typeof(IReadOnlyList<PortalResultListItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetPetResults([FromRoute] Guid linkId, [FromRoute] Guid petId, CancellationToken ct)
+        => SendAsync(ownerAccountId => new GetPortalPetResultsQuery(ownerAccountId, linkId, petId), ct);
+
+    /// <summary>Paylaşılmış lab sonucu: değerler, referans aralığı ve işaret, hekim notu, dosyalar.</summary>
+    [HttpGet("pets/{petId:guid}/results/lab/{resultId:guid}")]
+    [ProducesResponseType(typeof(PortalLabResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetLabResult([FromRoute] Guid linkId, [FromRoute] Guid petId, [FromRoute] Guid resultId, CancellationToken ct)
+        => SendAsync(ownerAccountId => new GetPortalLabResultQuery(ownerAccountId, linkId, petId, resultId), ct);
+
+    /// <summary>Paylaşılmış görüntüleme kaydı: tür, tarih, hekim notu, dosyalar.</summary>
+    [HttpGet("pets/{petId:guid}/results/imaging/{resultId:guid}")]
+    [ProducesResponseType(typeof(PortalImagingResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetImagingResult([FromRoute] Guid linkId, [FromRoute] Guid petId, [FromRoute] Guid resultId, CancellationToken ct)
+        => SendAsync(ownerAccountId => new GetPortalImagingResultQuery(ownerAccountId, linkId, petId, resultId), ct);
+
+    /// <summary>Paylaşılmış sonucun dosyası (Bearer ile blob). <c>{kind}</c> = <c>lab</c> | <c>imaging</c>; <c>download=true</c> → <c>attachment</c>.</summary>
+    [HttpGet("pets/{petId:guid}/results/{kind}/{resultId:guid}/files/{fileId:guid}/content")]
+    [Produces("application/octet-stream", "application/problem+json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetResultFileContent(
+        [FromRoute] Guid linkId,
+        [FromRoute] Guid petId,
+        [FromRoute] string kind,
+        [FromRoute] Guid resultId,
+        [FromRoute] Guid fileId,
+        [FromQuery] bool download = false,
+        CancellationToken ct = default)
+    {
+        if (!this.TryGetOwnerAccountId(out var ownerAccountId, out var problem))
+            return problem!;
+
+        // Bilinmeyen tür sorguda bulunamayan sonuçla aynı 404'ü alır ve o istek de denetime yazılır.
+        var resultKind = kind.ToLowerInvariant() switch
+        {
+            "lab" => PortalResultKind.Lab,
+            "imaging" => PortalResultKind.Imaging,
+            _ => default,
+        };
+
+        var result = await _mediator.Send(
+            new GetPortalResultFileContentQuery(ownerAccountId, linkId, petId, resultKind, resultId, fileId), ct);
+        return result.ToFileResult(this, download);
+    }
 
     /// <summary>Randevular: <c>scope=upcoming</c> (varsayılan) veya <c>past</c> (son 12 ay; <c>includeOlder=true</c> ile tamamı).</summary>
     [HttpGet("appointments")]

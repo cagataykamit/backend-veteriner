@@ -120,6 +120,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
         var other = 0;
         await scope.ReminderLogs.ExecuteDeleteAsync(ct);
         await scope.StoredFiles.ExecuteDeleteAsync(ct);
+        await scope.OwnerResultShares.ExecuteDeleteAsync(ct);
         await scope.PaymentAllocations.ExecuteDeleteAsync(ct);
         await scope.SaleLines.ExecuteDeleteAsync(ct);
         other += await scope.Sales.ExecuteDeleteAsync(ct);
@@ -332,6 +333,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
         public IQueryable<StoredFile> StoredFiles => db.StoredFiles.Where(x => x.TenantId == TenantId
             && ((x.OwnerType == StoredFileOwnerType.ImagingRecord && ImagingRecords.Select(i => i.Id).Contains(x.OwnerId))
                 || (x.OwnerType == StoredFileOwnerType.LabResult && LabResults.Select(l => l.Id).Contains(x.OwnerId))));
+        public IQueryable<OwnerResultShare> OwnerResultShares => db.OwnerResultShares.Where(x => x.TenantId == TenantId && PetIds.Contains(x.PetId));
         public IQueryable<ReminderDispatchLog> ReminderLogs => db.ReminderDispatchLogs.Where(x => x.TenantId == TenantId
             && ((x.SourceEntityType == ReminderSourceEntityType.Appointment && Appointments.Select(a => a.Id).Contains(x.SourceEntityId))
                 || (x.SourceEntityType == ReminderSourceEntityType.Vaccination && Vaccinations.Select(v => v.Id).Contains(x.SourceEntityId))

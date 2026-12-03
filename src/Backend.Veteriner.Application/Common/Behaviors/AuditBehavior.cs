@@ -61,7 +61,10 @@ public sealed class AuditBehavior<TRequest, TResponse> : IPipelineBehavior<TRequ
     /// </summary>
     private static readonly HashSet<string> FreeTextPayloadKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Notes"
+        "Notes",
+
+        // Sonuç paylaşımında hekimin sahibe yazdığı not (PORTAL-012): sağlık bilgisi taşır.
+        "OwnerNote"
     };
 
     private readonly IClientContext _client;

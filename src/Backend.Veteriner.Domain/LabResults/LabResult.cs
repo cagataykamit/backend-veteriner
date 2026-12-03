@@ -68,6 +68,17 @@ public sealed class LabResult : AggregateRoot, IClinicScoped, ITenantOwned
     /// <summary>Durum makinesine girmeyen türetilmiş bayrak; kural <see cref="IsAwaitingInterpretation"/>.</summary>
     public bool AwaitingInterpretation => IsAwaitingInterpretationCompiled(this);
 
+    /// <summary>
+    /// Hasta sahibiyle paylaşılabilir mi (ADR-031 AK-8 eki, PORTAL-012; tek kural): yalnız sonuçlanmış kayıt. İstenmiş (sonuçsuz) ve
+    /// iptal edilmiş kayıt paylaşılamaz; paylaşıldıktan sonra iptal edilen kayıt portalda görünmez. Sorgularda bu ifade, bellekte
+    /// <see cref="ShareableWithOwner"/> kullanılır.
+    /// </summary>
+    public static readonly Expression<Func<LabResult, bool>> IsShareableWithOwner = l => l.Status == LabResultStatus.Resulted;
+
+    private static readonly Func<LabResult, bool> IsShareableWithOwnerCompiled = IsShareableWithOwner.Compile();
+
+    public bool ShareableWithOwner => IsShareableWithOwnerCompiled(this);
+
     private LabResult() { }
 
     /// <summary>

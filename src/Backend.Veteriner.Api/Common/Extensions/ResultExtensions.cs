@@ -294,7 +294,9 @@ public static class ResultExtensions
 
         if (normalized is "portal.datarequests.toomanyopen" or "portalinbox.invalidstatustransition"
             or "ownerportal.clinicportaldisabled" or "clients.remindersoptedout" or "clients.whatsappphoneinvalid"
-            or "reminders.whatsappautosent")
+            or "reminders.whatsappautosent"
+            // Sonuç paylaşımı (PORTAL-012): sonuç kesinleşmemiş ya da iptal edilmiş.
+            or "ownerresultshares.notfinal")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
