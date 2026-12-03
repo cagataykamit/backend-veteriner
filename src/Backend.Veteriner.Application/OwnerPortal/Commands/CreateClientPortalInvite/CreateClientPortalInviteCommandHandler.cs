@@ -40,8 +40,7 @@ public sealed class CreateClientPortalInviteCommandHandler
             return Result<ClientPortalInviteDto>.Failure(clinic.Error);
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var mode = request.ReplacePending ? OwnerPortalInviteMode.ReplacePending : OwnerPortalInviteMode.SkipIfPending;
-        var invite = await _issuer.InviteClientAsync(scope.UserId, clinic.Value!, scope.Client, mode, utcNow, ct);
+        var invite = await _issuer.InviteClientAsync(scope.UserId, clinic.Value!, scope.Client, utcNow, ct);
         if (!invite.IsSuccess)
             return Result<ClientPortalInviteDto>.Failure(invite.Error);
 

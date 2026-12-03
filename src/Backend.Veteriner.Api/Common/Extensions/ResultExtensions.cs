@@ -203,7 +203,7 @@ public static class ResultExtensions
         // açmasını engeller (APPT-014).
         if (normalized is "clients.reminderskvkkdeclined"
             or "ownerportal.clientoptedout" or "ownerportal.clientemailmissing" or "ownerportal.clientnotinvitable"
-            or "ownerportal.alreadylinked" or "ownerportal.invitepending" or "ownerportal.invitenotpending" or "ownerportal.linkalreadyclosed"
+            or "ownerportal.alreadylinked" or "ownerportal.invitenotpending" or "ownerportal.linkalreadyclosed"
             or "portal.invites.passwordalreadyset")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");

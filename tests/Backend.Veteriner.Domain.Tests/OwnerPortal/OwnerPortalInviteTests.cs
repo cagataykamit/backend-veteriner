@@ -92,18 +92,27 @@ public sealed class OwnerPortalInviteTests
         => OwnerPortalInvitePolicy.CanInvite(Client.CreateWalkIn(TenantId, Now)).Error.Code
             .Should().Be("OwnerPortal.ClientNotInvitable");
 
-    /// <summary>Kullanıcı kuralı (2026-12-03): bağlı müşteriye hiçbir yoldan davet gitmez; bekleyen davet yalnız açık istekle yenilenir.</summary>
+    /// <summary>Kullanıcı kuralı (2026-12-03): personelin gönderdiği davet yalnız bağlı müşteride kapanır.</summary>
     [Theory]
-    [InlineData(true, false, OwnerPortalInviteMode.ReplacePending, "OwnerPortal.AlreadyLinked")]
-    [InlineData(true, true, OwnerPortalInviteMode.SkipIfPending, "OwnerPortal.AlreadyLinked")]
-    [InlineData(false, true, OwnerPortalInviteMode.SkipIfPending, "OwnerPortal.InvitePending")]
-    [InlineData(false, true, OwnerPortalInviteMode.ReplacePending, null)]
-    [InlineData(false, false, OwnerPortalInviteMode.SkipIfPending, null)]
-    public void New_Invite_Policy_Should_Respect_Link_And_Pending_Invite(
-        bool hasActiveLink, bool hasPending, OwnerPortalInviteMode mode, string? expectedCode)
+    [InlineData(true, "OwnerPortal.AlreadyLinked")]
+    [InlineData(false, null)]
+    public void Staff_Invite_Policy_Should_Only_Block_Linked_Client(bool hasActiveLink, string? expectedCode)
     {
-        var result = OwnerPortalInvitePolicy.CanSendNewInvite(
-            new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com"), hasActiveLink, hasPending, mode);
+        var result = OwnerPortalInvitePolicy.CanSendInvite(new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com"), hasActiveLink);
+
+        if (expectedCode is null)
+            result.IsSuccess.Should().BeTrue();
+        else
+            result.Error.Code.Should().Be(expectedCode);
+    }
+
+    /// <summary>Kullanıcı kuralı (2026-12-03): toplu davet yalnız hiç davet almamış, hiç bağlanmamış müşteriye gider.</summary>
+    [Theory]
+    [InlineData(true, "OwnerPortal.PreviouslyInvited")]
+    [InlineData(false, null)]
+    public void Bulk_Invite_Policy_Should_Skip_Client_With_Invite_Or_Link_History(bool hasHistory, string? expectedCode)
+    {
+        var result = OwnerPortalInvitePolicy.CanSendBulkInvite(new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com"), hasHistory);
 
         if (expectedCode is null)
             result.IsSuccess.Should().BeTrue();
@@ -112,13 +121,13 @@ public sealed class OwnerPortalInviteTests
     }
 
     [Fact]
-    public void New_Invite_Policy_Should_Apply_Client_Rule_First()
+    public void Invite_Policies_Should_Apply_Client_Rule_First()
     {
         var client = new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com");
         client.RecordKvkkConsent(KvkkConsentStatus.Declined, null, DateOnly.FromDateTime(Now), Guid.NewGuid(), null, null, Now);
 
-        OwnerPortalInvitePolicy.CanSendNewInvite(client, hasActiveLink: true, hasUsablePendingInvite: true, OwnerPortalInviteMode.SkipIfPending)
-            .Error.Code.Should().Be("OwnerPortal.ClientOptedOut");
+        OwnerPortalInvitePolicy.CanSendInvite(client, hasActiveLink: true).Error.Code.Should().Be("OwnerPortal.ClientOptedOut");
+        OwnerPortalInvitePolicy.CanSendBulkInvite(client, hasInviteOrLinkHistory: true).Error.Code.Should().Be("OwnerPortal.ClientOptedOut");
     }
 
     [Fact]

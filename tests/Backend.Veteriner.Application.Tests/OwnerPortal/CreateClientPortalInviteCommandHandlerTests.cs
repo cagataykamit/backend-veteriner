@@ -186,44 +186,31 @@ public sealed class CreateClientPortalInviteCommandHandlerTests
         _added.Should().ContainSingle();
     }
 
-    /// <summary>Kullanıcı kuralı (2026-12-03): kayıtla/etiketten gelen davet bekleyen davetin yerine geçmez.</summary>
+    /// <summary>Kullanıcı kuralı (2026-12-03): personelin gönderdiği davet süresi dolmuş bekleyen davetin de yerine geçer.</summary>
     [Fact]
-    public async Task Should_Not_Replace_Usable_Pending_Invite_When_Asked_To_Skip()
-    {
-        var previous = PendingInvite(OwnerPortalTestFixture.Now.AddDays(3));
-        _pending.Add(previous);
-
-        var result = await Handler().Handle(
-            new CreateClientPortalInviteCommand(_client.Id, null, ReplacePending: false), CancellationToken.None);
-
-        result.Error.Code.Should().Be("OwnerPortal.InvitePending");
-        previous.Status.Should().Be(OwnerPortalInviteStatus.Pending);
-        _added.Should().BeEmpty();
-        VerifyNoEmail();
-    }
-
-    [Fact]
-    public async Task Should_Invite_When_Only_Expired_Pending_Exists_Even_If_Asked_To_Skip()
+    public async Task Should_Replace_Expired_Pending_Invite()
     {
         var expired = PendingInvite(OwnerPortalTestFixture.Now.AddMinutes(-1));
         _pending.Add(expired);
 
-        var result = await Handler().Handle(
-            new CreateClientPortalInviteCommand(_client.Id, null, ReplacePending: false), CancellationToken.None);
+        var result = await Handler().Handle(new CreateClientPortalInviteCommand(_client.Id, null), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         expired.Status.Should().Be(OwnerPortalInviteStatus.Revoked);
         _added.Should().ContainSingle();
     }
 
+    /// <summary>Kullanıcı kuralı (2026-12-03): bağlı müşteriye bekleyen daveti olsa da davet gitmez, bekleyen davete dokunulmaz.</summary>
     [Fact]
-    public async Task Should_Not_Invite_Linked_Client_Even_When_Replacing_Pending()
+    public async Task Should_Not_Invite_Linked_Client_Even_With_Pending_Invite()
     {
         _activeLink = OwnerAccountClientLink.Create(Guid.NewGuid(), _tenant.Id, _clinic.Id, _client.Id, UserId, OwnerPortalTestFixture.Now);
-        _pending.Add(PendingInvite(OwnerPortalTestFixture.Now.AddDays(3)));
+        var pending = PendingInvite(OwnerPortalTestFixture.Now.AddDays(3));
+        _pending.Add(pending);
 
-        var result = await Handler().Handle(
-            new CreateClientPortalInviteCommand(_client.Id, null, ReplacePending: true), CancellationToken.None);
+        var result = await Handler().Handle(new CreateClientPortalInviteCommand(_client.Id, null), CancellationToken.None);
+
+        pending.Status.Should().Be(OwnerPortalInviteStatus.Pending);
 
         result.Error.Code.Should().Be("OwnerPortal.AlreadyLinked");
         _added.Should().BeEmpty();

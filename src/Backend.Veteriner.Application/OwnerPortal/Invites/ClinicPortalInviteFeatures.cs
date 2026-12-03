@@ -13,8 +13,11 @@ namespace Backend.Veteriner.Application.OwnerPortal.Invites;
 /// <summary>Klinikten davet gönderilebilir mi (yeni müşteri formundaki kutu); docs/PORTAL_API_CONTRACT.md §4.5.</summary>
 public sealed record ClinicPortalInviteAvailabilityDto(Guid ClinicId, bool CanInvite, string? BlockedCode);
 
-/// <summary>Toplu davette atlanan müşteriler, nedene göre (her müşteri ilk uymadığı kurala sayılır).</summary>
-public sealed record BulkPortalInviteSkippedDto(int EmailMissing, int KvkkDeclined, int AlreadyLinked, int InvitePending);
+/// <summary>
+/// Toplu davette atlanan müşteriler, nedene göre (her müşteri ilk uymadığı kurala sayılır). <see cref="PreviouslyInvited"/>: daha önce
+/// davet edilmiş (bekleyen, süresi dolmuş, iptal edilmiş, kabul edilmiş) ya da portala bağlanmış.
+/// </summary>
+public sealed record BulkPortalInviteSkippedDto(int EmailMissing, int KvkkDeclined, int PreviouslyInvited);
 
 /// <summary>Toplu davet önizlemesi: kaç müşteriye gider, kaçı neden atlanır, bir istekte en çok kaç davet gider.</summary>
 public sealed record BulkPortalInvitePreviewDto(Guid ClinicId, int EligibleCount, BulkPortalInviteSkippedDto Skipped, int MaxPerRequest);
@@ -27,8 +30,9 @@ public sealed record GetClinicPortalInviteAvailabilityQuery(Guid ClinicId) : IRe
 public sealed record GetBulkPortalInvitePreviewQuery(Guid ClinicId) : IRequest<Result<BulkPortalInvitePreviewDto>>;
 
 /// <summary>
-/// E-postası olan, davet kuralına uyan (KVKK Ret değil, portala bağlı değil, bekleyen daveti yok) müşterilere portal daveti gönderir
-/// (kullanıcı kararı 2026-12-03). Tekrar çalıştırılabilir: davet edilenler bekleyen davet olarak atlanır. Bir istekte en çok
+/// E-postası olan, KVKK Ret olmayan ve hiç davet almamış müşterilere portal daveti gönderir (kullanıcı kararı 2026-12-03;
+/// <see cref="OwnerPortalInvitePolicy.CanSendBulkInvite"/>). Tekrar çalıştırılabilir: davet edilenler sonraki çalıştırmada
+/// "daha önce davet edilmiş" sayılır. Bir istekte en çok
 /// <see cref="OwnerPortalBulkInvitePlanner.MaxPerRequest"/> davet; e-postalar outbox'tan partiler halinde gider.
 /// </summary>
 public sealed record SendBulkPortalInvitesCommand(Guid ClinicId) : IRequest<Result<BulkPortalInviteResultDto>>, IAuditableRequest
@@ -52,16 +56,12 @@ public sealed class SendBulkPortalInvitesCommandValidator : AbstractValidator<Se
     public SendBulkPortalInvitesCommandValidator() => RuleFor(x => x.ClinicId).NotEmpty();
 }
 
-/// <summary>Toplu davet planı: kurala uyan müşteriler (sıralı), atlananlar ve uyanların süresi dolmuş bekleyen davetleri (iptal edilir).</summary>
-public sealed record BulkPortalInvitePlan(
-    IReadOnlyList<Client> Eligible,
-    BulkPortalInviteSkippedDto Skipped,
-    ILookup<Guid, OwnerPortalInvite> StalePendingByClient);
+/// <summary>Toplu davet planı: kurala uyan müşteriler (sıralı) ve atlananlar.</summary>
+public sealed record BulkPortalInvitePlan(IReadOnlyList<Client> Eligible, BulkPortalInviteSkippedDto Skipped);
 
 /// <summary>
-/// Kiracının müşterilerini tek kurala (<see cref="OwnerPortalInvitePolicy.CanSendNewInvite"/>, <see cref="OwnerPortalInviteMode.SkipIfPending"/>)
-/// göre ayırır. Bağ ve bekleyen davet kümeleri tek sorguda okunur (müşteri başına sorgu yok). Peşin, silinmiş ve anonimleştirilmiş
-/// kayıtlar sayıma girmez.
+/// Kiracının müşterilerini tek kurala (<see cref="OwnerPortalInvitePolicy.CanSendBulkInvite"/>) göre ayırır. Davet ve bağ geçmişi
+/// kümeleri tek sorguda okunur (müşteri başına sorgu yok). Peşin, silinmiş ve anonimleştirilmiş kayıtlar sayıma girmez.
 /// </summary>
 public sealed class OwnerPortalBulkInvitePlanner
 {
@@ -70,34 +70,30 @@ public sealed class OwnerPortalBulkInvitePlanner
 
     private readonly IReadRepository<Client> _clients;
     private readonly IReadRepository<OwnerAccountClientLink> _links;
-    private readonly IRepository<OwnerPortalInvite> _invites;
+    private readonly IReadRepository<OwnerPortalInvite> _invites;
 
     public OwnerPortalBulkInvitePlanner(
         IReadRepository<Client> clients,
         IReadRepository<OwnerAccountClientLink> links,
-        IRepository<OwnerPortalInvite> invites)
+        IReadRepository<OwnerPortalInvite> invites)
     {
         _clients = clients;
         _links = links;
         _invites = invites;
     }
 
-    public async Task<BulkPortalInvitePlan> PlanAsync(Guid tenantId, DateTime utcNow, CancellationToken ct)
+    public async Task<BulkPortalInvitePlan> PlanAsync(Guid tenantId, CancellationToken ct)
     {
         var clients = await _clients.ListAsync(new PortalInviteCandidateClientsSpec(tenantId), ct);
-        var linkedClientIds = (await _links.ListAsync(new ActiveLinkedClientIdsByTenantSpec(tenantId), ct)).ToHashSet();
-        var pending = await _invites.ListAsync(new PendingOwnerPortalInvitesByTenantSpec(tenantId), ct);
-        var usablePendingClientIds = pending.Where(i => i.IsUsable(utcNow)).Select(i => i.ClientId).ToHashSet();
+        var historyClientIds = (await _invites.ListAsync(new InvitedClientIdsByTenantSpec(tenantId), ct))
+            .Concat(await _links.ListAsync(new LinkedClientIdsByTenantSpec(tenantId), ct))
+            .ToHashSet();
 
         var eligible = new List<Client>();
-        int emailMissing = 0, kvkkDeclined = 0, alreadyLinked = 0, invitePending = 0;
+        int emailMissing = 0, kvkkDeclined = 0, previouslyInvited = 0;
         foreach (var client in clients)
         {
-            var decision = OwnerPortalInvitePolicy.CanSendNewInvite(
-                client,
-                linkedClientIds.Contains(client.Id),
-                usablePendingClientIds.Contains(client.Id),
-                OwnerPortalInviteMode.SkipIfPending);
+            var decision = OwnerPortalInvitePolicy.CanSendBulkInvite(client, historyClientIds.Contains(client.Id));
             if (decision.IsSuccess)
             {
                 eligible.Add(client);
@@ -108,15 +104,11 @@ public sealed class OwnerPortalBulkInvitePlanner
             {
                 case "OwnerPortal.ClientEmailMissing": emailMissing++; break;
                 case "OwnerPortal.ClientOptedOut": kvkkDeclined++; break;
-                case OwnerPortalInvitePolicy.AlreadyLinkedCode: alreadyLinked++; break;
-                case OwnerPortalInvitePolicy.InvitePendingCode: invitePending++; break;
+                case OwnerPortalInvitePolicy.PreviouslyInvitedCode: previouslyInvited++; break;
             }
         }
 
-        return new BulkPortalInvitePlan(
-            eligible,
-            new BulkPortalInviteSkippedDto(emailMissing, kvkkDeclined, alreadyLinked, invitePending),
-            pending.Where(i => !i.IsUsable(utcNow)).ToLookup(i => i.ClientId));
+        return new BulkPortalInvitePlan(eligible, new BulkPortalInviteSkippedDto(emailMissing, kvkkDeclined, previouslyInvited));
     }
 }
 
@@ -155,18 +147,15 @@ public sealed class GetBulkPortalInvitePreviewQueryHandler
     private readonly OwnerPortalStaffAccess _staffAccess;
     private readonly OwnerPortalInviteIssuer _issuer;
     private readonly OwnerPortalBulkInvitePlanner _planner;
-    private readonly TimeProvider _timeProvider;
 
     public GetBulkPortalInvitePreviewQueryHandler(
         OwnerPortalStaffAccess staffAccess,
         OwnerPortalInviteIssuer issuer,
-        OwnerPortalBulkInvitePlanner planner,
-        TimeProvider timeProvider)
+        OwnerPortalBulkInvitePlanner planner)
     {
         _staffAccess = staffAccess;
         _issuer = issuer;
         _planner = planner;
-        _timeProvider = timeProvider;
     }
 
     public async ValueTask<Result<BulkPortalInvitePreviewDto>> Handle(GetBulkPortalInvitePreviewQuery request, CancellationToken ct)
@@ -180,7 +169,7 @@ public sealed class GetBulkPortalInvitePreviewQueryHandler
         if (!clinic.IsSuccess)
             return Result<BulkPortalInvitePreviewDto>.Failure(clinic.Error);
 
-        var plan = await _planner.PlanAsync(tenantId, _timeProvider.GetUtcNow().UtcDateTime, ct);
+        var plan = await _planner.PlanAsync(tenantId, ct);
         return Result<BulkPortalInvitePreviewDto>.Success(new BulkPortalInvitePreviewDto(
             request.ClinicId, plan.Eligible.Count, plan.Skipped, OwnerPortalBulkInvitePlanner.MaxPerRequest));
     }
@@ -222,13 +211,13 @@ public sealed class SendBulkPortalInvitesCommandHandler
         var clinic = clinicResult.Value!;
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var plan = await _planner.PlanAsync(tenantId, utcNow, ct);
+        var plan = await _planner.PlanAsync(tenantId, ct);
         var batch = plan.Eligible.Take(OwnerPortalBulkInvitePlanner.MaxPerRequest).ToList();
 
         foreach (var client in batch)
-            await _issuer.IssueAsync(userId, clinic, client, plan.StalePendingByClient[client.Id], utcNow, ct);
+            await _issuer.IssueAsync(userId, clinic, client, [], utcNow, ct);
 
-        // Davetler, süresi dolmuş bekleyenlerin iptali ve e-postalar (outbox) tek kayıtta yazılır.
+        // Davetler ve e-postalar (outbox) tek kayıtta yazılır.
         if (batch.Count > 0)
             await _invites.SaveChangesAsync(ct);
 
@@ -249,20 +238,24 @@ public sealed class PortalInviteCandidateClientsSpec : Specification<Client>
     }
 }
 
-/// <summary>Kiracıda aktif portal bağı olan müşteri kimlikleri.</summary>
-public sealed class ActiveLinkedClientIdsByTenantSpec : Specification<OwnerAccountClientLink, Guid>
+/// <summary>Kiracıda portal bağı kurulmuş (açık ya da kapalı) müşteri kimlikleri.</summary>
+public sealed class LinkedClientIdsByTenantSpec : Specification<OwnerAccountClientLink, Guid>
 {
-    public ActiveLinkedClientIdsByTenantSpec(Guid tenantId)
+    public LinkedClientIdsByTenantSpec(Guid tenantId)
     {
         Query.AsNoTracking();
-        Query.Where(l => l.TenantId == tenantId && l.Status == OwnerAccountClientLinkStatus.Active);
+        Query.Where(l => l.TenantId == tenantId);
         Query.Select(l => l.ClientId);
     }
 }
 
-/// <summary>Kiracının bekleyen davetleri (süresi dolmuşlar dahil; dolmuşlar yeni davetle iptal edilir).</summary>
-public sealed class PendingOwnerPortalInvitesByTenantSpec : Specification<OwnerPortalInvite>
+/// <summary>Kiracıda herhangi bir durumda (bekleyen, kabul, iptal, süresi dolmuş) portal daveti almış müşteri kimlikleri.</summary>
+public sealed class InvitedClientIdsByTenantSpec : Specification<OwnerPortalInvite, Guid>
 {
-    public PendingOwnerPortalInvitesByTenantSpec(Guid tenantId)
-        => Query.Where(i => i.TenantId == tenantId && i.Status == OwnerPortalInviteStatus.Pending);
+    public InvitedClientIdsByTenantSpec(Guid tenantId)
+    {
+        Query.AsNoTracking();
+        Query.Where(i => i.TenantId == tenantId);
+        Query.Select(i => i.ClientId);
+    }
 }

@@ -74,12 +74,8 @@ public sealed class GetClientPortalAccessQueryHandler : IRequestHandler<GetClien
 
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
-        // Karttaki düğme bekleyen davetin yerine yenisini gönderir (ReplacePending); kural davet ucuyla aynı yerde.
-        var eligibility = OwnerPortalInvitePolicy.CanSendNewInvite(
-            scope.Client,
-            hasActiveLink: links.Any(l => l.IsActive),
-            hasUsablePendingInvite: invites.Any(i => i.IsUsable(utcNow)),
-            OwnerPortalInviteMode.ReplacePending);
+        // Karttaki düğme bekleyen davetin yerine yenisini gönderir; kural davet ucuyla aynı yerde.
+        var eligibility = OwnerPortalInvitePolicy.CanSendInvite(scope.Client, hasActiveLink: links.Any(l => l.IsActive));
         var blockedCode = !await _planFeatures.IsAllowedAsync(scope.TenantId, PlanFeature.OwnerPortal, ct)
             ? TenantPlanFeatureEvaluator.FeatureNotInPlanCode
             : !eligibility.IsSuccess

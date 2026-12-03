@@ -15,8 +15,9 @@ using Moq;
 namespace Backend.Veteriner.Application.Tests.OwnerPortal;
 
 /// <summary>
-/// Toplu portal daveti (PORTAL_API_CONTRACT §4.5, kullanıcı kararı 2026-12-03): yalnız kurala uyan müşteriye gider; bağlı, daveti
-/// bekleyen, KVKK Ret ve e-postasız müşteri atlanır; tekrar çalıştırılabilir; bir istekte en çok 200 davet.
+/// Toplu portal daveti (PORTAL_API_CONTRACT §4.5, kullanıcı kararı 2026-12-03): yalnız hiç davet almamış müşteriye gider; daha önce
+/// davet edilmiş (bekleyen, süresi dolmuş, iptal) ya da bağlanmış, KVKK Ret ve e-postasız müşteri atlanır; tekrar çalıştırılabilir; bir
+/// istekte en çok 200 davet.
 /// </summary>
 public sealed class BulkPortalInviteHandlerTests
 {
@@ -33,6 +34,7 @@ public sealed class BulkPortalInviteHandlerTests
     private readonly Mock<IReadRepository<Clinic>> _clinics = new();
     private readonly Mock<IReadRepository<OwnerAccountClientLink>> _links = new();
     private readonly Mock<IRepository<OwnerPortalInvite>> _invites = new();
+    private readonly Mock<IReadRepository<OwnerPortalInvite>> _inviteHistory = new();
     private readonly Mock<IReadRepository<ClinicPortalSettings>> _portalSettings = new();
     private readonly Mock<IClinicAssignmentAccessGuard> _assignmentGuard = new();
     private readonly Mock<IUserClinicRepository> _userClinics = new();
@@ -54,8 +56,8 @@ public sealed class BulkPortalInviteHandlerTests
             .ReturnsAsync(() => _candidates.ToList());
         _links.Setup(r => r.ListAsync(It.IsAny<ISpecification<OwnerAccountClientLink, Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _linkedClientIds.ToList());
-        _invites.Setup(r => r.ListAsync(It.IsAny<ISpecification<OwnerPortalInvite>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => _storedInvites.Where(i => i.Status == OwnerPortalInviteStatus.Pending).ToList());
+        _inviteHistory.Setup(r => r.ListAsync(It.IsAny<ISpecification<OwnerPortalInvite, Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => _storedInvites.Select(i => i.ClientId).ToList());
         _invites.Setup(r => r.AddAsync(It.IsAny<OwnerPortalInvite>(), It.IsAny<CancellationToken>()))
             .Callback<OwnerPortalInvite, CancellationToken>((i, _) => _added.Add(i))
             .ReturnsAsync((OwnerPortalInvite i, CancellationToken _) => i);
@@ -82,7 +84,7 @@ public sealed class BulkPortalInviteHandlerTests
             staff,
             new ClinicPortalGate(_portalSettings.Object),
             PlanFeatureTestFactory.ForPlan(SubscriptionPlanCode.Basic));
-        return (staff, issuer, new OwnerPortalBulkInvitePlanner(_clients.Object, _links.Object, _invites.Object));
+        return (staff, issuer, new OwnerPortalBulkInvitePlanner(_clients.Object, _links.Object, _inviteHistory.Object));
     }
 
     private SendBulkPortalInvitesCommandHandler SendHandler()
@@ -94,7 +96,7 @@ public sealed class BulkPortalInviteHandlerTests
     private GetBulkPortalInvitePreviewQueryHandler PreviewHandler()
     {
         var (staff, issuer, planner) = Services();
-        return new(staff, issuer, planner, _f.Clock);
+        return new(staff, issuer, planner);
     }
 
     private Client AddClient(string name, string? email)
@@ -112,12 +114,19 @@ public sealed class BulkPortalInviteHandlerTests
         return invite;
     }
 
-    /// <summary>Örnek kiracı: 2 uygun (biri süresi dolmuş davetli), e-postasız, KVKK Ret, bağlı, daveti bekleyen.</summary>
-    private (Client Fresh, Client Expired, OwnerPortalInvite ExpiredInvite, OwnerPortalInvite UsableInvite) SeedMixedTenant()
+    /// <summary>
+    /// Örnek kiracı: 1 hiç davet almamış; e-postasız; KVKK Ret; daha önce davet edilmiş 4 müşteri (süresi dolmuş, iptal edilmiş, bekleyen
+    /// davet ve portal bağı — bağ kapalı olsa da geçmiştir).
+    /// </summary>
+    private (Client Fresh, OwnerPortalInvite ExpiredInvite, OwnerPortalInvite UsableInvite) SeedMixedTenant()
     {
         var fresh = AddClient("Ayşe Yılmaz", "ayse@example.com");
+
         var expired = AddClient("Can Demir", "can@example.com");
         var expiredInvite = AddPendingInvite(expired, OwnerPortalTestFixture.Now.AddMinutes(-1));
+
+        var revoked = AddClient("İptal Müşteri", "iptal@example.com");
+        AddPendingInvite(revoked, OwnerPortalTestFixture.Now.AddDays(3)).Revoke(UserId, OwnerPortalTestFixture.Now.AddDays(-1));
 
         AddClient("E-postasız Müşteri", null);
 
@@ -130,7 +139,7 @@ public sealed class BulkPortalInviteHandlerTests
         var waiting = AddClient("Bekleyen Müşteri", "bekleyen@example.com");
         var usableInvite = AddPendingInvite(waiting, OwnerPortalTestFixture.Now.AddDays(3));
 
-        return (fresh, expired, expiredInvite, usableInvite);
+        return (fresh, expiredInvite, usableInvite);
     }
 
     [Fact]
@@ -141,29 +150,27 @@ public sealed class BulkPortalInviteHandlerTests
         var result = await PreviewHandler().Handle(new GetBulkPortalInvitePreviewQuery(_clinic.Id), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.EligibleCount.Should().Be(2);
-        result.Value.Skipped.Should().Be(new BulkPortalInviteSkippedDto(EmailMissing: 1, KvkkDeclined: 1, AlreadyLinked: 1, InvitePending: 1));
+        result.Value!.EligibleCount.Should().Be(1);
+        result.Value.Skipped.Should().Be(new BulkPortalInviteSkippedDto(EmailMissing: 1, KvkkDeclined: 1, PreviouslyInvited: 4));
         result.Value.MaxPerRequest.Should().Be(OwnerPortalBulkInvitePlanner.MaxPerRequest);
         _added.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Send_Should_Invite_Only_Eligible_Clients_And_Keep_Usable_Pending_Invite()
+    public async Task Send_Should_Invite_Only_Never_Invited_Clients_And_Leave_Previous_Invites_Untouched()
     {
-        var (fresh, expired, expiredInvite, usableInvite) = SeedMixedTenant();
+        var (fresh, expiredInvite, usableInvite) = SeedMixedTenant();
 
         var result = await SendHandler().Handle(new SendBulkPortalInvitesCommand(_clinic.Id), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
-        result.Value!.SentCount.Should().Be(2);
+        result.Value!.SentCount.Should().Be(1);
         result.Value.RemainingCount.Should().Be(0);
-        _added.Select(i => i.ClientId).Should().BeEquivalentTo([fresh.Id, expired.Id]);
-        _added.Should().OnlyContain(i => i.ClinicId == _clinic.Id && i.CreatedByUserId == UserId);
-        expiredInvite.Status.Should().Be(OwnerPortalInviteStatus.Revoked);
+        _added.Should().ContainSingle(i => i.ClientId == fresh.Id && i.ClinicId == _clinic.Id && i.CreatedByUserId == UserId);
+        expiredInvite.Status.Should().Be(OwnerPortalInviteStatus.Pending);
         usableInvite.Status.Should().Be(OwnerPortalInviteStatus.Pending);
         _f.Email.Verify(e => e.SendAsync("ayse@example.com", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), false), Times.Once);
-        _f.Email.Verify(e => e.SendAsync("can@example.com", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), false), Times.Once);
-        _f.Email.Verify(e => e.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Exactly(2));
+        _f.Email.Verify(e => e.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Once);
     }
 
     [Fact]
@@ -177,7 +184,7 @@ public sealed class BulkPortalInviteHandlerTests
         var second = await SendHandler().Handle(new SendBulkPortalInvitesCommand(_clinic.Id), CancellationToken.None);
 
         second.Value!.SentCount.Should().Be(0);
-        second.Value.Skipped.InvitePending.Should().Be(3);
+        second.Value.Skipped.PreviouslyInvited.Should().Be(5);
         _added.Should().BeEmpty();
         _f.Email.Verify(e => e.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
     }

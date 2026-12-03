@@ -14,9 +14,10 @@ using Microsoft.Extensions.Options;
 namespace Backend.Veteriner.Application.OwnerPortal.Invites;
 
 /// <summary>
-/// Klinik panelinden portal daveti gönderimi — tek yer (tek davet, kayıtla/etiketten davet, toplu davet; docs/PORTAL_API_CONTRACT.md §4.2, §4.5).
+/// Klinik panelinden portal daveti gönderimi — tek yer (tek davet, kayıtla davet, toplu davet; docs/PORTAL_API_CONTRACT.md §4.2, §4.5).
 /// Klinik kapısı (paket, klinik bağlamı, aktiflik, atama, klinik portalı açık) <see cref="ResolveClinicAsync"/>; müşteri kuralı
-/// <see cref="OwnerPortalInvitePolicy.CanSendNewInvite"/>; davetin yazımı ve e-postası (outbox) <see cref="IssueAsync"/>.
+/// <see cref="OwnerPortalInvitePolicy.CanSendInvite"/> (tek) ve <see cref="OwnerPortalInvitePolicy.CanSendBulkInvite"/> (toplu, planlayıcıda);
+/// davetin yazımı ve e-postası (outbox) <see cref="IssueAsync"/>.
 /// Kaydetmek çağıranın işidir: iptal edilen eski davet, yeni davet ve e-posta aynı kayıtta yazılır.
 /// </summary>
 public sealed class OwnerPortalInviteIssuer
@@ -99,18 +100,18 @@ public sealed class OwnerPortalInviteIssuer
         return Result<Clinic>.Success(clinic);
     }
 
-    /// <summary>Tek müşteri: kuralı (aktif bağ, bekleyen davet, <paramref name="mode"/>) uygular ve daveti yazar.</summary>
+    /// <summary>Personelin gönderdiği tek davet: kuralı (<see cref="OwnerPortalInvitePolicy.CanSendInvite"/>) uygular, bekleyen davetlerin yerine yenisini yazar.</summary>
     public async Task<Result<OwnerPortalInvite>> InviteClientAsync(
-        Guid userId, Clinic clinic, Client client, OwnerPortalInviteMode mode, DateTime utcNow, CancellationToken ct)
+        Guid userId, Clinic clinic, Client client, DateTime utcNow, CancellationToken ct)
     {
         var hasActiveLink =
             await _links.FirstOrDefaultAsync(new ActiveOwnerAccountClientLinkByClientSpec(clinic.TenantId, client.Id), ct) is not null;
-        var pending = await _invites.ListAsync(new PendingOwnerPortalInvitesByClientSpec(clinic.TenantId, client.Id), ct);
 
-        var allowed = OwnerPortalInvitePolicy.CanSendNewInvite(client, hasActiveLink, pending.Any(i => i.IsUsable(utcNow)), mode);
+        var allowed = OwnerPortalInvitePolicy.CanSendInvite(client, hasActiveLink);
         if (!allowed.IsSuccess)
             return Result<OwnerPortalInvite>.Failure(allowed.Error);
 
+        var pending = await _invites.ListAsync(new PendingOwnerPortalInvitesByClientSpec(clinic.TenantId, client.Id), ct);
         return Result<OwnerPortalInvite>.Success(await IssueAsync(userId, clinic, client, pending, utcNow, ct));
     }
 
