@@ -69,7 +69,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         await env.PayAsync(a, await env.SeedChargeAsync(a, 600m, EarlierToday(TimeSpan.FromMinutes(50))), 600m, PaymentMethod.Cash, EarlierToday(TimeSpan.FromMinutes(40)));
         var drawerPayment = await PayToRegisterAsync(env, a, 300m, PaymentMethod.Cash, drawer.Id);
         await env.PayAsync(a, await env.SeedChargeAsync(a, 200m, EarlierToday(TimeSpan.FromMinutes(30))), 200m, PaymentMethod.Card, EarlierToday(TimeSpan.FromMinutes(20)));
-        (await PayToRegisterRawAsync(env, a, 50m, PaymentMethod.Card, drawer.Id)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "kart kasaya bağlanmaz");
+        (await PayToRegisterRawAsync(env, a, 50m, PaymentMethod.Card, drawer.Id)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "kart nakit kasaya yazılmaz (M3: POS hesabına)");
 
         var outMovement = await PostOkAsync<CashMovementDto>(reception, Movements, new
         {
@@ -322,7 +322,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         legacy.CashRegisterName.Should().Be(CashRegister.MainName);
         (await DetailAsync(drawerCash)).CashRegisterName.Should().Be("Arka kasa");
         var cardDetail = await DetailAsync(card);
-        cardDetail.CashRegisterId.Should().BeNull("kart kasaya bağlanmaz");
+        cardDetail.CashRegisterId.Should().BeNull("klinikte POS hesabı yok (M3)");
         cardDetail.CashRegisterName.Should().BeNull();
 
         var list = (await manager.GetFromJsonAsync<PagedResult<PaymentListItemDto>>($"/api/v1/payments?clinicId={env.ClinicId}&page=1&pageSize=50"))!;
