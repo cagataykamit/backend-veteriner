@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using Backend.Veteriner.Application.Appointments.IntegrationEvents;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Time;
-using Backend.Veteriner.Application.LegalAcceptances;
 using Backend.Veteriner.Application.Payments.IntegrationEvents;
 using Backend.Veteriner.Application.Tenants.ExampleClinic;
 using Backend.Veteriner.Domain.Administrations;
@@ -44,15 +43,14 @@ namespace Backend.Veteriner.Infrastructure.Persistence.Seeding;
 /// (DbMigrator <c>seed-demo-clinic</c>). Gerçek kişi verisi yoktur. Tekrar çalıştırılabilir: önce Örnek Klinik verisi ve ona
 /// bağlı her kayıt temizlenir (<see cref="IExampleClinicCleaner"/>), sonra bugüne göre yeniden üretilir
 /// (<see cref="IExampleClinicLoader"/>) ve Örnek Klinik'in kapsamadığı ekranlar (yatış, reçete, lab/görüntü eklentileri,
-/// kontrollü ilaç defteri, satış, bugünkü gelişler, online talep, hatırlatma günlüğü, portal) eklenir. Klinik düzeyindeki
+/// kontrollü ilaç defteri, satış, bugünkü gelişler, online talep, hatırlatma günlüğü, portal vitrini) eklenir. Klinik düzeyindeki
 /// ayarlar (paket, yapay zekâ, e-belge mükellef ayarı, web sitesi) yoksa kurulur, varsa korunur.
 /// <para>Tek işlemde çalışır; dosya içeriği diske işlem dışında yazılır (geri alınırsa sahipsiz dosyayı bakım işi siler).</para>
 /// </summary>
-public sealed class DemoClinicSeeder
+public sealed partial class DemoClinicSeeder
 {
     private const string AssetPrefix = "DemoClinic.";
     private const string AiGrantNote = "Tanıtım kliniği";
-    private const string PortalEmail = "demo.sahip@example.com";
 
     /// <summary>Nilvera test ortamındaki e-Fatura mükellefi (kontrol hanesi geçerli); kurumsal alıcı örneği.</summary>
     private const string EInvoiceBuyerTaxNumber = "1111113181";
@@ -65,7 +63,6 @@ public sealed class DemoClinicSeeder
     private readonly IExampleClinicCleaner _cleaner;
     private readonly IExampleClinicLoader _loader;
     private readonly IFileStorage _fileStorage;
-    private readonly IPasswordHasher _passwordHasher;
     private readonly IPaymentIntegrationEventOutbox _paymentEvents;
     private readonly IAppointmentIntegrationEventOutbox _appointmentEvents;
     private readonly IAppointmentProjectionSnapshotFactory _appointmentSnapshots;
@@ -77,7 +74,6 @@ public sealed class DemoClinicSeeder
         IExampleClinicCleaner cleaner,
         IExampleClinicLoader loader,
         IFileStorage fileStorage,
-        IPasswordHasher passwordHasher,
         IPaymentIntegrationEventOutbox paymentEvents,
         IAppointmentIntegrationEventOutbox appointmentEvents,
         IAppointmentProjectionSnapshotFactory appointmentSnapshots,
@@ -88,7 +84,6 @@ public sealed class DemoClinicSeeder
         _cleaner = cleaner;
         _loader = loader;
         _fileStorage = fileStorage;
-        _passwordHasher = passwordHasher;
         _paymentEvents = paymentEvents;
         _appointmentEvents = appointmentEvents;
         _appointmentSnapshots = appointmentSnapshots;
@@ -121,15 +116,21 @@ public sealed class DemoClinicSeeder
         return (tenant, clinic, userId);
     }
 
-    /// <param name="portalPassword">Örnek sahibin portal parolası; boşsa portal hesabı kurulmaz.</param>
+    /// <param name="portalEmail">
+    /// Vitrin müşterisine bağlanacak portal hesabının e-postası (parolasız; yoksa açılır). Boşsa önceki çalıştırmanın vitrin
+    /// bağı yeniden kurulur, o da yoksa portal bağlanmaz. Yalnız iç hesap kiracısında (<see cref="ResolvePortalEmailAsync"/>).
+    /// </param>
     /// <param name="aiCredits">Kliniğe bir kez verilecek yapay zekâ kredisi; 0 ise verilmez.</param>
-    public async Task<IReadOnlyList<string>> RunAsync(Guid tenantId, string? portalPassword, int aiCredits, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> RunAsync(Guid tenantId, string? portalEmail, int aiCredits, CancellationToken ct)
     {
         var (tenant, clinic, userId) = await TargetAsync(tenantId, ct);
+        var email = await ResolvePortalEmailAsync(tenant, portalEmail, ct);
 
         var report = new List<string>();
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
 
+        // Temizlik vitrin bağını da siler; hangi hesabın bağlanacağı önce okunur.
+        var portal = await PortalShowcaseLinkAsync(tenantId, email, ct);
         report.Add(await RemoveTestEDocumentsAsync(tenantId, ct));
         var cleared = await _cleaner.ClearAsync(tenantId, ct);
         report.Add($"Önceki örnek veri temizlendi ({cleared.Clients} müşteri, {cleared.Pets} hasta).");
@@ -152,7 +153,8 @@ public sealed class DemoClinicSeeder
         report.Add(await WriteTodayVisitsAsync(ctx, ct));
         report.Add(await WriteAppointmentRequestsAsync(ctx, ct));
         report.Add(await WriteReminderLogsAsync(ctx, ct));
-        report.Add(await EnsurePortalAsync(ctx, portalPassword, ct));
+        report.Add(await WritePortalShowcaseAsync(ctx, ct));
+        report.Add(await EnsurePortalAsync(ctx, portal, ct));
         report.Add(await EnsureSiteAsync(ctx, ct));
 
         await transaction.CommitAsync(ct);
@@ -311,6 +313,9 @@ public sealed class DemoClinicSeeder
     /// <summary>Karamel'in geçmiş muayenelerini tanır (tekrar yazılmasın diye işaret).</summary>
     private const string KaramelHistoryNote = "Karamel geçmişi.";
 
+    /// <summary>Karamel'in yaklaşan kontrol randevusu; portal vitrinindeki onaylanmış talep bu randevuya bağlanır.</summary>
+    private const string KaramelControlNote = "Kilo kontrolü ve karma aşı rapeli.";
+
     /// <summary>
     /// Sunumun ana hastası Karamel: son 11 aya yayılan muayeneler (vital bulgu ve kilo eğrisi), aşı ve parazit karnesi, lab,
     /// reçete, tedavi, uyarı notu, ödemeler ve yaklaşan kontrol. Örnek Klinik'in son bir aydaki kayıtlarına eklenir.
@@ -328,23 +333,23 @@ public sealed class DemoClinicSeeder
         if (!alerts.IsSuccess)
             throw new InvalidOperationException($"Hasta uyarısı yazılamadı: {alerts.Error.Code}");
 
-        var visits = new (int DaysAgo, decimal Weight, decimal Temp, int Hr, int Rr, string Reason, string Anamnesis, string Findings, string Assessment, string Plan)[]
+        var visits = new (AppointmentType Type, int DaysAgo, decimal Weight, decimal Temp, int Hr, int Rr, string Reason, string Anamnesis, string Findings, string Assessment, string Plan)[]
         {
-            (330, 29.8m, 38.6m, 92, 22, "Yıllık genel kontrol ve aşı", "Şikâyet yok; iştah ve dışkı normal.",
+            (AppointmentType.Vaccination, 330, 29.8m, 38.6m, 92, 22, "Yıllık genel kontrol ve aşı", "Şikâyet yok; iştah ve dışkı normal.",
                 "Genel durum iyi; deri, tüy ve kulaklar normal; kalp ve akciğer sesleri temiz.", "Sağlıklı yetişkin köpek.",
                 "Karma (DHPPi+L) ve leptospiroz aşısı; iç-dış parazit uygulaması; 1 ay sonra kuduz."),
-            (300, 30.1m, 38.5m, 88, 20, "Kuduz aşısı", "Önceki aşıdan sonra yan etki görülmemiş.",
+            (AppointmentType.Vaccination, 300, 30.1m, 38.5m, 88, 20, "Kuduz aşısı", "Önceki aşıdan sonra yan etki görülmemiş.",
                 "Klinik muayene normal.", "Aşıya uygun.", "Kuduz aşısı uygulandı; 1 yıl sonra rapel."),
-            (240, 30.6m, 39.1m, 104, 26, "Sağ kulakta kaşıntı ve baş sallama", "3 gündür baş sallıyor, sağ kulağını kaşıyor; yüzmeye gitmiş.",
+            (AppointmentType.Examination, 240, 30.6m, 39.1m, 104, 26, "Sağ kulakta kaşıntı ve baş sallama", "3 gündür baş sallıyor, sağ kulağını kaşıyor; yüzmeye gitmiş.",
                 "Sağ dış kulak yolunda kahverengi akıntı ve kızarıklık; sitolojide maya (Malassezia).", "Otitis externa (Malassezia).",
                 "Kulak temizliği; antifungal-kortikosteroidli kulak damlası 10 gün; 2 hafta sonra kontrol."),
-            (200, 30.9m, 38.7m, 90, 22, "Kulak kontrolü ve bronşin aşısı", "Damlayı düzenli kullanmış; baş sallama geçmiş.",
+            (AppointmentType.Checkup, 200, 30.9m, 38.7m, 90, 22, "Kulak kontrolü ve bronşin aşısı", "Damlayı düzenli kullanmış; baş sallama geçmiş.",
                 "Kulak yolu temiz, akıntı yok.", "Otitis iyileşti.", "Bordetella/parainfluenza (bronşin) aşısı intranazal uygulandı."),
-            (140, 31.4m, 38.8m, 96, 24, "Kaşıntı ve tüy dökülmesi", "Özellikle kuyruk kökünü kaşıyor; yeni mama (tavuklu) başlanmış.",
+            (AppointmentType.Examination, 140, 31.4m, 38.8m, 96, 24, "Kaşıntı ve tüy dökülmesi", "Özellikle kuyruk kökünü kaşıyor; yeni mama (tavuklu) başlanmış.",
                 "Sırt ve kuyruk kökünde papüller, pire dışkısı görüldü; kulaklar temiz.",
                 "Pire alerjisi dermatiti; besin alerjisi ayırıcı tanıda.",
                 "Dış parazit pipeti; 8 hafta hidrolize protein diyeti (tavuksuz); dışkı muayenesi."),
-            (75, 31.9m, 38.6m, 92, 22, "Kilo artışı ve halsizlik", "Son 2 ayda kilo almış, yürüyüşte çabuk yoruluyor.",
+            (AppointmentType.Examination, 75, 31.9m, 38.6m, 92, 22, "Kilo artışı ve halsizlik", "Son 2 ayda kilo almış, yürüyüşte çabuk yoruluyor.",
                 "Vücut kondisyonu 6/9; tüy mat; diğer sistemler normal.", "Kilo artışı; hipotiroidi ayırıcı tanı için tahlil istendi.",
                 "Total T4 ve idrar tahlili; günlük kalori %10 azaltma ve 2 x 30 dk yürüyüş."),
         };
@@ -354,7 +359,10 @@ public sealed class DemoClinicSeeder
         foreach (var v in visits)
         {
             var at = ctx.LocalToUtc(ctx.Today.AddDays(-v.DaysAgo), new TimeOnly(10, 30));
-            var exam = new Examination(ctx.TenantId, ctx.Clinic.Id, karamel.Id, null, at, v.Reason, v.Findings, v.Assessment,
+            // Ziyaret randevuyla gelmiş: geçmiş randevu listesi (panel ve portal) muayeneyle aynı günü gösterir.
+            var appointment = new Appointment(ctx.TenantId, ctx.Clinic.Id, karamel.Id, at, 30, v.Type, AppointmentStatus.Completed, Tag(v.Reason));
+            await AddAppointmentAsync(ctx, appointment, ct);
+            var exam = new Examination(ctx.TenantId, ctx.Clinic.Id, karamel.Id, appointment.Id, at, v.Reason, v.Findings, v.Assessment,
                 Tag(KaramelHistoryNote), ctx.NowUtc, anamnesis: v.Anamnesis, plan: v.Plan, weightKg: v.Weight, temperatureC: v.Temp,
                 heartRateBpm: v.Hr, respiratoryRatePerMin: v.Rr, vitalsMeasuredAtUtc: at);
             var finalized = exam.Finalize(ctx.UserId, at.AddMinutes(25));
@@ -465,16 +473,11 @@ public sealed class DemoClinicSeeder
         var controlDay = ctx.Today.AddDays(10);
         if (controlDay.DayOfWeek == DayOfWeek.Sunday)
             controlDay = controlDay.AddDays(1);
-        var control = new Appointment(ctx.TenantId, ctx.Clinic.Id, karamel.Id, ctx.LocalToUtc(controlDay, new TimeOnly(11, 0)), 30,
-            AppointmentType.Checkup, AppointmentStatus.Scheduled, Tag("Kilo kontrolü ve karma aşı rapeli."));
-        _db.Appointments.Add(control);
-        var sequence = control.AdvanceMutationSequence();
-        var snapshot = await _appointmentSnapshots.CreateAsync(control, ct);
-        await _appointmentEvents.EnqueueAsync(AppointmentIntegrationEventTypes.Created,
-            new AppointmentCreatedIntegrationEvent(Guid.NewGuid(), ctx.NowUtc, sequence, snapshot), ct);
+        await AddAppointmentAsync(ctx, new Appointment(ctx.TenantId, ctx.Clinic.Id, karamel.Id, ctx.LocalToUtc(controlDay, new TimeOnly(11, 0)), 30,
+            AppointmentType.Checkup, AppointmentStatus.Scheduled, Tag(KaramelControlNote)), ct);
 
         await _db.SaveChangesAsync(ct);
-        return $"Karamel: {exams.Count} geçmiş muayene, {applied.Length} aşı/parazit uygulaması, {labs.Length} lab, 2 reçete, 2 tedavi, {payments} ödeme, 1 kontrol randevusu, uyarı notu.";
+        return $"Karamel: {exams.Count} geçmiş muayene (randevulu), {applied.Length} aşı/parazit uygulaması, {labs.Length} lab, 2 reçete, 2 tedavi, {payments} ödeme, 1 kontrol randevusu, uyarı notu.";
     }
 
     private async Task<string> WriteHospitalizationsAsync(Ctx ctx, CancellationToken ct)
@@ -572,18 +575,39 @@ public sealed class DemoClinicSeeder
         var examId = ctx.LatestExamId(karamel.Id);
         var resultAt = ctx.NowUtc.AddDays(-1);
 
+        // Değerler eklenen PDF raporuyla aynıdır; işaret (yüksek/düşük) referans aralığından hesaplanır.
+        LabResultLineDraft[] lines =
+        [
+            new("WBC (Lökosit)", 18.4m, "10³/µL", 6.0m, 17.0m),
+            new("RBC (Eritrosit)", 6.82m, "10⁶/µL", 5.5m, 8.5m),
+            new("HGB (Hemoglobin)", 15.9m, "g/dL", 12.0m, 18.0m),
+            new("HCT (Hematokrit)", 46.2m, "%", 37m, 55m),
+            new("PLT (Trombosit)", 312m, "10³/µL", 200m, 500m),
+            new("Nötrofil", 13.6m, "10³/µL", 3.0m, 11.5m),
+            new("Lenfosit", 2.9m, "10³/µL", 1.0m, 4.8m),
+            new("ALT", 58m, "U/L", 10m, 100m),
+            new("Üre (BUN)", 19m, "mg/dL", 7m, 27m),
+            new("Kreatinin", 1.1m, "mg/dL", 0.5m, 1.8m),
+            new("Glukoz", 68m, "mg/dL", 74m, 143m),
+        ];
         var lab = new LabResult(ctx.TenantId, ctx.Clinic.Id, karamel.Id, examId, null, ctx.UserId, resultAt,
-            "Hemogram ve biyokimya", "WBC 18,4 (yüksek); nötrofil 13,6 (yüksek); glukoz 68 (düşük); ALT, üre, kreatinin normal.",
-            "Hafif nötrofilik lökositoz; akut inflamasyonla uyumlu.", Tag("Rapor PDF olarak eklendi."), ctx.NowUtc);
+            "Hemogram ve biyokimya", null,
+            "Hafif nötrofilik lökositoz; akut inflamasyonla uyumlu. Glukoz alt sınıra yakın, numune bekleme süresine bağlı olabilir.",
+            Tag("Rapor PDF olarak eklendi."), ctx.NowUtc, lines);
         _db.LabResults.Add(lab);
         await _db.SaveChangesAsync(ct);
         await AttachAsync(ctx, StoredFileOwnerType.LabResult, lab.Id, "hemogram.pdf", "Hemogram-Karamel.pdf", ct);
+        ShareWithOwner(ctx, karamel.Id, OwnerResultKind.LabResult, lab.Id, resultAt.AddHours(3),
+            "Beyaz kan hücreleri biraz yüksek; hafif bir enfeksiyonla uyumlu. Verdiğimiz ilacı 7 gün aksatmadan kullanın, " +
+            "kontrol randevusunda tahlili tekrarlayacağız.");
 
         var examFinalized = examId is { } id && ctx.Examinations.Any(e => e.Id == id && e.Status != ExaminationStatus.Draft);
-        var studies = new (ImagingModality Modality, string Asset, string FileName, string Description, string Note)[]
+        // Röntgen sahiple paylaşılmış (portal vitrini), ultrason paylaşılmamış: panelde iki durum da görünür.
+        var studies = new (ImagingModality Modality, string Asset, string FileName, string Description, string Note, string? OwnerNote)[]
         {
-            (ImagingModality.XRay, "rontgen.png", "Toraks-LL.png", "Toraks röntgeni (laterolateral)", "Akciğer alanları temiz; kalp silueti normal sınırlarda."),
-            (ImagingModality.Ultrasound, "ultrason.png", "Abdomen-USG.png", "Abdominal ultrason", "İdrar kesesi duvarı düzgün, içerik anekoik; taş görülmedi."),
+            (ImagingModality.XRay, "rontgen.png", "Toraks-LL.png", "Toraks röntgeni (laterolateral)", "Akciğer alanları temiz; kalp silueti normal sınırlarda.",
+                "Akciğerler ve kalp normal görünüyor; endişe edecek bir bulgu yok."),
+            (ImagingModality.Ultrasound, "ultrason.png", "Abdomen-USG.png", "Abdominal ultrason", "İdrar kesesi duvarı düzgün, içerik anekoik; taş görülmedi.", null),
         };
         foreach (var study in studies)
         {
@@ -594,9 +618,22 @@ public sealed class DemoClinicSeeder
             _db.ImagingRecords.Add(created.Value!);
             await _db.SaveChangesAsync(ct);
             await AttachAsync(ctx, StoredFileOwnerType.ImagingRecord, created.Value!.Id, study.Asset, study.FileName, ct);
+            if (study.OwnerNote is not null)
+                ShareWithOwner(ctx, karamel.Id, OwnerResultKind.ImagingRecord, created.Value!.Id, resultAt.AddHours(3), study.OwnerNote);
         }
 
-        return "Laboratuvar: PDF raporlu hemogram; görüntüleme: röntgen ve ultrason (Karamel).";
+        await _db.SaveChangesAsync(ct);
+        return "Laboratuvar: PDF raporlu, değer satırlı hemogram; görüntüleme: röntgen ve ultrason (Karamel). Hemogram ve röntgen sahiple paylaşıldı.";
+    }
+
+    /// <summary>Hekimin paylaşımı (PORTAL-012): sonuç portalda hekim notuyla görünür. Bildirim gönderilmez (tohum).</summary>
+    private void ShareWithOwner(Ctx ctx, Guid petId, OwnerResultKind kind, Guid resultId, DateTime sharedAtUtc, string ownerNote)
+    {
+        var share = OwnerResultShare.Create(ctx.TenantId, ctx.Clinic.Id, petId, kind, resultId, sharedAtUtc);
+        var shared = share.Share(ownerNote, ctx.UserId, sharedAtUtc);
+        if (!shared.IsSuccess)
+            throw new InvalidOperationException($"Sonuç paylaşılamadı: {shared.Error.Code}");
+        _db.OwnerResultShares.Add(share);
     }
 
     /// <summary>Yükleme akışıyla aynı sıra: kayıt (Uploading) → içerik diske → hazır.</summary>
@@ -848,31 +885,8 @@ public sealed class DemoClinicSeeder
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Portal ve web sitesi
+    // Web sitesi (portal vitrini: DemoClinicSeeder.PortalShowcase.cs)
     // ---------------------------------------------------------------------------------------------
-
-    private async Task<string> EnsurePortalAsync(Ctx ctx, string? password, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(password))
-            return "Portal: parola verilmedi, hesap kurulmadı.";
-
-        var client = ctx.Clients[0];
-        var account = await _db.OwnerAccounts.FirstOrDefaultAsync(a => a.Email == PortalEmail, ct);
-        if (account is null)
-        {
-            account = OwnerAccount.Create(PortalEmail, client.FullName, ctx.NowUtc);
-            _db.OwnerAccounts.Add(account);
-            _db.LegalAcceptances.AddRange(LegalDocumentCatalog.CreateOwnerAccountAcceptances(account.Id, LegalDocumentCatalog.RequiredForOwnerAccount, ctx.NowUtc));
-        }
-
-        account.SetPasswordHash(_passwordHasher.Hash(password));
-        var link = OwnerAccountClientLink.Create(account.Id, ctx.TenantId, ctx.Clinic.Id, client.Id, ctx.UserId, ctx.NowUtc);
-        link.AcknowledgeDisclosure(ctx.NowUtc);
-        _db.OwnerAccountClientLinks.Add(link);
-
-        await _db.SaveChangesAsync(ct);
-        return $"Portal: {PortalEmail} ({client.FullName} ve hayvanları).";
-    }
 
     private async Task<string> EnsureSiteAsync(Ctx ctx, CancellationToken ct)
     {
@@ -921,6 +935,16 @@ public sealed class DemoClinicSeeder
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         return new Ctx(tenant.Id, clinic, userId, nowUtc, OperationDayBounds.ToLocalDate(nowUtc), clients, pets, examinations, dogSpeciesId);
+    }
+
+    /// <summary>Randevu + okuma modeli olayı (randevu listesi ve takvim okuma modelinden okunur).</summary>
+    private async Task AddAppointmentAsync(Ctx ctx, Appointment appointment, CancellationToken ct)
+    {
+        _db.Appointments.Add(appointment);
+        var sequence = appointment.AdvanceMutationSequence();
+        var snapshot = await _appointmentSnapshots.CreateAsync(appointment, ct);
+        await _appointmentEvents.EnqueueAsync(AppointmentIntegrationEventTypes.Created,
+            new AppointmentCreatedIntegrationEvent(Guid.NewGuid(), ctx.NowUtc, sequence, snapshot), ct);
     }
 
     private void AddCharge(Ctx ctx, Guid clientId, Guid? petId, Guid? examinationId, string description, decimal amount, DateTime atUtc)

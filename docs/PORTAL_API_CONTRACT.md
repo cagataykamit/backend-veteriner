@@ -865,3 +865,29 @@ Denetim hedefi `OwnerAccountId=…;LinkId=…;PetId=…[;ResultId=…]`, dosyada
 |---|---|---|
 | GET/PUT/DELETE | `/api/v1/lab-results/{id}/owner-share`, `/api/v1/imaging-records/{id}/owner-share` | Personel + `LabResults.*` / `Imaging.*` |
 | GET | `/api/portal/v1/links/{linkId}/pets/{petId}/results`, `…/results/lab/{resultId}`, `…/results/imaging/{resultId}`, `…/results/{kind}/{resultId}/files/{fileId}/content` | Portal |
+
+---
+
+# Tanıtım eki — portal vitrini (DbMigrator, 2026-12-03) — dal `feature/demo-portal-vitrin`
+
+API, şema ve migration değişikliği yok. Satış görüşmelerinde dolu bir portal göstermek için tanıtım kliniği komutuna seçenek:
+
+```
+dotnet Backend.Veteriner.DbMigrator.dll seed-demo-clinic --tenant <guid> --portal-email <adres>
+```
+
+## 16) Kurallar (tek yer: `DemoClinicSeeder.PortalShowcase.cs`)
+
+| Kural | Değer |
+|---|---|
+| Kiracı | Yalnız iç hesap (`Tenants.IsInternal`) işaretli kiracı. Değilse komut hiçbir şey yazmadan durur (yeni tanıtım kiracısında önce `set-internal-tenant`) |
+| Vitrin müşterisi | Örnek klinikteki kurgusal Ayşe Yılmaz: Karamel (köpek) ve Pamuk (kedi). Ekli `hemogram.pdf` bu hasta ve sahip adını taşır |
+| Hesap | `--portal-email` hesabı yoksa açılır (`OwnerAccount.Create`; e-posta normalleştirilir, ikinci hesap açılmaz). **Parola konmaz**: giriş e-posta koduyla (§5.4) ya da "Parolamı unuttum" ile (§5.6). Pasif/silinmiş hesaba bağlanmaz |
+| Bağ | Vitrin müşterisine tek aktif `OwnerAccountClientLinks` satırı (davetsiz; `CreatedByUserId` kiracının ilk kullanıcısı). Örnek veri temizliği bağı da siler; komut her çalıştırmada yeniden kurar. `--portal-email` verilmezse önceki çalıştırmanın vitrin hesabı yeniden bağlanır; o da yoksa portal bağlanmaz |
+| Hukuki kabul | Portal sözleşmeleri (§5.9) tohumla **yazılmaz**: hesap gerçek bir kişinin e-postasıdır ve kalıcıdır, kabul kaydı (ADR-029) kişinin kendi eylemi olmalı. İlk girişte portal kabul ekranını gösterir, bir kez kabul edilir. Kliniğin aydınlatma onayı bağdadır; aynı hesabın önceki bağındaki onay zamanı yeni bağa taşınır (yoksa ilk girişte sorulur) |
+| Dolu ekranlar | Hayvanlar ve ayrıntı; aşı geçmişi, yaklaşan aşılar ve bir gecikmiş (Pamuk, iç parazit); geçmiş (tamamlanmış, bir iptal) ve yaklaşan randevular; bakiye (kısmi ödenmiş tetkik ücreti → açık bakiye) ve ödeme geçmişi; portal talepleri (Karamel kontrolü onaylı, Pamuk aşısı bekliyor); **paylaşılmış** sonuçlar (§15): değer satırlı hemogram (yüksek/düşük işaretli, PDF ekli, hekim notlu) ve röntgen (hekim notlu). Ultrason paylaşılmaz (panelde iki durum görünür). Tarihler çalıştırma gününe göre üretilir |
+| Randevu nedenleri | Klinikte hiç neden yoksa "Genel muayene", "Aşı", "Kontrol muayenesi" (online alınabilir) kurulur; varsa korunur |
+| Bildirim | Tohum paylaşım/talep bildirimi üretmez (e-posta gitmez) |
+| Kullanıcı kaydı | Yalnız örnek (işaretli) veri ve ona bağlı kayıtlar silinip yeniden üretilir (`IExampleClinicCleaner`); kullanıcının kendi müşterileri, hayvanları ve onların portal bağları değişmez |
+
+Eski `VETINITY_DEMO_PORTAL_PASSWORD` ortam değişkeni ve sabit `demo.sahip@example.com` hesabı kaldırıldı.
