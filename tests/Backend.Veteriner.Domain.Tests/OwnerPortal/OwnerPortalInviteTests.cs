@@ -92,6 +92,35 @@ public sealed class OwnerPortalInviteTests
         => OwnerPortalInvitePolicy.CanInvite(Client.CreateWalkIn(TenantId, Now)).Error.Code
             .Should().Be("OwnerPortal.ClientNotInvitable");
 
+    /// <summary>Kullanıcı kuralı (2026-12-03): bağlı müşteriye hiçbir yoldan davet gitmez; bekleyen davet yalnız açık istekle yenilenir.</summary>
+    [Theory]
+    [InlineData(true, false, OwnerPortalInviteMode.ReplacePending, "OwnerPortal.AlreadyLinked")]
+    [InlineData(true, true, OwnerPortalInviteMode.SkipIfPending, "OwnerPortal.AlreadyLinked")]
+    [InlineData(false, true, OwnerPortalInviteMode.SkipIfPending, "OwnerPortal.InvitePending")]
+    [InlineData(false, true, OwnerPortalInviteMode.ReplacePending, null)]
+    [InlineData(false, false, OwnerPortalInviteMode.SkipIfPending, null)]
+    public void New_Invite_Policy_Should_Respect_Link_And_Pending_Invite(
+        bool hasActiveLink, bool hasPending, OwnerPortalInviteMode mode, string? expectedCode)
+    {
+        var result = OwnerPortalInvitePolicy.CanSendNewInvite(
+            new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com"), hasActiveLink, hasPending, mode);
+
+        if (expectedCode is null)
+            result.IsSuccess.Should().BeTrue();
+        else
+            result.Error.Code.Should().Be(expectedCode);
+    }
+
+    [Fact]
+    public void New_Invite_Policy_Should_Apply_Client_Rule_First()
+    {
+        var client = new Client(TenantId, "Ayşe Yılmaz", Now, email: "a@b.com");
+        client.RecordKvkkConsent(KvkkConsentStatus.Declined, null, DateOnly.FromDateTime(Now), Guid.NewGuid(), null, null, Now);
+
+        OwnerPortalInvitePolicy.CanSendNewInvite(client, hasActiveLink: true, hasUsablePendingInvite: true, OwnerPortalInviteMode.SkipIfPending)
+            .Error.Code.Should().Be("OwnerPortal.ClientOptedOut");
+    }
+
     [Fact]
     public void Link_Close_Should_Be_Once_And_Acknowledge_Should_Keep_First_Time()
     {
