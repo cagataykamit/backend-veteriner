@@ -1429,12 +1429,12 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
 
     // ---------- randevu sayfasının markası (APPT-022) ----------
 
-    private static object BrandConfig(string? logo, string? primary)
+    private static object BrandConfig(string? logo, string? primary, string? logoDisplay = "yalnizLogo")
         => new
         {
             schemaVersion = 1,
             content = new { clinic = new { logo, slogan = "marka" } },
-            design = new { conceptKey = "modern", colors = new { primary, secondary = "#222222", accent = "#333333" } },
+            design = new { conceptKey = "modern", logoDisplay, colors = new { primary, secondary = "#222222", accent = "#333333" } },
         };
 
     private async Task<JsonElement> BookingBrandingAsync(string code)
@@ -1446,6 +1446,8 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
     {
         branding.GetProperty("accentColor").ValueKind.Should().Be(JsonValueKind.Null);
         branding.GetProperty("hasLogo").GetBoolean().Should().BeFalse();
+        // Logo yoksa logo görünümü seçimi anlamsızdır; seçim kayıtta olsa da dönmez.
+        branding.GetProperty("logoDisplay").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
@@ -1467,6 +1469,7 @@ public sealed class ClinicSiteIntegrationTests : IClassFixture<CustomWebApplicat
         var branding = await BookingBrandingAsync(code);
         branding.GetProperty("accentColor").GetString().Should().Be("#0a7d6f");
         branding.GetProperty("hasLogo").GetBoolean().Should().BeTrue();
+        branding.GetProperty("logoDisplay").GetString().Should().Be("yalnizLogo");
 
         var image = await BookingLogoAsync(code);
         image.StatusCode.Should().Be(HttpStatusCode.OK);

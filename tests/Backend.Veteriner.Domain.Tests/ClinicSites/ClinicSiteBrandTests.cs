@@ -3,11 +3,25 @@ using AwesomeAssertions;
 
 namespace Backend.Veteriner.Domain.Tests.ClinicSites;
 
-/// <summary>Randevu sayfasının markası (APPT-022): yayındaki yapılandırmadan yalnız logo başvurusu ve ana renk okunur.</summary>
+/// <summary>
+/// Randevu sayfasının markası (APPT-022): yayındaki yapılandırmadan yalnız logo başvurusu, ana renk ve logo görünümü seçimi
+/// okunur.
+/// </summary>
 public sealed class ClinicSiteBrandTests
 {
-    private static string Config(string logo, string primary)
-        => "{\"schemaVersion\":1,\"content\":{\"clinic\":{\"logo\":" + logo + "}},\"design\":{\"colors\":{\"primary\":" + primary + ",\"accent\":\"#ffffff\"}}}";
+    private static string Config(string logo, string primary, string logoDisplay = "null")
+        => "{\"schemaVersion\":1,\"content\":{\"clinic\":{\"logo\":" + logo + "}},\"design\":{\"logoDisplay\":" + logoDisplay
+           + ",\"colors\":{\"primary\":" + primary + ",\"accent\":\"#ffffff\"}}}";
+
+    [Theory]
+    [InlineData("\"yalnizLogo\"", "yalnizLogo")]
+    [InlineData("\"logoVeAd\"", "logoVeAd")]
+    [InlineData("null", null)]
+    [InlineData("\"YalnizLogo\"", null)]
+    [InlineData("\"yalnızLogo\"", null)]
+    [InlineData("true", null)]
+    public void Read_Should_Return_Only_Known_Logo_Display(string logoDisplay, string? expected)
+        => ClinicSiteBrand.Read(Config("null", "null", logoDisplay)).LogoDisplay.Should().Be(expected);
 
     [Fact]
     public void Read_Should_Return_Site_Image_Logo_And_Lowercase_Hex_Color()

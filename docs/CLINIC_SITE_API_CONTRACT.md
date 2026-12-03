@@ -65,9 +65,9 @@ Yapılandırma sihirbazın ürettiği, motorun çizdiği JSON nesnesidir; backen
 ve döner. Yeni tasarım paketi backend değişikliği istemez (K3). Taslak modeli: `content`, `design`, `structure`, `seo`, `publish`.
 
 **Tek istisna — randevu sayfasının markası (APPT-022):** online randevu bağlantı sayfası logo ve rengi ayrı bir alandan değil siteden
-alır. Backend bunun için yayındaki sürümde yalnız iki yolu okur: `content.clinic.logo` (`site-image:{id}`) ve `design.colors.primary`
-(`#rrggbb`); tek yer `ClinicSiteBrand`. Motor bu iki alanın adını ya da biçimini değiştirirse ONLINE_APPOINTMENT_API_CONTRACT.md §16
-birlikte güncellenir.
+alır. Backend bunun için yayındaki sürümde yalnız üç yolu okur: `content.clinic.logo` (`site-image:{id}`), `design.colors.primary`
+(`#rrggbb`) ve `design.logoDisplay` (`logoVeAd` | `yalnizLogo`, 2026-12-03); tek yer `ClinicSiteBrand`. Motor bu alanların adını ya
+da biçimini değiştirirse ONLINE_APPOINTMENT_API_CONTRACT.md §16 birlikte güncellenir.
 
 Backend'in zorladığı sınırlar (ihlal 400 `ClinicSites.Validation`):
 
