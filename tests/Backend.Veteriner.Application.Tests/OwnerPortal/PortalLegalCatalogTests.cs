@@ -56,4 +56,18 @@ public sealed class PortalLegalCatalogTests
     [InlineData("Sekreter", false)]
     public void OwnerPortal_Manage_Should_Be_Bound_To_Admin_Level_Roles_Only(string role, bool expected)
         => RolePermissionBindings.Map[role].Contains(PermissionCatalog.OwnerPortal.Manage).Should().Be(expected);
+
+    /// <summary>2026-12-03 kullanıcı kararı: resepsiyon ve hekim de portal daveti gönderir; yönetim yöneticide kalır.</summary>
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("Owner")]
+    [InlineData("ClinicAdmin")]
+    [InlineData("Veteriner")]
+    [InlineData("Sekreter")]
+    public void OwnerPortal_Invite_Should_Be_Bound_To_All_Staff_Roles(string role)
+        => RolePermissionBindings.Map[role].Should().Contain(PermissionCatalog.OwnerPortal.Invite);
+
+    [Fact]
+    public void OwnerPortal_Invite_Should_Be_In_Catalog()
+        => PermissionCatalog.All.Single(p => p.Code == PermissionCatalog.OwnerPortal.Invite).Group.Should().Be("OwnerPortal");
 }
