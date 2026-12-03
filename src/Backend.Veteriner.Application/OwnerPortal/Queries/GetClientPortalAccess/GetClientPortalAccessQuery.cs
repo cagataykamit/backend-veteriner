@@ -72,17 +72,22 @@ public sealed class GetClientPortalAccessQueryHandler : IRequestHandler<GetClien
             ? new Dictionary<Guid, string?>()
             : (await _accounts.ListAsync(new OwnerAccountsByIdsSpec(accountIds), ct)).ToDictionary(a => a.Id, a => a.Email);
 
-        var eligibility = OwnerPortalInvitePolicy.CanInvite(scope.Client);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+
+        // Karttaki düğme bekleyen davetin yerine yenisini gönderir (ReplacePending); kural davet ucuyla aynı yerde.
+        var eligibility = OwnerPortalInvitePolicy.CanSendNewInvite(
+            scope.Client,
+            hasActiveLink: links.Any(l => l.IsActive),
+            hasUsablePendingInvite: invites.Any(i => i.IsUsable(utcNow)),
+            OwnerPortalInviteMode.ReplacePending);
         var blockedCode = !await _planFeatures.IsAllowedAsync(scope.TenantId, PlanFeature.OwnerPortal, ct)
             ? TenantPlanFeatureEvaluator.FeatureNotInPlanCode
             : !eligibility.IsSuccess
             ? eligibility.Error.Code
-            : links.Any(l => l.IsActive) ? "OwnerPortal.AlreadyLinked"
             : _clinicContext.ClinicId is { } activeClinicId && !await _clinicPortal.IsEnabledAsync(scope.TenantId, activeClinicId, ct)
                 ? ClinicPortalGate.DisabledCode
                 : null;
 
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         return Result<ClientPortalAccessDto>.Success(new ClientPortalAccessDto(
             scope.Client.Id,
             blockedCode is null,

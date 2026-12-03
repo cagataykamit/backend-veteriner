@@ -10,6 +10,9 @@ namespace Backend.Veteriner.Application.OwnerPortal.Access;
 /// <summary>Klinik paneli portal işleminin bağlamı: oturumdaki kiracı, personel ve müşteri kaydı.</summary>
 public sealed record OwnerPortalStaffScope(Guid TenantId, Guid UserId, Client Client);
 
+/// <summary>Müşteriye bağlı olmayan klinik paneli portal işleminin bağlamı (toplu davet): oturumdaki aktif kiracı ve personel.</summary>
+public sealed record OwnerPortalStaffContext(Guid TenantId, Guid UserId);
+
 /// <summary>
 /// Klinik paneli portal uçlarının ortak kontrolleri (davet, bağ durumu, erişimi kapatma): kiracı bağlamı ve aktifliği,
 /// müşterinin bu kiracıda olması, tenant-wide olmayan kullanıcının yalnız atandığı kliniğin daveti/bağı üzerinde işlem yapması.
@@ -39,27 +42,37 @@ public sealed class OwnerPortalStaffAccess
         _userClinics = userClinics;
     }
 
-    public async Task<Result<OwnerPortalStaffScope>> ResolveClientAsync(Guid clientId, CancellationToken ct)
+    public async Task<Result<OwnerPortalStaffContext>> ResolveStaffAsync(CancellationToken ct)
     {
         if (_tenantContext.TenantId is not { } tenantId)
         {
-            return Result<OwnerPortalStaffScope>.Failure(
+            return Result<OwnerPortalStaffContext>.Failure(
                 "Tenants.ContextMissing",
                 "Kiracı bağlamı yok. JWT tenant_id veya sorgu tenantId gerekir.");
         }
 
         if (_clientContext.UserId is not { } userId)
         {
-            return Result<OwnerPortalStaffScope>.Failure(
+            return Result<OwnerPortalStaffContext>.Failure(
                 "Auth.Unauthorized.UserContextMissing",
                 "Kullanıcı bağlamı yok.");
         }
 
         var tenant = await _tenants.FirstOrDefaultAsync(new TenantByIdSpec(tenantId), ct);
         if (tenant is null)
-            return Result<OwnerPortalStaffScope>.Failure("Tenants.NotFound", "Tenant bulunamadı.");
+            return Result<OwnerPortalStaffContext>.Failure("Tenants.NotFound", "Tenant bulunamadı.");
         if (!tenant.IsActive)
-            return Result<OwnerPortalStaffScope>.Failure("Tenants.TenantInactive", "Pasif kiracı için portal işlemi yapılamaz.");
+            return Result<OwnerPortalStaffContext>.Failure("Tenants.TenantInactive", "Pasif kiracı için portal işlemi yapılamaz.");
+
+        return Result<OwnerPortalStaffContext>.Success(new OwnerPortalStaffContext(tenantId, userId));
+    }
+
+    public async Task<Result<OwnerPortalStaffScope>> ResolveClientAsync(Guid clientId, CancellationToken ct)
+    {
+        var staff = await ResolveStaffAsync(ct);
+        if (!staff.IsSuccess)
+            return Result<OwnerPortalStaffScope>.Failure(staff.Error);
+        var (tenantId, userId) = staff.Value!;
 
         var client = await _clients.FirstOrDefaultAsync(new ClientByIdSpec(tenantId, clientId), ct);
         if (client is null)

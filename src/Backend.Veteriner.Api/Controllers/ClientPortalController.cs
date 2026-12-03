@@ -68,7 +68,7 @@ public sealed class ClientPortalController : ControllerBase
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
 
-        var result = await _mediator.Send(new CreateClientPortalInviteCommand(clientId, body?.ClinicId), ct);
+        var result = await _mediator.Send(new CreateClientPortalInviteCommand(clientId, body?.ClinicId, body?.ReplacePending ?? true), ct);
         return result.ToActionResult(this);
     }
 
@@ -108,4 +108,10 @@ public sealed class CreateClientPortalInviteBody
 {
     /// <summary>Daveti gönderen klinik; aktif klinik bağlamı varsa yalnız uyuşmazlık denetimi için.</summary>
     public Guid? ClinicId { get; init; }
+
+    /// <summary>
+    /// Bekleyen davetin yerine yenisi gitsin mi (varsayılan <c>true</c>: karttaki "Yeni davet gönder"). <c>false</c>: yeni müşteri kaydı ve
+    /// müşteri kartı etiketi; bekleyen davet varsa 409 <c>OwnerPortal.InvitePending</c>.
+    /// </summary>
+    public bool? ReplacePending { get; init; }
 }

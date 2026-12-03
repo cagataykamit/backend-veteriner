@@ -188,6 +188,8 @@ public static class DependencyInjection
         services.AddScoped<ClinicPortalGate>();
         services.AddScoped<OwnerPortalStaffAccess>();
         services.AddScoped<OwnerPortalInviteResolver>();
+        services.AddScoped<OwnerPortalInviteIssuer>();
+        services.AddScoped<OwnerPortalBulkInvitePlanner>();
         services.AddScoped<OwnerPortalSessionIssuer>();
         services.AddScoped<OwnerPortalCodeService>();
 
