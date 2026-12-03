@@ -491,6 +491,8 @@ static async Task RunSeedPipelineAsync(
     // RolePermissionBindingSeeder ise Map'teki rolleri seed eder ve "Admin" claim'i için whitelist-dışı (sistem)
     // permission bağlarını idempotent biçimde temizler — tenant Admin ile platform yöneticisi ayrımını korur.
     await RolePermissionBindingSeeder.SeedAsync(db, logger, ct);
+    // Türü olmayan kiracıya varsayılan gelir/gider türleri (M1); kayıt dışı açılan kiracılar (tohum, platform yönetimi) için.
+    await CashMovementCategorySeeder.SeedAsync(db, logger, ct);
 }
 
 static async Task<int> ClearExampleClinicAsync(string[] args, AppDbContext db, IServiceProvider sp)

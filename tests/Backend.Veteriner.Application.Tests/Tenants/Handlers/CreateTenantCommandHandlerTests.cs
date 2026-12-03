@@ -1,6 +1,7 @@
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Tenants.Commands.Create;
 using Backend.Veteriner.Application.Tenants.Specs;
+using Backend.Veteriner.Domain.CashRegisters;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
 using AwesomeAssertions;
@@ -13,8 +14,9 @@ public sealed class CreateTenantCommandHandlerTests
     private readonly Mock<IReadRepository<Tenant>> _read = new();
     private readonly Mock<IRepository<Tenant>> _write = new();
     private readonly Mock<IRepository<TenantSubscription>> _subs = new();
+    private readonly Mock<IRepository<CashMovementCategory>> _categories = new();
 
-    private CreateTenantCommandHandler CreateHandler() => new(_read.Object, _write.Object, Mock.Of<ITenantScope>(), _subs.Object, TimeProvider.System);
+    private CreateTenantCommandHandler CreateHandler() => new(_read.Object, _write.Object, Mock.Of<ITenantScope>(), _subs.Object, _categories.Object, TimeProvider.System);
 
     [Fact]
     public async Task Handle_Should_ReturnFailure_When_DuplicateName_CaseInsensitive()
@@ -59,6 +61,10 @@ public sealed class CreateTenantCommandHandlerTests
 
         _write.Verify(r => r.AddAsync(captured, It.IsAny<CancellationToken>()), Times.Once);
         _subs.Verify(r => r.AddAsync(It.Is<TenantSubscription>(s => s.TenantId == captured!.Id), It.IsAny<CancellationToken>()), Times.Once);
+        // Kayıtla açılan kiracıyla aynı varsayılan gelir/gider türleri (FIN-010).
+        _categories.Verify(r => r.AddRangeAsync(
+            It.Is<IEnumerable<CashMovementCategory>>(c => c.All(x => x.TenantId == captured!.Id) && c.Select(x => x.Name).SequenceEqual(CashMovementCategory.DefaultNames)),
+            It.IsAny<CancellationToken>()), Times.Once);
         _write.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }
