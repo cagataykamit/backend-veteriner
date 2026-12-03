@@ -61,6 +61,7 @@ public sealed class RemindersEndpointTests : IClassFixture<CustomWebApplicationF
         json.GetProperty("vaccinationReminderDaysBefore").GetInt32().Should().Be(3);
         json.GetProperty("emailChannelEnabled").GetBoolean().Should().BeTrue();
         json.GetProperty("updatedAtUtc").ValueKind.Should().Be(JsonValueKind.Null);
+        json.GetProperty("sendsVaccinationReminders").GetBoolean().Should().BeFalse();
     }
 
     [Fact]
@@ -118,6 +119,8 @@ public sealed class RemindersEndpointTests : IClassFixture<CustomWebApplicationF
         updated.GetProperty("vaccinationReminderDaysBefore").GetInt32().Should().Be(5);
         updated.GetProperty("emailChannelEnabled").GetBoolean().Should().BeFalse();
         updated.GetProperty("updatedAtUtc").ValueKind.Should().Be(JsonValueKind.String);
+        updated.GetProperty("sendsAppointmentReminders").GetBoolean().Should().BeFalse("e-posta kanalı kapalıyken hatırlatma gitmez");
+        updated.GetProperty("sendsVaccinationReminders").GetBoolean().Should().BeFalse();
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var get = await client.GetAsync("/api/v1/reminders/settings");

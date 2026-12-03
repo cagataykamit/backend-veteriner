@@ -14,6 +14,15 @@ public sealed class TenantReminderSettings : AggregateRoot, ITenantOwned
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
 
+    /// <summary>
+    /// Randevu hatırlatması gerçekten gider mi: anahtar ve e-posta kanalı açık. Gönderici (<c>ReminderProcessorService</c>) aynı koşulu
+    /// veritabanı sorgusunda uygular.
+    /// </summary>
+    public bool SendsAppointmentReminders => AppointmentRemindersEnabled && EmailChannelEnabled;
+
+    /// <summary>Aşı hatırlatması gerçekten gider mi: anahtar ve e-posta kanalı açık.</summary>
+    public bool SendsVaccinationReminders => VaccinationRemindersEnabled && EmailChannelEnabled;
+
     private TenantReminderSettings() { }
 
     public static TenantReminderSettings CreateDefault(Guid tenantId, DateTime utcNow)
