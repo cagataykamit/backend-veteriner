@@ -15,8 +15,10 @@ using Backend.Veteriner.Application.VetFinder.Public;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Billing;
 using Backend.Veteriner.Application.Reports.Hub;
+using Backend.Veteriner.Application.Reports.IncomeExpense;
 using Backend.Veteriner.Application.Files;
 using Backend.Veteriner.Application.Files.Access;
+using Backend.Veteriner.Application.Expenses;
 using Backend.Veteriner.Application.Hospitalizations.Wards.Access;
 using Backend.Veteriner.Application.Imaging.Access;
 using Backend.Veteriner.Application.Imports;
@@ -228,6 +230,9 @@ public static class DependencyInjection
         // yüklemelerin virüs taraması kuralı.
         services.AddScoped<IStoredFileOwnerAccess, ImagingRecordFileOwnerAccess>();
         services.AddScoped<IStoredFileOwnerAccess, LabResultFileOwnerAccess>();
+        services.AddScoped<IStoredFileOwnerAccess, ExpenseFileOwnerAccess>();
+        services.AddScoped<ExpenseReaders>();
+        services.AddScoped<IncomeExpenseLoader>();
         services.AddScoped<StoredFileContentReader>();
         services.AddScoped<StoredFileAccessCloser>();
         services.AddScoped<UploadMalwareGuard>();

@@ -41,7 +41,9 @@ Kimlik: personel JWT, `[Authorize]`. Uç tek izne bağlı değildir: her bölüm
               "byUser": [ { "userId": "…", "userName": "…", "netAmount": 0, "...": "…" } ] },
     "examinationCount": 0,
     "vaccinations": { "applied": 0, "scheduled": 0 },
-    "appointments": { "scheduled": 0, "completed": 0, "cancelled": 0, "noShow": 0 }
+    "appointments": { "scheduled": 0, "completed": 0, "cancelled": 0, "noShow": 0 },
+    "incomeExpense": { "from": "2026-10-01", "to": "2026-10-31", "collectedAmount": 0, "expenseAmount": 0, "expenseCount": 0, "netAmount": 0,
+                       "byCategory": [], "byMethod": [ { "method": "Cash", "amount": 0, "count": 0 } ] }
   },
   "previous": { "from": "2026-08-31", "to": "2026-09-30", "...": "current ile aynı şekil" },
   "outstanding": { "totalOutstandingAmount": 0, "clientCount": 0 }
@@ -52,6 +54,9 @@ Kimlik: personel JWT, `[Authorize]`. Uç tek izne bağlı değildir: her bölüm
 - `cash.byDay` yalnız hareketli günleri içerir; boş günleri istemci 0 ile doldurur.
 - Ciro = `charges.netChargeAmount`, net tahsilat = `cash.totals.netAmount`. "Tahsilat / ciro" oranı istemcide türetilir (önceki dönem ücretinin tahsilatı da tahsilata girer).
 - `previous`: `compare=false` ise `null`.
+- `incomeExpense` (2026-12-03, M2): gelir-gider bölümü; `EXPENSES_API_CONTRACT.md` §5 ile aynı şekil ve aynı hesap (`IncomeExpenseLoader`).
+  Tahsilat bu dönemin `cash.totals.netAmount`'udur. `Expenses.Read` yoksa `null`; `cash` görülmüyorsa `collectedAmount` ve `netAmount` `null`.
+  Patron ekranı (`clinics-overview`) gelir-gideri hesaplamaz.
 
 ## 3) Hatalar
 

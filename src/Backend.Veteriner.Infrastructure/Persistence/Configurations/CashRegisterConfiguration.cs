@@ -1,6 +1,7 @@
 using Backend.Veteriner.Application.CashRegisters;
 using Backend.Veteriner.Domain.CashRegisters;
 using Backend.Veteriner.Domain.Clinics;
+using Backend.Veteriner.Domain.Expenses;
 using Backend.Veteriner.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -81,6 +82,7 @@ public sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashMov
         b.Property(x => x.Description).HasMaxLength(CashMovement.MaxDescriptionLength);
         b.Property(x => x.TransferId);
         b.Property(x => x.CounterpartCashRegisterId);
+        b.Property(x => x.ExpenseId);
         b.Property(x => x.CreatedByUserId).IsRequired();
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.VoidedAtUtc);
@@ -91,10 +93,13 @@ public sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashMov
         // Gün neti, devreden bakiye ve rapor kasa ve güne göre okur.
         b.HasIndex(x => new { x.TenantId, x.ClinicId, x.CashRegisterId, x.BusinessDate });
         b.HasIndex(x => new { x.TenantId, x.TransferId }).HasFilter("[TransferId] IS NOT NULL");
+        // Giderin en çok bir kasa çıkışı olur.
+        b.HasIndex(x => x.ExpenseId).IsUnique().HasFilter("[ExpenseId] IS NOT NULL");
 
         b.HasOne<Clinic>().WithMany().HasForeignKey(x => x.ClinicId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<CashRegister>().WithMany().HasForeignKey(x => x.CashRegisterId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<CashRegister>().WithMany().HasForeignKey(x => x.CounterpartCashRegisterId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<CashMovementCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Expense>().WithMany().HasForeignKey(x => x.ExpenseId).OnDelete(DeleteBehavior.Restrict);
     }
 }

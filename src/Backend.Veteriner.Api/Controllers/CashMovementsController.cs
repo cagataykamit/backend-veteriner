@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using Backend.Veteriner.Api.Auth;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
@@ -132,7 +133,7 @@ public sealed class CashMovementsController : ControllerBase
 
     /// <summary>Kiracının gelir/gider türleri, ada göre. Varsayılan yalnız aktifler.</summary>
     [HttpGet("categories")]
-    [Authorize(Policy = PermissionCatalog.CashRegisters.Read)]
+    [Authorize(Policy = AuthorizationPolicyNames.CashMovementCategoriesRead)]
     [ProducesResponseType(typeof(IReadOnlyList<CashMovementCategoryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCategories([FromQuery] bool includeInactive = false, CancellationToken ct = default)
     {
@@ -143,7 +144,7 @@ public sealed class CashMovementsController : ControllerBase
     }
 
     [HttpPost("categories")]
-    [Authorize(Policy = PermissionCatalog.CashRegisters.Manage)]
+    [Authorize(Policy = AuthorizationPolicyNames.CashMovementCategoriesManage)]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(CashMovementCategoryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -158,7 +159,7 @@ public sealed class CashMovementsController : ControllerBase
     }
 
     [HttpPut("categories/{id:guid}")]
-    [Authorize(Policy = PermissionCatalog.CashRegisters.Manage)]
+    [Authorize(Policy = AuthorizationPolicyNames.CashMovementCategoriesManage)]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(CashMovementCategoryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

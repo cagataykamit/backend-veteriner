@@ -4,5 +4,6 @@ namespace Backend.Veteriner.Domain.Files;
 public enum StoredFileOwnerType
 {
     ImagingRecord = 1,
-    LabResult = 2
+    LabResult = 2,
+    Expense = 3
 }

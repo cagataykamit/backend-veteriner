@@ -115,6 +115,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.CashRegisters.Manage,
                 PermissionCatalog.CashMovements.Create,
                 PermissionCatalog.CashMovements.Void,
+                PermissionCatalog.Expenses.Read,
+                PermissionCatalog.Expenses.Create,
+                PermissionCatalog.Expenses.Void,
 
                 PermissionCatalog.Administrations.Read,
                 PermissionCatalog.Administrations.Create,
@@ -287,6 +290,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.CashRegisters.Manage,
                 PermissionCatalog.CashMovements.Create,
                 PermissionCatalog.CashMovements.Void,
+                PermissionCatalog.Expenses.Read,
+                PermissionCatalog.Expenses.Create,
+                PermissionCatalog.Expenses.Void,
 
                 PermissionCatalog.Administrations.Read,
                 PermissionCatalog.Administrations.Create,
@@ -469,6 +475,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.CashRegisters.Manage,
                 PermissionCatalog.CashMovements.Create,
                 PermissionCatalog.CashMovements.Void,
+                PermissionCatalog.Expenses.Read,
+                PermissionCatalog.Expenses.Create,
+                PermissionCatalog.Expenses.Void,
 
                 PermissionCatalog.Prescriptions.Read,
                 PermissionCatalog.Prescriptions.Create,

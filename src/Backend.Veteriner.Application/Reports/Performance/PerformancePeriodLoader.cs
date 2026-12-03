@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.Reports.Appointments;
 using Backend.Veteriner.Application.Reports.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Reports.DailyTransactions;
 using Backend.Veteriner.Application.Reports.DailyTransactions.Queries;
+using Backend.Veteriner.Application.Reports.IncomeExpense;
 using Backend.Veteriner.Application.Reports.Examinations.Specs;
 using Backend.Veteriner.Application.Reports.OutstandingBalances;
 using Backend.Veteriner.Application.Reports.Vaccinations.Specs;
@@ -16,8 +17,8 @@ namespace Backend.Veteriner.Application.Reports.Performance;
 
 /// <summary>
 /// İşletme performansının bir dönemi ve açık alacağı, kapsamı çözülmüş süzgeçle. Hesap kopyalanmaz: ciro gün sonu dökümünün toplamı,
-/// tahsilat kasa özeti, alacak borç raporu, muayene/aşı sayısı raporların sayım spec'leri, randevu dağılımı randevu raporunun okuyucusudur.
-/// Özet (REPORT-008) ve patron ekranı (TIER-007) aynı yüklemeden geçer. Bölüm, raporun istediği izin yoksa <c>null</c> kalır.
+/// tahsilat kasa özeti, alacak borç raporu, muayene/aşı sayısı raporların sayım spec'leri, randevu dağılımı randevu raporunun okuyucusudur,
+/// gelir-gider <see cref="IncomeExpenseLoader"/>'dır (tahsilatı bu dönemin kasa özetinden alır). Özet (REPORT-008) ve patron ekranı (TIER-007) aynı yüklemeden geçer. Bölüm, raporun istediği izin yoksa <c>null</c> kalır.
 /// </summary>
 internal sealed class PerformancePeriodLoader
 {
@@ -28,6 +29,7 @@ internal sealed class PerformancePeriodLoader
     private readonly IReadRepository<Examination> _examinations;
     private readonly IReadRepository<Vaccination> _vaccinations;
     private readonly IAppointmentsReportStatusBreakdownReader _appointments;
+    private readonly IncomeExpenseLoader? _incomeExpense;
 
     public PerformancePeriodLoader(
         ICurrentUserPermissionChecker permissions,
@@ -36,7 +38,8 @@ internal sealed class PerformancePeriodLoader
         IOutstandingBalancesReportReader outstanding,
         IReadRepository<Examination> examinations,
         IReadRepository<Vaccination> vaccinations,
-        IAppointmentsReportStatusBreakdownReader appointments)
+        IAppointmentsReportStatusBreakdownReader appointments,
+        IncomeExpenseLoader? incomeExpense)
     {
         _permissions = permissions;
         _transactions = transactions;
@@ -45,6 +48,7 @@ internal sealed class PerformancePeriodLoader
         _examinations = examinations;
         _vaccinations = vaccinations;
         _appointments = appointments;
+        _incomeExpense = incomeExpense;
     }
 
     /// <summary>Açık alacak borç raporu gibi ücret okuma izni ister.</summary>
@@ -61,7 +65,7 @@ internal sealed class PerformancePeriodLoader
             charges = (await _transactions.ReadAsync(filter, 0, 0, ct)).Totals;
 
         PerformanceCashDto? cash = null;
-        if (_permissions.HasPermission(PermissionCatalog.Payments.Read) && FinanceReportAccess.IsAllowed(_permissions))
+        if (FinanceReportAccess.CanSeeCollections(_permissions))
         {
             var summary = await CashSummaryLoader.LoadAsync(_cashEvents, filter, from, to, ct);
             if (!summary.IsSuccess)
@@ -94,8 +98,13 @@ internal sealed class PerformancePeriodLoader
             appointments = AppointmentStatusCounts.From(rows);
         }
 
+        // Patron ekranı gelir-gideri göstermez; yükleyici verilmez.
+        var incomeExpense = _incomeExpense is { CanSee: true }
+            ? await _incomeExpense.LoadAsync(filter, from, to, cash?.Totals.NetAmount, ct)
+            : null;
+
         return Result<PerformancePeriodDto>.Success(
-            new PerformancePeriodDto(from, to, charges, cash, examinationCount, vaccinations, appointments));
+            new PerformancePeriodDto(from, to, charges, cash, examinationCount, vaccinations, appointments, incomeExpense));
     }
 
     /// <summary>Bugünkü açık alacak; çağıran önce <see cref="CanSeeOutstanding"/>'a bakar.</summary>

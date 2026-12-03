@@ -41,7 +41,8 @@ public sealed record CashMovementDto(
     bool IsVoided,
     DateTime? VoidedAtUtc,
     string? VoidedByName,
-    string? VoidReason);
+    string? VoidReason,
+    Guid? ExpenseId);
 
 /// <summary>Giriş/çıkış yönü (istek gövdesi); aktarım ayrı uçtadır.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -220,7 +221,7 @@ internal sealed class CashMovementNames
             m.CategoryId, Category(m.CategoryId), m.Description,
             m.TransferId, m.CounterpartCashRegisterId, m.CounterpartCashRegisterId is { } c ? Register(c) : null,
             m.CreatedByUserId, User(m.CreatedByUserId), m.CreatedAtUtc,
-            m.IsVoided, m.VoidedAtUtc, User(m.VoidedByUserId), m.VoidReason);
+            m.IsVoided, m.VoidedAtUtc, User(m.VoidedByUserId), m.VoidReason, m.ExpenseId);
 }
 
 public sealed class GetCashMovementsQueryHandler : IRequestHandler<GetCashMovementsQuery, Result<PagedResult<CashMovementDto>>>

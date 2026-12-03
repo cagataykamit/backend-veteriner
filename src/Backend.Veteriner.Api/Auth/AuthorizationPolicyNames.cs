@@ -57,4 +57,16 @@ public static class AuthorizationPolicyNames
     /// (Sekreter, Veteriner, yöneticiler) ya da <c>OwnerPortal.Manage</c> yeter; iptal, kapatma ve toplu davet yalnız <c>Manage</c>.
     /// </summary>
     public const string OwnerPortalInviteAccess = "OwnerPortal_InviteAccess";
+
+    /// <summary>
+    /// Gelir/gider türlerini okuma (M1, 2026-12-03): kasayı gören (<c>CashRegisters.Read</c>) ve gider giren (<c>Expenses.Read</c>) aynı
+    /// listeyi kullanır.
+    /// </summary>
+    public const string CashMovementCategoriesRead = "CashMovements_CategoriesRead";
+
+    /// <summary>
+    /// Gelir/gider türü ekleme ve düzenleme (M1, 2026-12-03): türler gider kaydının parçası olduğundan gider giren
+    /// (<c>Expenses.Create</c>) da yönetir; kasa yöneticisi (<c>CashRegisters.Manage</c>) eskisi gibi. Paket kilidi yok, her pakette açık.
+    /// </summary>
+    public const string CashMovementCategoriesManage = "CashMovements_CategoriesManage";
 }

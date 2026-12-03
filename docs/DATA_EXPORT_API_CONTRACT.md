@@ -152,7 +152,8 @@ dosyanın sütun açıklamaları. CRLF, UTF-8 BOM'lu.
 | `kredi_kullanimlari.csv` | Kredinin ücretlere uygulanması | İstek anahtarı |
 | `kasalar.csv` | Kasalar (TIER-008): klinik, kod, ad, Ana kasa mı, etkin | — |
 | `kasa_hareket_turleri.csv` | Kasa giriş/çıkışının gelir/gider türleri | — |
-| `kasa_hareketleri.csv` | Kasa giriş/çıkışları ve kasalar arası aktarım bacakları: kasa, tür, gün, tutar, gelir/gider türü, açıklama, aktarım bağı ve karşı kasa, kaydeden, iptal | Değişiklik sayacı |
+| `kasa_hareketleri.csv` | Kasa giriş/çıkışları ve kasalar arası aktarım bacakları: kasa, tür, gün, tutar, gelir/gider türü, açıklama, aktarım bağı ve karşı kasa, nakit giderde gider (`GiderId`, 2026-12-03), kaydeden, iptal | Değişiklik sayacı |
+| `giderler.csv` | Giderler (M1, 2026-12-03): klinik, gün, gelir/gider türü, tutar, ödeme yöntemi, açıklama, belge no, kaydeden, iptal | Değişiklik sayacı |
 | `kasa_sayimlari.csv` | Günlük kasa sayımları: kasa, gün, açılış, beklenen, sayılan, fark, açıklama, düzeltme bağı, kaydeden, iptal | Değişiklik sayacı |
 | `urunler.csv` | Ürünler: ad, kategori, tür, SKU, barkod, birim, fiyat, kontrollü madde sınıfı, form, üretici, KDV oranı (`KdvOrani`) ve alış fiyatı (`AlisFiyati`) (2026-11-12) | — |
 | `stok_durumu.csv` | Klinik bazında eldeki miktar ve asgari stok | — |

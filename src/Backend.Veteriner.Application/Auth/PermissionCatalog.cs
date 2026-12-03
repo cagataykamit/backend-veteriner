@@ -208,6 +208,14 @@ public static class PermissionCatalog
         public const string Void = "CashMovements.Void";
     }
 
+    /// <summary>Gider kaydı (M1): kliniğin yaptığı ödemeler ve gelir-gider raporu; her pakette, yönetici düzeyinde.</summary>
+    public static class Expenses
+    {
+        public const string Read = "Expenses.Read";
+        public const string Create = "Expenses.Create";
+        public const string Void = "Expenses.Void";
+    }
+
     public static class Administrations
     {
         public const string Read = "Administrations.Read";
@@ -486,6 +494,9 @@ public static class PermissionCatalog
         new(CashRegisters.Manage, "Kasa ve gelir/gider türü tanımlama, düzenleme ve pasife alma yetkisi", "CashRegisters"),
         new(CashMovements.Create, "Kasa giriş/çıkışı ve kasalar arası aktarım kaydetme yetkisi", "CashMovements"),
         new(CashMovements.Void, "Kasa hareketini ve aktarımı gerekçeyle iptal etme yetkisi", "CashMovements"),
+        new(Expenses.Read, "Giderleri ve gelir-gider raporunu görüntüleme yetkisi", "Expenses"),
+        new(Expenses.Create, "Gider (kira, maaş, fatura vb.) kaydetme ve belge ekleme yetkisi", "Expenses"),
+        new(Expenses.Void, "Gideri gerekçeyle iptal etme yetkisi", "Expenses"),
 
         new(Administrations.Read, "Uygulama kayıtlarını listeleme ve görüntüleme yetkisi", "Administrations"),
         new(Administrations.Create, "Hastaya uygulanan ürünü kaydetme yetkisi (stok düşer)", "Administrations"),

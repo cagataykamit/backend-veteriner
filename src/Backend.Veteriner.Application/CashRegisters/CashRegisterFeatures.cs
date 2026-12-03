@@ -306,12 +306,12 @@ public sealed class GetCashMovementCategoriesQueryHandler
     }
 }
 
+/// <summary>Tür ekleme her pakette açık: türler gider kaydının da parçası (M1, 2026-12-03); kasa paketi kilidine bağlı değil.</summary>
 public sealed class CreateCashMovementCategoryCommandHandler : IRequestHandler<CreateCashMovementCategoryCommand, Result<CashMovementCategoryDto>>
 {
     private readonly ITenantContext _tenantContext;
     private readonly IClientContext _clientContext;
     private readonly IReadRepository<Tenant> _tenants;
-    private readonly TenantPlanFeatureEvaluator _planFeatures;
     private readonly IRepository<CashMovementCategory> _categories;
     private readonly TimeProvider _timeProvider;
 
@@ -319,14 +319,12 @@ public sealed class CreateCashMovementCategoryCommandHandler : IRequestHandler<C
         ITenantContext tenantContext,
         IClientContext clientContext,
         IReadRepository<Tenant> tenants,
-        TenantPlanFeatureEvaluator planFeatures,
         IRepository<CashMovementCategory> categories,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
         _clientContext = clientContext;
         _tenants = tenants;
-        _planFeatures = planFeatures;
         _categories = categories;
         _timeProvider = timeProvider;
     }
@@ -336,10 +334,6 @@ public sealed class CreateCashMovementCategoryCommandHandler : IRequestHandler<C
         var actor = await FinanceCorrectionActor.ResolveAsync(_tenantContext, _clientContext, _tenants, ct);
         if (!actor.IsSuccess)
             return Result<CashMovementCategoryDto>.Failure(actor.Error);
-
-        var planAllows = await _planFeatures.EnsureAllowedAsync(actor.Value.TenantId, PlanFeature.CashManagement, ct);
-        if (!planAllows.IsSuccess)
-            return Result<CashMovementCategoryDto>.Failure(planAllows.Error);
 
         var created = CashMovementCategory.Create(actor.Value.TenantId, request.Name, _timeProvider.GetUtcNow().UtcDateTime);
         if (!created.IsSuccess)
@@ -359,12 +353,12 @@ public sealed class CreateCashMovementCategoryCommandHandler : IRequestHandler<C
     }
 }
 
+/// <summary>Tür düzenleme her pakette açık (bkz. <see cref="CreateCashMovementCategoryCommandHandler"/>).</summary>
 public sealed class UpdateCashMovementCategoryCommandHandler : IRequestHandler<UpdateCashMovementCategoryCommand, Result<CashMovementCategoryDto>>
 {
     private readonly ITenantContext _tenantContext;
     private readonly IClientContext _clientContext;
     private readonly IReadRepository<Tenant> _tenants;
-    private readonly TenantPlanFeatureEvaluator _planFeatures;
     private readonly IRepository<CashMovementCategory> _categories;
     private readonly TimeProvider _timeProvider;
 
@@ -372,14 +366,12 @@ public sealed class UpdateCashMovementCategoryCommandHandler : IRequestHandler<U
         ITenantContext tenantContext,
         IClientContext clientContext,
         IReadRepository<Tenant> tenants,
-        TenantPlanFeatureEvaluator planFeatures,
         IRepository<CashMovementCategory> categories,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
         _clientContext = clientContext;
         _tenants = tenants;
-        _planFeatures = planFeatures;
         _categories = categories;
         _timeProvider = timeProvider;
     }
@@ -389,10 +381,6 @@ public sealed class UpdateCashMovementCategoryCommandHandler : IRequestHandler<U
         var actor = await FinanceCorrectionActor.ResolveAsync(_tenantContext, _clientContext, _tenants, ct);
         if (!actor.IsSuccess)
             return Result<CashMovementCategoryDto>.Failure(actor.Error);
-
-        var planAllows = await _planFeatures.EnsureAllowedAsync(actor.Value.TenantId, PlanFeature.CashManagement, ct);
-        if (!planAllows.IsSuccess)
-            return Result<CashMovementCategoryDto>.Failure(planAllows.Error);
 
         var category = await _categories.FirstOrDefaultAsync(new CashMovementCategoryByIdSpec(actor.Value.TenantId, request.Id), ct);
         if (category is null)

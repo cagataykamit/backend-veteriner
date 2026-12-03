@@ -82,6 +82,22 @@ namespace Backend.Veteriner.Api.Auth
                         PermissionCatalog.OwnerPortal.Manage,
                     })));
 
+                // Composite (any-of) policy: gelir/gider türleri (M1). Kasa ve gider formu aynı listeyi okur.
+                options.AddPolicy(AuthorizationPolicyNames.CashMovementCategoriesRead, p =>
+                    p.Requirements.Add(new PermissionAnyOfRequirement(new[]
+                    {
+                        PermissionCatalog.CashRegisters.Read,
+                        PermissionCatalog.Expenses.Read,
+                    })));
+
+                // Composite (any-of): tür ekleme/düzenleme gider kaydının parçası; kasa yöneticisi ya da gider giren.
+                options.AddPolicy(AuthorizationPolicyNames.CashMovementCategoriesManage, p =>
+                    p.Requirements.Add(new PermissionAnyOfRequirement(new[]
+                    {
+                        PermissionCatalog.CashRegisters.Manage,
+                        PermissionCatalog.Expenses.Create,
+                    })));
+
                 // Hasta sahibi portalı (ADR-031 K6): yalnız portal şeması ve portal hesabı. Personel token'ı bu şemada
                 // hedef kitle uyuşmazlığıyla doğrulanmaz; personel politikaları da portal şemasını kullanmaz.
                 options.AddPolicy(AuthorizationPolicyNames.PlatformAdmin, p => p

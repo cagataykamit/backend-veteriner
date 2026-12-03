@@ -1,4 +1,5 @@
 using Backend.Veteriner.Domain.CashCounts;
+using Backend.Veteriner.Domain.Expenses;
 using Backend.Veteriner.Domain.Shared;
 
 namespace Backend.Veteriner.Domain.CashRegisters;
@@ -22,6 +23,7 @@ public enum CashMovementKind
 /// Tahsilat ve iade dışındaki kasa hareketi: giriş/çıkış ya da kasalar arası aktarımın bir bacağı. Tutar sonradan değişmez; düzeltme
 /// gerekçeli iptal ve yeni kayıttır. İptal edilen hareket hiç olmamış sayılır (kasa bakiyesine girmez), kaydı kalır.
 /// Aktarım aynı <see cref="TransferId"/> ile iki bacaktır; ikisi birlikte yazılır ve birlikte iptal edilir.
+/// Nakit giderin çıkışı <see cref="ExpenseId"/> ile gidere bağlıdır; giderle birlikte yazılır ve yalnız giderle iptal edilir.
 /// </summary>
 public sealed class CashMovement : ITenantOwned, IClinicScoped
 {
@@ -55,6 +57,9 @@ public sealed class CashMovement : ITenantOwned, IClinicScoped
     /// <summary>Aktarımda karşı kasa (çıkışta hedef, girişte kaynak).</summary>
     public Guid? CounterpartCashRegisterId { get; private set; }
 
+    /// <summary>Nakit giderin çıkışında gider; hareket tek başına iptal edilemez.</summary>
+    public Guid? ExpenseId { get; private set; }
+
     public Guid CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
@@ -67,6 +72,7 @@ public sealed class CashMovement : ITenantOwned, IClinicScoped
     public long MutationSequence { get; private set; }
 
     public bool IsTransfer => TransferId.HasValue;
+    public bool IsExpense => ExpenseId.HasValue;
 
     /// <summary>Kasaya etkisi: giriş artı, çıkış eksi.</summary>
     public decimal SignedAmount => Kind is CashMovementKind.In or CashMovementKind.TransferIn ? Amount : -Amount;
@@ -91,6 +97,20 @@ public sealed class CashMovement : ITenantOwned, IClinicScoped
             return Invalid("Gelir/gider türü seçilmelidir.");
 
         return Build(register, kind, businessDate, today, amount, categoryId, description, null, null, createdByUserId, nowUtc);
+    }
+
+    /// <summary>Nakit giderin kasa çıkışı: gün, tutar, tür, açıklama ve kaydeden giderden gelir.</summary>
+    public static Result<CashMovement> CreateForExpense(CashRegister register, Expense expense, DateOnly today, DateTime nowUtc)
+    {
+        if (register.TenantId != expense.TenantId || register.ClinicId != expense.ClinicId)
+            return Invalid("Gider yalnız kendi kliniğinin kasasından ödenir.");
+
+        var built = Build(
+            register, CashMovementKind.Out, expense.ExpenseDate, today, expense.Amount, expense.CategoryId, expense.Description,
+            null, null, expense.CreatedByUserId, nowUtc);
+        if (built.IsSuccess)
+            built.Value!.ExpenseId = expense.Id;
+        return built;
     }
 
     /// <summary>Aynı klinikteki iki aktif kasa arasında aktarım: kaynaktan çıkış ve hedefe giriş bacakları.</summary>
@@ -120,7 +140,19 @@ public sealed class CashMovement : ITenantOwned, IClinicScoped
             : Result<(CashMovement, CashMovement)>.Failure(inLeg.Error);
     }
 
+    /// <summary>Hareketin kendi iptali; gidere bağlı çıkış giderden iptal edilir (<see cref="VoidWithExpense"/>).</summary>
     public Result Void(Guid voidedByUserId, string? reason, DateTime nowUtc)
+        => IsExpense
+            ? Result.Failure("CashMovements.LinkedToExpense", "Bu kasa çıkışı bir gidere bağlı; gideri iptal edin.")
+            : ApplyVoid(voidedByUserId, reason, nowUtc);
+
+    /// <summary>Gider iptal edilince bağlı kasa çıkışı aynı gerekçeyle iptal edilir.</summary>
+    public Result VoidWithExpense(Expense expense)
+        => ExpenseId != expense.Id || !expense.IsVoided
+            ? Result.Failure(ValidationCode, "Kasa çıkışı yalnız bağlı olduğu gider iptal edilince iptal edilir.")
+            : ApplyVoid(expense.VoidedByUserId!.Value, expense.VoidReason, expense.VoidedAtUtc!.Value);
+
+    private Result ApplyVoid(Guid voidedByUserId, string? reason, DateTime nowUtc)
     {
         if (IsVoided)
             return Result.Failure("CashMovements.AlreadyVoided", "Kasa hareketi zaten iptal edilmiş.");

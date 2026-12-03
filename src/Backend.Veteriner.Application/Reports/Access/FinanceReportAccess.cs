@@ -21,4 +21,8 @@ public static class FinanceReportAccess
 
     public static bool IsAllowed(ICurrentUserPermissionChecker permissions)
         => MoneyHandlingPermissions.Any(permissions.HasPermission);
+
+    /// <summary>Dönemin tahsilatı (performans kasa bölümü, gelir-gider raporundaki tahsilat): ödeme okuma ve para yetkisi.</summary>
+    public static bool CanSeeCollections(ICurrentUserPermissionChecker permissions)
+        => permissions.HasPermission(PermissionCatalog.Payments.Read) && IsAllowed(permissions);
 }

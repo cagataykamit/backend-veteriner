@@ -10,6 +10,7 @@ using Backend.Veteriner.Domain.ClientCredits;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Examinations;
+using Backend.Veteriner.Domain.Expenses;
 using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Hospitalizations;
 using Backend.Veteriner.Domain.Imaging;
@@ -650,10 +651,29 @@ public static class DataExportTables
                 DataExportColumn<CashMovement>.Text("Aciklama", "Açıklama.", x => x.Description),
                 DataExportColumn<CashMovement>.Id("AktarimId", "Aktarımın iki bacağını bağlar.", x => x.TransferId),
                 DataExportColumn<CashMovement>.Id("KarsiKasaId", "Aktarımda karşı kasa (kasalar.csv Id).", x => x.CounterpartCashRegisterId),
+                DataExportColumn<CashMovement>.Id("GiderId", "Nakit giderin çıkışında gider (giderler.csv Id).", x => x.ExpenseId),
                 DataExportColumn<CashMovement>.Id("KaydedenId", UserRef, x => x.CreatedByUserId),
                 DataExportColumn<CashMovement>.Instant("Olusturma", "Kayıt zamanı.", x => x.CreatedAtUtc),
                 DataExportColumn<CashMovement>.Instant("Iptal", "İptal zamanı.", x => x.VoidedAtUtc),
                 DataExportColumn<CashMovement>.Text("IptalNedeni", "İptal gerekçesi.", x => x.VoidReason),
+            ]),
+
+        new DataExportTable<Expense>("giderler.csv", "Kliniğin yaptığı ödemeler (kira, maaş, fatura)",
+            (db, t) => db.Expenses.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<Expense>.Id("Id", "Gider kimliği.", x => x.Id),
+                DataExportColumn<Expense>.Id("KlinikId", ClinicRef, x => x.ClinicId),
+                DataExportColumn<Expense>.Date("Tarih", "Giderin günü.", x => x.ExpenseDate),
+                DataExportColumn<Expense>.Id("TurId", "Gelir/gider türü (kasa_hareket_turleri.csv Id).", x => x.CategoryId),
+                DataExportColumn<Expense>.Number("Tutar", "Tutar.", x => x.Amount),
+                DataExportColumn<Expense>.Text("ParaBirimi", Currency, x => x.Currency),
+                DataExportColumn<Expense>.Code("Yontem", "Ödeme yöntemi.", x => x.Method),
+                DataExportColumn<Expense>.Text("Aciklama", "Açıklama.", x => x.Description),
+                DataExportColumn<Expense>.Text("BelgeNo", "Fatura, fiş ya da makbuz numarası.", x => x.DocumentNumber),
+                DataExportColumn<Expense>.Id("KaydedenId", UserRef, x => x.CreatedByUserId),
+                DataExportColumn<Expense>.Instant("Olusturma", "Kayıt zamanı.", x => x.CreatedAtUtc),
+                DataExportColumn<Expense>.Instant("Iptal", "İptal zamanı.", x => x.VoidedAtUtc),
+                DataExportColumn<Expense>.Text("IptalNedeni", "İptal gerekçesi.", x => x.VoidReason),
             ]),
 
         new DataExportTable<CashCount>("kasa_sayimlari.csv", "Günlük kasa sayımları",

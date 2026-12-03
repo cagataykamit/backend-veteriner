@@ -9,8 +9,16 @@ public sealed class CashMovementCategory : ITenantOwned
 {
     public const int MaxNameLength = 100;
 
-    /// <summary>Kiracıya ilk verilen türler; klinik ad değiştirir, pasife alır ya da yenisini ekler.</summary>
-    public static readonly IReadOnlyList<string> DefaultNames = ["Bankaya yatırma", "Masraf", "Bozuk para", "Diğer"];
+    /// <summary>
+    /// Kiracıya ilk verilen türler; klinik ad değiştirir, pasife alır ya da yenisini ekler. Kasa hareketi ve gider (M1) aynı listeyi
+    /// kullanır; gider türleri (kira, maaş, fatura) tür tanımı paketi olmayan klinikte de seçilebilsin diye buradadır.
+    /// </summary>
+    public static readonly IReadOnlyList<string> DefaultNames =
+    [
+        "Bankaya yatırma", "Masraf", "Bozuk para",
+        "Kira", "Maaş", "Elektrik, su, doğalgaz", "İnternet ve telefon", "Malzeme ve ilaç alımı", "Vergi ve SGK",
+        "Diğer",
+    ];
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid TenantId { get; private set; }
