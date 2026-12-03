@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
+using Backend.Veteriner.Api.Auth;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.OwnerPortal.Commands.CloseClientPortalLink;
@@ -17,13 +18,14 @@ namespace Backend.Veteriner.Api.Controllers;
 
 /// <summary>
 /// Klinik paneli: müşterinin hasta sahibi portalı daveti ve erişimi (ADR-031; docs/PORTAL_API_CONTRACT.md §4).
-/// Yalnız <c>OwnerPortal.Manage</c> (Admin, Owner, ClinicAdmin). Kiracı JWT <c>tenant_id</c>, klinik context-first.
+/// Durum ve davet <c>OwnerPortal.Invite</c> ya da <c>OwnerPortal.Manage</c>; iptal ve kapatma yalnız <c>OwnerPortal.Manage</c> (2026-12-03).
+/// Kiracı JWT <c>tenant_id</c>, klinik context-first.
 /// </summary>
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/clients/{clientId:guid}")]
 [Produces("application/json")]
-[Authorize(Policy = PermissionCatalog.OwnerPortal.Manage)]
+[Authorize]
 public sealed class ClientPortalController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -37,6 +39,7 @@ public sealed class ClientPortalController : ControllerBase
 
     /// <summary>Müşteri kartı portal bölümü: bağlar, son 20 davet ve davet edilebilirlik.</summary>
     [HttpGet("portal-access")]
+    [Authorize(Policy = AuthorizationPolicyNames.OwnerPortalInviteAccess)]
     [ProducesResponseType(typeof(ClientPortalAccessDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -55,6 +58,7 @@ public sealed class ClientPortalController : ControllerBase
     /// <c>OwnerPortal.ClientOptedOut</c>; e-posta yoksa 409 <c>OwnerPortal.ClientEmailMissing</c>. Ham token yanıtta dönmez.
     /// </summary>
     [HttpPost("portal-invites")]
+    [Authorize(Policy = AuthorizationPolicyNames.OwnerPortalInviteAccess)]
     [ProducesResponseType(typeof(ClientPortalInviteDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -74,6 +78,7 @@ public sealed class ClientPortalController : ControllerBase
 
     /// <summary>Bekleyen daveti iptal eder.</summary>
     [HttpPost("portal-invites/{inviteId:guid}/revoke")]
+    [Authorize(Policy = PermissionCatalog.OwnerPortal.Manage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -89,6 +94,7 @@ public sealed class ClientPortalController : ControllerBase
 
     /// <summary>Hasta sahibinin bu müşteri kaydına portal erişimini kapatır (bağ silinmez).</summary>
     [HttpPost("portal-links/{linkId:guid}/close")]
+    [Authorize(Policy = PermissionCatalog.OwnerPortal.Manage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

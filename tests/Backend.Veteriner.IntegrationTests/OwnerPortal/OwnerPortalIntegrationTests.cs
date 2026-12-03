@@ -548,7 +548,7 @@ public sealed partial class OwnerPortalIntegrationTests : IClassFixture<CustomWe
     }
 
     [Fact]
-    public async Task Staff_Without_OwnerPortal_Manage_Should_Be_Forbidden()
+    public async Task Staff_Without_OwnerPortal_Permission_Should_Be_Forbidden()
     {
         var staff = await SeedStaffAsync([PermissionCatalog.Clients.Read]);
         var client = await SeedClientAsync(staff.TenantId);
@@ -556,6 +556,35 @@ public sealed partial class OwnerPortalIntegrationTests : IClassFixture<CustomWe
         (await SendAsync(HttpMethod.Post, $"/api/v1/clients/{client.Id}/portal-invites", staff.Token))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await SendAsync(HttpMethod.Get, $"/api/v1/clients/{client.Id}/portal-access", staff.Token))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Get, $"/api/v1/clinics/{staff.ClinicId}/portal-invites/availability", staff.Token))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    /// <summary>2026-12-03: `OwnerPortal.Invite` (Sekreter, Veteriner) durum görür ve davet gönderir; iptal, kapatma, toplu davet yöneticide.</summary>
+    [Fact]
+    public async Task Staff_With_Invite_Only_Should_Invite_But_Not_Manage()
+    {
+        var staff = await SeedStaffAsync([PermissionCatalog.OwnerPortal.Invite, PermissionCatalog.Clients.Read]);
+        var client = await SeedClientAsync(staff.TenantId);
+
+        await InviteAsync(staff, client.Id);
+
+        var access = await SendAsync(HttpMethod.Get, $"/api/v1/clients/{client.Id}/portal-access", staff.Token);
+        access.StatusCode.Should().Be(HttpStatusCode.OK);
+        var inviteId = (await access.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("invites").EnumerateArray()
+            .Single(i => i.GetProperty("status").GetString() == "Pending").GetProperty("inviteId").GetGuid();
+
+        (await SendAsync(HttpMethod.Get, $"/api/v1/clinics/{staff.ClinicId}/portal-invites/availability", staff.Token))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await SendAsync(HttpMethod.Post, $"/api/v1/clients/{client.Id}/portal-invites/{inviteId}/revoke", staff.Token))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Post, $"/api/v1/clients/{client.Id}/portal-links/{Guid.NewGuid()}/close", staff.Token))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Get, $"/api/v1/clinics/{staff.ClinicId}/portal-invites/bulk-preview", staff.Token))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Post, $"/api/v1/clinics/{staff.ClinicId}/portal-invites/bulk", staff.Token))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
