@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Asp.Versioning;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
@@ -5,15 +6,23 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.CashRegisters;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Reports.Registers;
+using Backend.Veteriner.Domain.CashRegisters;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Veteriner.Api.Controllers;
 
-public sealed record CreateCashRegisterBody(Guid? ClinicId, string? Code, string? Name);
+/// <summary>Kasa ya da banka/POS hesabı (M3): <c>kind</c> verilmezse nakit kasa; <c>isDefault</c> verilmezse türün ilk hesabı varsayılan.</summary>
+public sealed record CreateCashRegisterBody(
+    Guid? ClinicId,
+    string? Code,
+    string? Name,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] CashRegisterKind? Kind = null,
+    bool? IsDefault = null);
 
-public sealed record UpdateCashRegisterBody(string? Code, string? Name, bool IsActive);
+/// <summary><c>isDefault</c> boşsa varsayılan değişmez (eski istemci); tür değiştirilemez.</summary>
+public sealed record UpdateCashRegisterBody(string? Code, string? Name, bool IsActive, bool? IsDefault = null);
 
 /// <summary>
 /// Kasa tanımları ve kasa hareketleri raporu (TIER-008; docs/CASH_REGISTERS_API_CONTRACT.md). Okuma her pakette; tanım Profesyonel ve
@@ -61,10 +70,11 @@ public sealed class CashRegistersController : ControllerBase
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
 
-        return (await _mediator.Send(new CreateCashRegisterCommand(body.ClinicId, body.Code, body.Name), ct)).ToActionResult(this);
+        return (await _mediator.Send(new CreateCashRegisterCommand(
+            body.ClinicId, body.Code, body.Name, body.Kind ?? CashRegisterKind.Cash, body.IsDefault), ct)).ToActionResult(this);
     }
 
-    /// <summary>Ad, kod ve durum. Ana kasa pasife alınamaz (409 <c>CashRegisters.MainRegisterLocked</c>).</summary>
+    /// <summary>Ad, kod, durum ve (banka/POS) varsayılan. Ana kasa pasife alınamaz (409 <c>CashRegisters.MainRegisterLocked</c>).</summary>
     [HttpPut("{id:guid}")]
     [Authorize(Policy = PermissionCatalog.CashRegisters.Manage)]
     [Consumes("application/json")]
@@ -78,7 +88,7 @@ public sealed class CashRegistersController : ControllerBase
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
 
-        return (await _mediator.Send(new UpdateCashRegisterCommand(id, body.Code, body.Name, body.IsActive), ct)).ToActionResult(this);
+        return (await _mediator.Send(new UpdateCashRegisterCommand(id, body.Code, body.Name, body.IsActive, body.IsDefault), ct)).ToActionResult(this);
     }
 
     /// <summary>Kasa hareketleri: devreden bakiye, dönemin hareketleri, dönem sonu bakiye. Kasa verilmezse klinikteki tüm kasalar.</summary>

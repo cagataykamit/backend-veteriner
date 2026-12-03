@@ -6,7 +6,8 @@ namespace Backend.Veteriner.Domain.Expenses;
 
 /// <summary>
 /// Kliniğin yaptığı ödeme (M1): kira, maaş, fatura, malzeme. Türü kasanın gelir/gider türü listesinden gelir (ikinci liste yok).
-/// Nakit giderin kasa çıkışı aynı işlemde ayrı bir <see cref="CashRegisters.CashMovement"/> olarak yazılır ve gidere bağlıdır.
+/// Giderin hesap çıkışı (nakitte kasa; Profesyonel ve üstünde kartta POS, havalede banka hesabı, M3) aynı işlemde ayrı bir
+/// <see cref="CashRegisters.CashMovement"/> olarak yazılır ve gidere bağlıdır.
 /// Tutar sonradan değişmez; düzeltme gerekçeli iptal ve yeni kayıttır. İptal edilen gider hiç olmamış sayılır, kaydı kalır.
 /// </summary>
 public sealed class Expense : ITenantOwned, IClinicScoped

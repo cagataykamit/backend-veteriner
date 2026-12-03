@@ -23,7 +23,7 @@ public enum CashMovementKind
 /// Tahsilat ve iade dışındaki kasa hareketi: giriş/çıkış ya da kasalar arası aktarımın bir bacağı. Tutar sonradan değişmez; düzeltme
 /// gerekçeli iptal ve yeni kayıttır. İptal edilen hareket hiç olmamış sayılır (kasa bakiyesine girmez), kaydı kalır.
 /// Aktarım aynı <see cref="TransferId"/> ile iki bacaktır; ikisi birlikte yazılır ve birlikte iptal edilir.
-/// Nakit giderin çıkışı <see cref="ExpenseId"/> ile gidere bağlıdır; giderle birlikte yazılır ve yalnız giderle iptal edilir.
+/// Giderin hesap çıkışı (nakit, kart ya da havale; M3) <see cref="ExpenseId"/> ile gidere bağlıdır; giderle birlikte yazılır ve yalnız giderle iptal edilir.
 /// </summary>
 public sealed class CashMovement : ITenantOwned, IClinicScoped
 {
@@ -57,7 +57,7 @@ public sealed class CashMovement : ITenantOwned, IClinicScoped
     /// <summary>Aktarımda karşı kasa (çıkışta hedef, girişte kaynak).</summary>
     public Guid? CounterpartCashRegisterId { get; private set; }
 
-    /// <summary>Nakit giderin çıkışında gider; hareket tek başına iptal edilemez.</summary>
+    /// <summary>Giderin hesap çıkışında gider; hareket tek başına iptal edilemez.</summary>
     public Guid? ExpenseId { get; private set; }
 
     public Guid CreatedByUserId { get; private set; }
@@ -99,11 +99,16 @@ public sealed class CashMovement : ITenantOwned, IClinicScoped
         return Build(register, kind, businessDate, today, amount, categoryId, description, null, null, createdByUserId, nowUtc);
     }
 
-    /// <summary>Nakit giderin kasa çıkışı: gün, tutar, tür, açıklama ve kaydeden giderden gelir.</summary>
+    /// <summary>
+    /// Giderin hesap çıkışı (nakitte kasa, kartta POS, havalede banka; M3): gün, tutar, tür, açıklama ve kaydeden giderden gelir.
+    /// </summary>
     public static Result<CashMovement> CreateForExpense(CashRegister register, Expense expense, DateOnly today, DateTime nowUtc)
     {
         if (register.TenantId != expense.TenantId || register.ClinicId != expense.ClinicId)
             return Invalid("Gider yalnız kendi kliniğinin kasasından ödenir.");
+        var method = register.EnsureAcceptsMethod(expense.Method);
+        if (!method.IsSuccess)
+            return Result<CashMovement>.Failure(method.Error);
 
         var built = Build(
             register, CashMovementKind.Out, expense.ExpenseDate, today, expense.Amount, expense.CategoryId, expense.Description,

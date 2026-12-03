@@ -31,7 +31,9 @@ public sealed class Payment : AggregateRoot, IClinicScoped, ITenantOwned
     public PaymentMethod Method { get; private set; }
 
     /// <summary>
-    /// Nakdin girdiği kasa (TIER-008); yalnız nakitte dolu olabilir. Nakitte boşsa (eski kayıt, örnek veri) kliniğin Ana kasasıdır.
+    /// Tahsilatın yazıldığı hesap: nakitte kasa (TIER-008), kartta POS, havalede banka hesabı (M3; yöntem-tür uyumu
+    /// <c>CashRegisterRules</c>'ta). Nakitte boşsa (eski kayıt, örnek veri) kliniğin Ana kasasıdır; kart ve havalede boşsa hesapsızdır
+    /// (Temel paket, M3 öncesi kayıt ya da klinikte varsayılan hesap yok).
     /// </summary>
     public Guid? CashRegisterId { get; private set; }
 
@@ -164,8 +166,9 @@ public sealed class Payment : AggregateRoot, IClinicScoped, ITenantOwned
                 "Ücrete tahsis edilmiş ödemenin tutarı, müşterisi, kliniği veya para birimi değiştirilemez.");
         }
 
-        // Kasa yalnız nakitte ve kendi kliniğinde anlamlıdır; yöntem ya da klinik değişince bağ kalkar, nakit Ana kasaya düşer.
-        if (method != PaymentMethod.Cash || clinicId != ClinicId)
+        // Hesap yöntemine ve kendi kliniğine bağlıdır; yöntem ya da klinik değişince bağ kalkar (nakit Ana kasaya düşer, kart ve havale
+        // hesapsız kalır).
+        if (method != Method || clinicId != ClinicId)
             CashRegisterId = null;
 
         ClinicId = clinicId;
@@ -182,15 +185,8 @@ public sealed class Payment : AggregateRoot, IClinicScoped, ITenantOwned
         return Result.Success();
     }
 
-    /// <summary>Yeni nakit tahsilatın kasası; kart ve havale kasaya bağlanmaz (banka hesapları bu dilimde yok).</summary>
-    public Result AssignCashRegister(Guid? cashRegisterId)
-    {
-        if (cashRegisterId is not null && Method != PaymentMethod.Cash)
-            return Result.Failure("Payments.Validation", "Kasa yalnız nakit ödemede seçilir.");
-
-        CashRegisterId = cashRegisterId;
-        return Result.Success();
-    }
+    /// <summary>Yeni tahsilatın hesabı; yöntem-tür uyumu, klinik ve paket kuralı <c>CashRegisterRules.ResolveForPaymentAsync</c>'tadır.</summary>
+    public void AssignCashRegister(Guid? cashRegisterId) => CashRegisterId = cashRegisterId;
 
     /// <summary>
     /// Yeni tahsilatı verilen ücretlere tam olarak tahsis eder (kredisiz <see cref="Settle"/>): toplam tutara eşit olmalı.

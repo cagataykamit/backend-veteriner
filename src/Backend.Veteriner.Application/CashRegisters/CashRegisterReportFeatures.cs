@@ -25,7 +25,10 @@ public enum CashRegisterReportRowKind
     TransferOut = 7,
 }
 
-/// <summary>Kasa hareketleri raporunun satırı; <c>Balance</c> satırdan sonraki yürüyen bakiye.</summary>
+/// <summary>
+/// Kasa hareketleri raporunun satırı; <c>Balance</c> satırdan sonraki yürüyen bakiye. <c>PaymentMethod</c> tahsilat, iptal ve iade
+/// satırlarında yöntemdir (banka/POS hesabında kart ya da havale; M3), kasa hareketinde boş.
+/// </summary>
 public sealed record CashRegisterReportRowDto(
     DateOnly BusinessDate,
     DateTime AtUtc,
@@ -38,7 +41,8 @@ public sealed record CashRegisterReportRowDto(
     decimal OutAmount,
     decimal Balance,
     string? PerformedByName,
-    Guid? ExpenseId = null);
+    Guid? ExpenseId = null,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PaymentMethod? PaymentMethod = null);
 
 /// <summary>
 /// Kasa hareketleri raporu. <c>OpeningBalance</c> dönemden önceki tüm hareketlerin neti (devreden), <c>Totals</c> dönemin dökümü,
@@ -137,7 +141,7 @@ internal sealed class CashRegisterReportLoader
 
         var opening = await CashRegisterRules.LoadTotalsAsync(_cashEvents, _movements, tenantId, clinic, register, null, from.AddDays(-1), ct);
 
-        var cashFilter = f with { CashRegister = register?.Scope, PaymentMethod = PaymentMethod.Cash };
+        var cashFilter = f with { CashRegister = register?.Scope ?? CashRegisterScope.AllAccounts };
         var cashRows = await _cashEvents.ReadAsync(cashFilter, CashSummaryLoader.MaxEvents, ct);
         var movements = await _movements.ListAsync(new CashMovementsSpec(tenantId, clinic, register?.Id, from, to, includeVoided: false), ct);
         if (cashRows.Count > CashSummaryLoader.MaxEvents || movements.Count > MaxMovements)
@@ -165,7 +169,7 @@ internal sealed class CashRegisterReportLoader
             withBalance.Add(row with { Balance = balance });
         }
 
-        var cashNet = CashSummaryBuilder.Build(from, to, cashRows).ByMethod.Single(m => m.PaymentMethod == PaymentMethod.Cash).NetAmount;
+        var cashNet = CashSummaryBuilder.Build(from, to, cashRows).ByMethod.Sum(m => m.NetAmount);
         var totals = CashRegisterTotalsDto.From(cashNet, movements.Select(m => new CashMovementAmount(m.Kind, m.Amount)));
 
         return Result<CashRegisterReportDto>.Success(new CashRegisterReportDto(
@@ -188,15 +192,20 @@ internal sealed class CashRegisterReportLoader
             new(report.From, null, report.CashRegisterName, "Devreden bakiye", null, null, null, report.OpeningBalance, null),
         };
         rows.AddRange(report.Rows.Select(r => new CashRegisterReportExportRow(
-            r.BusinessDate, r.AtUtc, r.CashRegisterName, KindLabel(r.Kind), r.Description,
+            r.BusinessDate, r.AtUtc, r.CashRegisterName, KindLabel(r.Kind, r.PaymentMethod), r.Description,
             r.InAmount == 0 ? null : r.InAmount, r.OutAmount == 0 ? null : r.OutAmount, r.Balance, r.PerformedByName)));
         rows.Add(new(report.To, null, report.CashRegisterName, "Dönem sonu bakiye", null, null, null, report.ClosingBalance, null));
         return rows;
     }
 
-    public static string KindLabel(CashRegisterReportRowKind kind) => kind switch
+    public static string KindLabel(CashRegisterReportRowKind kind, PaymentMethod? method = null) => kind switch
     {
-        CashRegisterReportRowKind.Collection => "Nakit tahsilat",
+        CashRegisterReportRowKind.Collection => method switch
+        {
+            PaymentMethod.Card => "Kart tahsilatı",
+            PaymentMethod.Transfer => "Havale tahsilatı",
+            _ => "Nakit tahsilat",
+        },
         CashRegisterReportRowKind.CollectionVoid => "Tahsilat iptali",
         CashRegisterReportRowKind.CreditRefund => "Kredi iadesi",
         CashRegisterReportRowKind.In => "Kasa girişi",
@@ -217,7 +226,7 @@ internal sealed class CashRegisterReportLoader
         var description = string.IsNullOrWhiteSpace(e.Reason) ? e.ClientName : $"{e.ClientName}: {e.Reason}";
         return new CashRegisterReportRowDto(
             OperationDayBounds.ToLocalDate(e.OccurredAtUtc), e.OccurredAtUtc, kind, e.PaymentId, e.CashRegisterId, registerName,
-            description, isIn ? e.Amount : 0m, isIn ? 0m : e.Amount, 0m, by);
+            description, isIn ? e.Amount : 0m, isIn ? 0m : e.Amount, 0m, by, PaymentMethod: e.PaymentMethod);
     }
 
     private static CashRegisterReportRowDto ToRow(CashMovement m, CashMovementNames names)

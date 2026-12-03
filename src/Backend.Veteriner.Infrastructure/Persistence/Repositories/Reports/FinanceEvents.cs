@@ -32,7 +32,7 @@ internal sealed class FinanceEvent
     /// <summary>Ödeme kollarında tahsilatı alan (ilk tahsisi yapan; tahsissiz avansta krediyi oluşturan, FIN-005); eski ödemede null.</summary>
     public Guid? CollectedByUserId { get; init; }
 
-    /// <summary>Ödeme ve kredi iadesi kollarında nakdin kasası (TIER-008); nakitte boşsa Ana kasa.</summary>
+    /// <summary>Ödeme ve kredi iadesi kollarında hesap (TIER-008, M3); nakitte boşsa Ana kasa, kart/havalede boşsa hesapsız.</summary>
     public Guid? CashRegisterId { get; init; }
 
     public DateTime? PaidAtUtc { get; init; }
@@ -110,16 +110,20 @@ internal static class FinanceEvents
         return null;
     }
 
-    /// <summary>Kasa filtresinin tek yeri: yalnız nakit; kasası boş nakit Ana kasanındır (<see cref="CashRegisterScope"/>).</summary>
+    /// <summary>
+    /// Hesap filtresinin tek yeri (<see cref="CashRegisterScope"/>): hesaba yazılan olaylar (yöntem-tür uyumu yazarken denetlenir);
+    /// kasası boş nakit Ana kasanındır, kasası boş kart/havale hiçbir hesabın değildir.
+    /// </summary>
     private static IQueryable<FinanceEvent> InCashRegister(IQueryable<FinanceEvent> events, CashRegisterScope register)
     {
         var cash = PaymentMethod.Cash;
-        events = events.Where(e => e.Method == cash);
+        if (register.IsAllAccounts)
+            return events.Where(e => e.CashRegisterId != null || e.Method == cash);
         if (register.CashRegisterId is not { } registerId)
-            return events.Where(e => e.CashRegisterId == null);
+            return events.Where(e => e.Method == cash && e.CashRegisterId == null);
 
         return register.IncludesUnassigned
-            ? events.Where(e => e.CashRegisterId == registerId || e.CashRegisterId == null)
+            ? events.Where(e => e.CashRegisterId == registerId || (e.Method == cash && e.CashRegisterId == null))
             : events.Where(e => e.CashRegisterId == registerId);
     }
 

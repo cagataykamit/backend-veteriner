@@ -260,20 +260,12 @@ public sealed class CreatePaymentCommandHandler : IRequestHandler<CreatePaymentC
         if (_clientContext.UserId is not { } userId)
             return Fail("Auth.UserContextMissing", "Kullanıcı bağlamı bulunamadı.");
 
-        // Nakit kasaya girer (TIER-008): seçilmezse Ana kasa; kart ve havale kasaya bağlanmaz.
-        Guid? cashRegisterId = null;
-        if (request.Method == PaymentMethod.Cash)
-        {
-            var register = await CashRegisterRules.ResolveForCashAsync(
-                _cashRegisters, _planFeatures, tenantId, effectiveClinicId, request.CashRegisterId, ct);
-            if (!register.IsSuccess)
-                return Result<PaymentCreateResultDto>.Failure(register.Error);
-            cashRegisterId = register.Value;
-        }
-        else if (request.CashRegisterId is not null)
-        {
-            return Fail("Payments.Validation", "Kasa yalnız nakit ödemede seçilir.");
-        }
+        // Tahsilat hesaba yazılır (TIER-008, M3): nakit kasaya (seçilmezse Ana kasa), kart POS'a, havale bankaya (seçilmezse varsayılan).
+        var register = await CashRegisterRules.ResolveForPaymentAsync(
+            _cashRegisters, _planFeatures, tenantId, effectiveClinicId, request.Method, request.CashRegisterId, ct);
+        if (!register.IsSuccess)
+            return Result<PaymentCreateResultDto>.Failure(register.Error);
+        var cashRegisterId = register.Value;
 
         // Fazla ödeme önce müşterinin diğer açık ücretlerine (en eskiden) sayılır, kalanı krediye (süreç denetimi 31; kural tek yerde).
         var creditAmount = request.CreditAmount;

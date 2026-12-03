@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Ardalis.Specification;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
@@ -13,27 +14,43 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Veteriner.Application.CashRegisters;
 
-public sealed record CashRegisterDto(Guid Id, Guid ClinicId, string Code, string Name, bool IsMain, bool IsActive);
+/// <summary>Kasa ya da banka/POS hesabı (M3: <c>Kind</c>, <c>IsDefault</c>).</summary>
+public sealed record CashRegisterDto(
+    Guid Id,
+    Guid ClinicId,
+    string Code,
+    string Name,
+    bool IsMain,
+    bool IsActive,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] CashRegisterKind Kind,
+    bool IsDefault);
 
 public sealed record CashMovementCategoryDto(Guid Id, string Name, bool IsActive);
 
 /// <summary>
-/// GET /api/v1/cash-registers. Tek klinik; Ana kasa önce. Her pakette okunur (paket düşünce kasalar silinmez); Temel'de istemci
-/// yalnız Ana kasayı kullanır, seçim göstermez.
+/// GET /api/v1/cash-registers. Tek klinik; Ana kasa önce, sonra nakit kasalar, banka ve POS hesapları (türe, sonra ada göre). Her pakette
+/// okunur (paket düşünce kasalar silinmez); Temel'de istemci yalnız Ana kasayı kullanır, seçim göstermez.
 /// </summary>
 public sealed record GetCashRegistersQuery(Guid? ClinicId, bool IncludeInactive) : IRequest<Result<IReadOnlyList<CashRegisterDto>>>;
 
-/// <summary>POST /api/v1/cash-registers. Kasa yönetimi paketi (Profesyonel, Kurumsal). Klinikte Ana kasa yoksa önce o açılır.</summary>
-public sealed record CreateCashRegisterCommand(Guid? ClinicId, string? Code, string? Name)
-    : IRequest<Result<CashRegisterDto>>, IAuditableRequest, ITransactionalRequest
+/// <summary>
+/// POST /api/v1/cash-registers. Kasa yönetimi paketi (Profesyonel, Kurumsal). Klinikte Ana kasa yoksa önce o açılır. Tür verilmezse nakit
+/// kasa. Banka ya da POS hesabı <c>IsDefault</c> verilmezse türünün klinikteki ilk aktif hesabıysa varsayılan olur.
+/// </summary>
+public sealed record CreateCashRegisterCommand(
+    Guid? ClinicId, string? Code, string? Name, CashRegisterKind Kind = CashRegisterKind.Cash, bool? IsDefault = null)
+    : IRequest<Result<CashRegisterDto>>, IAuditableRequest, ITransactionalRollbackOnFailureRequest
 {
     public string AuditAction => "CashRegister.Create";
     public string? AuditTarget => $"ClinicId={ClinicId}";
 }
 
-/// <summary>PUT /api/v1/cash-registers/{id}. Ad, kod ve durum; Ana kasa pasife alınamaz.</summary>
-public sealed record UpdateCashRegisterCommand(Guid Id, string? Code, string? Name, bool IsActive)
-    : IRequest<Result<CashRegisterDto>>, IAuditableRequest
+/// <summary>
+/// PUT /api/v1/cash-registers/{id}. Ad, kod, durum ve (banka/POS'ta) varsayılan; Ana kasa pasife alınamaz, tür değişmez.
+/// <c>IsDefault</c> boşsa varsayılan değişmez; <c>true</c> klinikteki önceki varsayılanı kaldırır.
+/// </summary>
+public sealed record UpdateCashRegisterCommand(Guid Id, string? Code, string? Name, bool IsActive, bool? IsDefault = null)
+    : IRequest<Result<CashRegisterDto>>, IAuditableRequest, ITransactionalRollbackOnFailureRequest
 {
     public string AuditAction => "CashRegister.Update";
     public string? AuditTarget => $"CashRegisterId={Id}";
@@ -84,7 +101,7 @@ public sealed class CashMovementCategoryByIdSpec : Specification<CashMovementCat
 
 public static class CashRegisterMapping
 {
-    public static CashRegisterDto ToDto(CashRegister r) => new(r.Id, r.ClinicId, r.Code, r.Name, r.IsMain, r.IsActive);
+    public static CashRegisterDto ToDto(CashRegister r) => new(r.Id, r.ClinicId, r.Code, r.Name, r.IsMain, r.IsActive, r.Kind, r.IsDefault);
 
     public static CashMovementCategoryDto ToDto(CashMovementCategory c) => new(c.Id, c.Name, c.IsActive);
 
@@ -92,6 +109,10 @@ public static class CashRegisterMapping
     public const string CodeIndexName = "UX_CashRegisters_TenantId_ClinicId_Code";
 
     public const string MainIndexName = "UX_CashRegisters_TenantId_ClinicId_Main";
+
+    /// <summary>Klinikte tür başına tek varsayılan hesap (M3).</summary>
+    public const string DefaultIndexName = "UX_CashRegisters_TenantId_ClinicId_Kind_Default";
+
     public const string CategoryNameIndexName = "UX_CashMovementCategories_TenantId_Name";
 
     public static bool Violates(DbUpdateException ex, string indexName)
@@ -106,6 +127,31 @@ public static class CashRegisterMapping
     }
 
     public static readonly Error DuplicateCode = new("CashRegisters.DuplicateCode", "Bu klinikte aynı kodlu bir kasa var.");
+
+    public static readonly Error DuplicateDefault = new(
+        "CashRegisters.DuplicateDefault", "Varsayılan hesap aynı anda değişti; listeyi yenileyip tekrar deneyin.");
+
+    /// <summary>
+    /// Hesabın varsayılanlığını uygular: <c>true</c> ise klinikteki aynı türden önceki varsayılan önce kaldırılır ve ayrı kaydedilir
+    /// (filtreli benzersiz indeks tek SaveChanges'teki sıraya güvenmez). Çağıran komut transaction içinde olmalı.
+    /// </summary>
+    public static async Task<Result> ApplyDefaultAsync(
+        IRepositoryBase<CashRegister> registers, CashRegister register, bool isDefault, DateTime nowUtc, CancellationToken ct)
+    {
+        // Geçersiz istekte (nakit kasa, pasif hesap) önceki varsayılana dokunulmaz; hatayı alan adımı verir.
+        if (isDefault && !register.IsDefault && register.Kind != CashRegisterKind.Cash && register.IsActive)
+        {
+            var previous = await registers.FirstOrDefaultAsync(
+                new DefaultCashRegisterSpec(register.TenantId, register.ClinicId, register.Kind), ct);
+            if (previous is not null && previous.Id != register.Id)
+            {
+                previous.SetDefault(false, nowUtc);
+                await registers.SaveChangesAsync(ct);
+            }
+        }
+
+        return register.SetDefault(isDefault, nowUtc);
+    }
     public static readonly Error DuplicateCategory = new("CashMovementCategories.DuplicateName", "Aynı adlı bir tür var.");
 }
 
@@ -198,12 +244,24 @@ public sealed class CreateCashRegisterCommandHandler : IRequestHandler<CreateCas
             return Result<CashRegisterDto>.Failure(filter.Error);
         var clinicId = filter.Value!.ClinicId!.Value;
 
-        var created = CashRegister.Create(tenantId, clinicId, request.Code, request.Name, nowUtc);
+        var created = CashRegister.Create(tenantId, clinicId, request.Code, request.Name, nowUtc, request.Kind);
         if (!created.IsSuccess)
             return Result<CashRegisterDto>.Failure(created.Error);
+        var register = created.Value!;
 
         await CashRegisterRules.EnsureMainAsync(_registers, _locks, tenantId, clinicId, nowUtc, ct);
-        await _registers.AddAsync(created.Value!, ct);
+
+        // Türün ilk hesabı kendiliğinden varsayılan olur: hesap seçilmeyen kart/havale ona yazılır.
+        var isDefault = request.IsDefault ?? (register.Kind != CashRegisterKind.Cash
+            && await _registers.FirstOrDefaultAsync(new DefaultCashRegisterSpec(tenantId, clinicId, register.Kind), ct) is null);
+        if (isDefault)
+        {
+            var applied = await CashRegisterMapping.ApplyDefaultAsync(_registers, register, true, nowUtc, ct);
+            if (!applied.IsSuccess)
+                return Result<CashRegisterDto>.Failure(applied.Error);
+        }
+
+        await _registers.AddAsync(register, ct);
         try
         {
             await _registers.SaveChangesAsync(ct);
@@ -212,8 +270,12 @@ public sealed class CreateCashRegisterCommandHandler : IRequestHandler<CreateCas
         {
             return Result<CashRegisterDto>.Failure(CashRegisterMapping.DuplicateCode);
         }
+        catch (DbUpdateException ex) when (CashRegisterMapping.Violates(ex, CashRegisterMapping.DefaultIndexName))
+        {
+            return Result<CashRegisterDto>.Failure(CashRegisterMapping.DuplicateDefault);
+        }
 
-        return Result<CashRegisterDto>.Success(CashRegisterMapping.ToDto(created.Value!));
+        return Result<CashRegisterDto>.Success(CashRegisterMapping.ToDto(register));
     }
 }
 
@@ -267,17 +329,30 @@ public sealed class UpdateCashRegisterCommandHandler : IRequestHandler<UpdateCas
         if (!access.IsSuccess)
             return Result<CashRegisterDto>.Failure(access.Error);
 
-        var updated = register.Update(request.Code, request.Name, request.IsActive, _timeProvider.GetUtcNow().UtcDateTime);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var updated = register.Update(request.Code, request.Name, request.IsActive, nowUtc);
         if (!updated.IsSuccess)
             return Result<CashRegisterDto>.Failure(updated.Error);
 
         try
         {
+            // Önceki varsayılanın kaldırılması ayrı kaydedilir; bu kayıt bekleyen ad/kod değişikliğini de yazar (aynı transaction).
+            if (request.IsDefault is { } isDefault)
+            {
+                var applied = await CashRegisterMapping.ApplyDefaultAsync(_registers, register, isDefault, nowUtc, ct);
+                if (!applied.IsSuccess)
+                    return Result<CashRegisterDto>.Failure(applied.Error);
+            }
+
             await _registers.SaveChangesAsync(ct);
         }
         catch (DbUpdateException ex) when (CashRegisterMapping.Violates(ex, CashRegisterMapping.CodeIndexName))
         {
             return Result<CashRegisterDto>.Failure(CashRegisterMapping.DuplicateCode);
+        }
+        catch (DbUpdateException ex) when (CashRegisterMapping.Violates(ex, CashRegisterMapping.DefaultIndexName))
+        {
+            return Result<CashRegisterDto>.Failure(CashRegisterMapping.DuplicateDefault);
         }
 
         return Result<CashRegisterDto>.Success(CashRegisterMapping.ToDto(register));
