@@ -14,6 +14,7 @@ using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.ClinicSites;
 using Backend.Veteriner.Domain.EDocuments;
+using Backend.Veteriner.Domain.Expenses;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Hospitalizations;
@@ -150,6 +151,7 @@ public sealed partial class DemoClinicSeeder
         report.Add(await WriteControlledDrugAsync(ctx, ct));
         report.Add(await WriteVaccineAdministrationsAsync(ctx, ct));
         report.Add(await WriteSaleAsync(ctx, ct));
+        report.Add(await WriteExpensesAsync(ctx, ct));
         report.Add(await WriteTodayVisitsAsync(ctx, ct));
         report.Add(await WriteAppointmentRequestsAsync(ctx, ct));
         report.Add(await WriteReminderLogsAsync(ctx, ct));
@@ -797,6 +799,52 @@ public sealed partial class DemoClinicSeeder
 
         await _db.SaveChangesAsync(ct);
         return "Satış: 1 tezgâh satışı (nakit).";
+    }
+
+    /// <summary>
+    /// Gelir-gider raporu boş görünmesin (FIN-011): geçen ay ve bu ay kira, maaş ve malzeme gideri (havale ve kart; kasaya dokunmaz).
+    /// Gider müşteriye bağlı olmadığından örnek veri temizliği silmez; önceki çalıştırmanın etiketli giderleri burada silinip yazılır.
+    /// </summary>
+    private async Task<string> WriteExpensesAsync(Ctx ctx, CancellationToken ct)
+    {
+        await CashMovementCategorySeeder.EnsureForTenantAsync(_db, ctx.TenantId, ctx.NowUtc, ct);
+        await _db.SaveChangesAsync(ct);
+        await _db.Expenses
+            .Where(e => e.ClinicId == ctx.Clinic.Id && e.Description != null && e.Description.StartsWith(ExampleClinicDataGenerator.TagPrefix))
+            .ExecuteDeleteAsync(ct);
+
+        var categories = await _db.CashMovementCategories
+            .Where(c => c.TenantId == ctx.TenantId && c.IsActive)
+            .ToDictionaryAsync(c => c.Name, c => c.Id, ct);
+        var monthStart = new DateOnly(ctx.Today.Year, ctx.Today.Month, 1);
+        var lastMonth = monthStart.AddMonths(-1);
+        var payday = monthStart.AddDays(4) <= ctx.Today ? monthStart.AddDays(4) : ctx.Today;
+        (DateOnly Date, string Category, decimal Amount, PaymentMethod Method, string Description, string? Document)[] rows =
+        [
+            (lastMonth, "Kira", 25_000m, PaymentMethod.Transfer, "Muayenehane kirası.", "KR-11"),
+            (lastMonth.AddDays(4), "Maaş", 32_000m, PaymentMethod.Transfer, "Yardımcı personel maaşı.", null),
+            (lastMonth.AddDays(11), "Malzeme ve ilaç alımı", 6_850m, PaymentMethod.Card, "Aşı ve sarf malzemesi siparişi.", "F-0412"),
+            (monthStart, "Kira", 25_000m, PaymentMethod.Transfer, "Muayenehane kirası.", "KR-12"),
+            (payday, "Maaş", 32_000m, PaymentMethod.Transfer, "Yardımcı personel maaşı.", null),
+            (ctx.Today, "Malzeme ve ilaç alımı", 4_150m, PaymentMethod.Card, "Eldiven, enjektör ve serum.", "F-0438"),
+        ];
+
+        var written = 0;
+        foreach (var row in rows)
+        {
+            if (!categories.TryGetValue(row.Category, out var categoryId))
+                continue;
+
+            var created = Expense.Create(ctx.TenantId, ctx.Clinic.Id, row.Date, ctx.Today, categoryId, row.Amount, row.Method,
+                Tag(row.Description), row.Document, ctx.UserId, ctx.NowUtc);
+            if (!created.IsSuccess)
+                throw new InvalidOperationException($"Gider yazılamadı: {created.Error.Code}");
+            _db.Expenses.Add(created.Value!);
+            written++;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return $"Gider: {written} örnek gider (kira, maaş, malzeme; geçen ay ve bu ay).";
     }
 
     /// <summary>Bugün ekranı: erken gelen randevulu hasta bekliyor, randevusuz acil hasta muayenede.</summary>
