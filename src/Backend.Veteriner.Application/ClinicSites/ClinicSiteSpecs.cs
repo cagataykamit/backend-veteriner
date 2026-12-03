@@ -88,13 +88,17 @@ public sealed class ClinicSiteVersionByNumberSpec : Specification<ClinicSiteVers
 
 public sealed record ClinicSiteVersionSummary(int VersionNumber, DateTime PublishedAtUtc, Guid PublishedByUserId);
 
-/// <summary>Sürüm geçmişi, en yeni önce; yapılandırma yüklenmez.</summary>
+/// <summary>
+/// Sürüm geçmişi, en yeni önce; yapılandırma yüklenmez. Sınır düşmeden önce birikmiş eski satırlar (sonraki yayında ya da
+/// <c>prune-site-versions</c> ile silinir) listede görünmez.
+/// </summary>
 public sealed class ClinicSiteVersionSummariesSpec : Specification<ClinicSiteVersion, ClinicSiteVersionSummary>
 {
     public ClinicSiteVersionSummariesSpec(Guid tenantId, Guid siteId)
     {
         Query.AsNoTracking();
         Query.Where(x => x.TenantId == tenantId && x.SiteId == siteId).OrderByDescending(x => x.VersionNumber);
+        Query.Take(ClinicSite.MaxRetainedVersions);
         Query.Select(x => new ClinicSiteVersionSummary(x.VersionNumber, x.PublishedAtUtc, x.PublishedByUserId));
     }
 }

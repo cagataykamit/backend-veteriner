@@ -396,6 +396,20 @@ try
                     : $"{changes.Count} urun adi duzeltildi.");
                 break;
             }
+        case "prune-site-versions":
+            {
+                var dryRun = args.Contains("--dry-run");
+                var pruned = await ClinicSiteVersionPrune.RunAsync(db, dryRun, logger, CancellationToken.None);
+
+                Console.WriteLine("TenantId	SiteId	Adres	Surum	Silinen");
+                foreach (var site in pruned)
+                    Console.WriteLine($"{site.TenantId}	{site.SiteId}	{site.Slug}	{site.Total}	{site.Removed}");
+                var removed = pruned.Sum(s => s.Removed);
+                Console.WriteLine(dryRun
+                    ? $"Dry-run: {pruned.Count} sitede {removed} eski surum silinecek (veritabanina yazilmadi)."
+                    : $"{pruned.Count} sitede {removed} eski surum silindi.");
+                break;
+            }
         case "seed-demo-clinic":
             {
                 if (!Guid.TryParse(ReadOption(args, "--tenant"), out var tenantId))
@@ -718,6 +732,9 @@ static void PrintHelp()
           fix-product-names --tenant <guid> [--dry-run] — Kiracının ürün adlarındaki noktasız ı'yı aktarmayla aynı sözlükle
                                             düzeltir (ProductNameSpelling; idempotent). Önce/sonra listesi stdout'a (sekmeyle ayrılmış);
                                             --dry-run veritabanına yazmaz
+          prune-site-versions [--dry-run] — Web sitesi sürüm geçmişini her sitede son ClinicSite.MaxRetainedVersions (3) sürüme
+                                            indirir (yayındaki aynı kural, ClinicSiteVersionPrune; tekrar çalıştırılabilir). Yayındaki
+                                            sürüm en yenisidir, hep kalır; görseller silinmez. --dry-run yalnız site başına sayar
           seed-demo-clinic --tenant <guid> [--ai-credits 2000] — Tanıtım kliniği: kiracının kliniğini kurgusal veriyle her
                                             ekranı dolu olacak biçimde doldurur (DemoClinicSeeder; tekrar çalıştırılabilir: örnek
                                             veriyi silip bugüne göre yeniden üretir). Paketi Kurumsal yapar, yapay zekâyı açar, iç hesap işaretler.

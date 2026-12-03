@@ -9,8 +9,11 @@ namespace Backend.Veteriner.Domain.ClinicSites;
 /// </summary>
 public sealed class ClinicSite : ITenantOwned
 {
-    /// <summary>Saklanan sürüm sayısı (K2); yayında en eskisi düşer, yayındaki sürüm hep en yenisidir.</summary>
-    public const int MaxRetainedVersions = 30;
+    /// <summary>
+    /// Saklanan ve gösterilen sürüm sayısı (K2, 2026-12-03 kullanıcı kararı: son 3). Yayında en eskisi silinir; yayındaki sürüm hep
+    /// en yenisidir, eski sürüme dönüş de yeni sürüm olarak yayınlanır. Görseller sürümle silinmez.
+    /// </summary>
+    public const int MaxRetainedVersions = 3;
 
     /// <summary>
     /// Yayınlanmış sitenin adres değiştirme hakkı (K10, kullanıcı kararı): adres kapmayı önler, eski adres hiç serbest kalmaz.
