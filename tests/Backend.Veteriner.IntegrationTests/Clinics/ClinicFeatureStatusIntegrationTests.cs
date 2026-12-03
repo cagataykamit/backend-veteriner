@@ -106,6 +106,7 @@ public sealed class ClinicFeatureStatusIntegrationTests : IClassFixture<CustomWe
         status.GetProperty("clinicId").GetGuid().Should().Be(ctx.ClinicId);
         status.GetProperty("onlineBooking").GetProperty("isEnabled").GetBoolean().Should().BeFalse("ADR-042: varsayılan kapalı");
         SiteState(status).Should().Be("None");
+        status.GetProperty("clinicSite").GetProperty("slug").ValueKind.Should().Be(JsonValueKind.Null);
         status.GetProperty("vetFinder").GetProperty("isListed").GetBoolean().Should().BeFalse();
         status.GetProperty("eDocument").GetProperty("status").GetString().Should().Be("NotConnected");
         status.GetProperty("reminders").GetProperty("appointmentRemindersEnabled").GetBoolean().Should().BeFalse();
@@ -167,7 +168,9 @@ public sealed class ClinicFeatureStatusIntegrationTests : IClassFixture<CustomWe
         var ctx = await SeedAsync();
 
         var draft = await OkJsonAsync(await SendAsync(HttpMethod.Put, $"{ctx.ClinicUrl}/site/draft", ctx.Token, new { config = SiteConfig }));
-        SiteState(await StatusAsync(ctx)).Should().Be("Draft");
+        var drafted = await StatusAsync(ctx);
+        SiteState(drafted).Should().Be("Draft");
+        drafted.GetProperty("clinicSite").GetProperty("slug").GetString().Should().Be(draft.GetProperty("slug").GetString(), "site ucundaki adresle aynı");
 
         await OkJsonAsync(await SendAsync(HttpMethod.Post, $"{ctx.ClinicUrl}/site/publish", ctx.Token,
             new { rowVersion = draft.GetProperty("rowVersion").GetString() }));
