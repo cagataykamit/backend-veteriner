@@ -14,6 +14,7 @@ Panel, Ayarlar kartlarında her özelliğin açık mı kapalı mı olduğunu gö
 |---|---|---|
 | `onlineBooking.isEnabled` | Online randevu açık | `ClinicOnlineBookingSettings`; kayıt yoksa kapalı (ADR-042) |
 | `clinicSite.state` | Web sayfası durumu (§3) | `ClinicSite` + abonelik yazma kapısı (`PublicSiteResolver` ile aynı sıra) |
+| `clinicSite.slug` | Sitenin adresi (`/k/{slug}`); site kaydı yoksa `null` | `ClinicSite.Slug` (site ucundaki `slug` ile aynı) |
 | `vetFinder.isListed` | Veteriner bul'da listeleniyor | `ClinicVetFinderListing`; kayıt yoksa kapalı (ADR-047 K4) |
 | `eDocument.status` | e-Belge bağlantısı | `EDocumentConnection.Status`; kayıt yoksa `NotConnected` |
 | `reminders` | E-posta hatırlatmaları (§4) | `TenantReminderSettings`; kayıt yoksa varsayılan |
@@ -33,7 +34,7 @@ Yetki: `Clinics.Read` (diğer klinik ayar okuma uçlarıyla aynı). Kiracı filt
 {
   "clinicId": "…",
   "onlineBooking": { "isEnabled": true },
-  "clinicSite": { "state": "Published" },
+  "clinicSite": { "state": "Published", "slug": "ornek-veteriner" },
   "vetFinder": { "isListed": false },
   "eDocument": { "status": "NotConnected" },
   "reminders": { "appointmentRemindersEnabled": true, "vaccinationRemindersEnabled": false },
@@ -57,6 +58,8 @@ Yetki: `Clinics.Read` (diğer klinik ayar okuma uçlarıyla aynı). Kiracı filt
 | `Published` | Yayında ve ziyaretçiye açık |
 
 Geçici kapalılık abonelikten önce gelir (`PublicSiteResolver.ResolveStatusAsync` ile aynı). Yayında sitede yayınlanmamış taslak değişiklik olması durumu değiştirmez.
+
+`slug` site kaydı varken her durumda doludur; panel Ayarlar kartındaki "Siteyi aç" bağlantısını yalnız `Published` iken gösterir (adres kuralı panelde `siteRootUrl`). Eklenti 2026-12-03, geriye uyumlu (yeni alan).
 
 ## 4) `reminders`
 

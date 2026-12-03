@@ -38,7 +38,8 @@ public enum ClinicSiteFeatureState
 
 public sealed record OnlineBookingFeatureStatusDto(bool IsEnabled);
 
-public sealed record ClinicSiteFeatureStatusDto([property: JsonConverter(typeof(JsonStringEnumConverter))] ClinicSiteFeatureState State);
+/// <param name="Slug">Sitenin adresi (<c>/k/{slug}</c>); site kaydı yoksa <c>null</c>. Panel "Siteyi aç" bağlantısını yalnız yayındayken gösterir.</param>
+public sealed record ClinicSiteFeatureStatusDto([property: JsonConverter(typeof(JsonStringEnumConverter))] ClinicSiteFeatureState State, string? Slug);
 
 public sealed record VetFinderFeatureStatusDto(bool IsListed);
 
@@ -137,7 +138,7 @@ public sealed class GetClinicFeatureStatusQueryHandler : IRequestHandler<GetClin
         return Result<ClinicFeatureStatusDto>.Success(new ClinicFeatureStatusDto(
             clinicId,
             new OnlineBookingFeatureStatusDto(booking?.IsEnabled ?? false),
-            new ClinicSiteFeatureStatusDto(await SiteStateAsync(tenantId, clinicId, ct)),
+            await SiteAsync(tenantId, clinicId, ct),
             new VetFinderFeatureStatusDto(listing?.IsListed ?? false),
             new EDocumentFeatureStatusDto(eDocument?.Status ?? EDocumentConnectionStatus.NotConnected),
             await RemindersAsync(tenantId, ct),
@@ -149,11 +150,16 @@ public sealed class GetClinicFeatureStatusQueryHandler : IRequestHandler<GetClin
             new OwnerPortalFeatureStatusDto(ClinicPortalSettings.IsEnabledOrDefault(portal))));
     }
 
-    private async Task<ClinicSiteFeatureState> SiteStateAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
+    private async Task<ClinicSiteFeatureStatusDto> SiteAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
     {
         var site = await _sites.FirstOrDefaultAsync(new ClinicSiteByClinicUntrackedSpec(tenantId, clinicId), ct);
-        if (site is null)
-            return ClinicSiteFeatureState.None;
+        return site is null
+            ? new ClinicSiteFeatureStatusDto(ClinicSiteFeatureState.None, null)
+            : new ClinicSiteFeatureStatusDto(await SiteStateAsync(tenantId, site, ct), site.Slug);
+    }
+
+    private async Task<ClinicSiteFeatureState> SiteStateAsync(Guid tenantId, ClinicSite site, CancellationToken ct)
+    {
         if (site.PublishedVersionNumber is null)
             return ClinicSiteFeatureState.Draft;
         if (site.IsTemporarilyClosed)
