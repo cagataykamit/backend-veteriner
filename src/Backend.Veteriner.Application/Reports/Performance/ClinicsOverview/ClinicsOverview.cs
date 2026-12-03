@@ -95,7 +95,7 @@ public sealed class GetClinicsOverviewQueryHandler : IRequestHandler<GetClinicsO
         _planFeatures = planFeatures;
         _clinics = clinics;
         _activity = activity;
-        _periods = new PerformancePeriodLoader(permissions, transactions, cashEvents, outstanding, examinations, vaccinations, appointments);
+        _periods = new PerformancePeriodLoader(permissions, transactions, cashEvents, outstanding, examinations, vaccinations, appointments, null);
     }
 
     public async ValueTask<Result<ClinicsOverviewDto>> Handle(GetClinicsOverviewQuery request, CancellationToken ct)

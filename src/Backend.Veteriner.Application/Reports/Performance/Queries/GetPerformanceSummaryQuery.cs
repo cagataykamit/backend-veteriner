@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Reports.Appointments;
 using Backend.Veteriner.Application.Reports.DailyTransactions;
+using Backend.Veteriner.Application.Reports.IncomeExpense;
 using Backend.Veteriner.Application.Reports.OutstandingBalances;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Shared;
@@ -36,12 +37,13 @@ public sealed class GetPerformanceSummaryQueryHandler : IRequestHandler<GetPerfo
         IOutstandingBalancesReportReader outstanding,
         IReadRepository<Examination> examinations,
         IReadRepository<Vaccination> vaccinations,
-        IAppointmentsReportStatusBreakdownReader appointments)
+        IAppointmentsReportStatusBreakdownReader appointments,
+        IncomeExpenseLoader incomeExpense)
     {
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _scopeResolver = scopeResolver;
-        _periods = new PerformancePeriodLoader(permissions, transactions, cashEvents, outstanding, examinations, vaccinations, appointments);
+        _periods = new PerformancePeriodLoader(permissions, transactions, cashEvents, outstanding, examinations, vaccinations, appointments, incomeExpense);
     }
 
     public async ValueTask<Result<PerformanceSummaryDto>> Handle(GetPerformanceSummaryQuery request, CancellationToken ct)

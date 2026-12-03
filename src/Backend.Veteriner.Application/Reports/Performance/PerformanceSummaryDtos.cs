@@ -1,5 +1,6 @@
 using Backend.Veteriner.Application.Reports.Appointments.Contracts.Dtos;
 using Backend.Veteriner.Application.Reports.DailyTransactions;
+using Backend.Veteriner.Application.Reports.IncomeExpense;
 
 namespace Backend.Veteriner.Application.Reports.Performance;
 
@@ -13,7 +14,7 @@ public sealed record PerformanceSummaryDto(
     PerformancePeriodDto? Previous,
     PerformanceOutstandingDto? Outstanding);
 
-/// <summary>Bir dönemin göstergeleri; <c>From</c>/<c>To</c> İstanbul takvim günleri, ikisi dahil.</summary>
+/// <summary>Bir dönemin göstergeleri; <c>From</c>/<c>To</c> İstanbul takvim günleri, ikisi dahil. <c>IncomeExpense</c>: gelir-gider (M2), <c>Expenses.Read</c> ister.</summary>
 public sealed record PerformancePeriodDto(
     DateOnly From,
     DateOnly To,
@@ -21,7 +22,8 @@ public sealed record PerformancePeriodDto(
     PerformanceCashDto? Cash,
     int? ExaminationCount,
     PerformanceVaccinationCountsDto? Vaccinations,
-    AppointmentReportStatusCountsDto? Appointments);
+    AppointmentReportStatusCountsDto? Appointments,
+    IncomeExpensePeriodDto? IncomeExpense);
 
 /// <summary>Kasa özetinin pano için gereken kısmı (iptal edilen ödeme listesi taşınmaz).</summary>
 public sealed record PerformanceCashDto(
