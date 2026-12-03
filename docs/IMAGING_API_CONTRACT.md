@@ -59,6 +59,7 @@ Klinik kapsamı: her uç kiracı + klinik kapsamını (`IClinicReadScopeResolver
 | `POST /imaging-records/{id}/files` | `Imaging.Create` | `multipart/form-data`, alan `file`. 201 + dosya. Denetim kaydı. |
 | `GET /imaging-records/{id}/files/{fileId}/content` | `Imaging.Read` | Akış (Bearer). `?download=true` → `attachment`. |
 | `POST /imaging-records/{id}/files/{fileId}/access-url` | `Imaging.Read` | Kısa ömürlü imzalı URL (§5). |
+| `GET/PUT/DELETE /imaging-records/{id}/owner-share` | `Imaging.Read` / `Imaging.Update` | Hasta sahibiyle paylaşım (portal, ADR-031 AK-8 eki): `PORTAL_API_CONTRACT.md` §15. |
 
 Dosya yükleme `Imaging.Create` ister (yeni kaydın dosyaları oluşturma akışının parçasıdır); varsayılan rollerde `Create` sahibi `Update`'e de sahiptir.
 

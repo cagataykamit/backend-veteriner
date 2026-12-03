@@ -135,3 +135,7 @@ Kaydın hastası ve kliniği oluşturulduktan sonra değişmez (ADR-043 K6 / AK-
 ## "Kesinleştirmeden sonra eklendi" rozeti (ADR-043 AK-4, 2026-11-14) `[YENİ]`
 
 Kesinleşmiş muayeneye yeni lab kaydı eklemek serbesttir (değişmedi; tanısal kayıt, gerekçe istenmez). Kayıt oluşturma anında bağlı muayene kesinleşmişse `addedAfterFinalization = true` saklanır (görüntüleme deseni). `GET /lab-results/{id}`, muayene özeti (`related-summary`) ve hayvan zaman çizelgesi bu alanı taşır. Migration `AddLabResultLateEntryMark` (yalnız yerel); mevcut kayıtlar `false`.
+
+## Hasta sahibiyle paylaşım (ADR-031 AK-8 eki, 2026-12-03) `[YENİ]`
+
+`GET/PUT/DELETE /lab-results/{id}/owner-share` (`LabResults.Read` / `LabResults.Update`): hekim sonucu hasta sahibi portalında paylaşır ya da paylaşımı kaldırır; yalnız `Resulted` kayıt paylaşılabilir (`Requested` ve `Cancelled` 409 `OwnerResultShares.NotFinal`). Lab detay ve liste gövdeleri değişmez. Ayrıntı: `PORTAL_API_CONTRACT.md` §15.
