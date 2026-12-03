@@ -419,13 +419,13 @@ try
                 }
 
                 var aiCredits = int.TryParse(ReadOption(args, "--ai-credits"), out var parsedCredits) ? parsedCredits : 2000;
-                // Portal parolası komut satırına yazılmaz (kabuk geçmişine düşer); yalnız ortam değişkeninden okunur.
-                var portalPassword = Environment.GetEnvironmentVariable("VETINITY_DEMO_PORTAL_PASSWORD");
+                // Portal vitrini hesabı parolasızdır (kodla ya da "Parolamı unuttum" ile girilir); yalnız e-posta verilir.
+                var portalEmail = ReadOption(args, "--portal-email");
                 var seeder = ActivatorUtilities.CreateInstance<DemoClinicSeeder>(sp);
                 // --only karamel: mevcut tanıtım verisine dokunmadan yalnız Karamel'in geçmişini ekler.
                 var lines = string.Equals(ReadOption(args, "--only"), "karamel", StringComparison.OrdinalIgnoreCase)
                     ? await seeder.ExtendKaramelAsync(tenantId, CancellationToken.None)
-                    : await seeder.RunAsync(tenantId, portalPassword, aiCredits, CancellationToken.None);
+                    : await seeder.RunAsync(tenantId, portalEmail, aiCredits, CancellationToken.None);
                 foreach (var line in lines)
                     Console.WriteLine(line);
                 break;
@@ -735,12 +735,15 @@ static void PrintHelp()
           prune-site-versions [--dry-run] — Web sitesi sürüm geçmişini her sitede son ClinicSite.MaxRetainedVersions (3) sürüme
                                             indirir (yayındaki aynı kural, ClinicSiteVersionPrune; tekrar çalıştırılabilir). Yayındaki
                                             sürüm en yenisidir, hep kalır; görseller silinmez. --dry-run yalnız site başına sayar
-          seed-demo-clinic --tenant <guid> [--ai-credits 2000] — Tanıtım kliniği: kiracının kliniğini kurgusal veriyle her
-                                            ekranı dolu olacak biçimde doldurur (DemoClinicSeeder; tekrar çalıştırılabilir: örnek
-                                            veriyi silip bugüne göre yeniden üretir). Paketi Kurumsal yapar, yapay zekâyı açar, iç hesap işaretler.
-                                            Portal hesabı (demo.sahip@example.com) yalnız VETINITY_DEMO_PORTAL_PASSWORD doluysa
-                                            kurulur. FileStorage:RootPath API ile aynı mutlak yol olmalı. --only karamel: mevcut
-                                            veriyi silmeden yalnız Karamel'in geçmişini ekler (varsa yazmaz)
+          seed-demo-clinic --tenant <guid> [--ai-credits 2000] [--portal-email <adres>] — Tanıtım kliniği: kiracının kliniğini
+                                            kurgusal veriyle her ekranı dolu olacak biçimde doldurur (DemoClinicSeeder; tekrar çalıştırılabilir:
+                                            örnek veriyi silip bugüne göre yeniden üretir). Paketi Kurumsal yapar, yapay zekâyı açar, iç hesap işaretler.
+                                            --portal-email: portal vitrini — verilen e-postanın portal hesabını (yoksa parolasız açar, ikinci
+                                            hesap açmaz) örnek müşteri Ayşe Yılmaz'a (Karamel, Pamuk) bağlar; giriş e-posta koduyla ya da
+                                            "Parolamı unuttum" ile, sözleşmeler ilk girişte kabul edilir. Yalnız iç hesap işaretli kiracıda
+                                            çalışır (değilse hiçbir şey yazmaz). Seçeneksiz tekrar çalıştırmada önceki vitrin hesabı yeniden
+                                            bağlanır. FileStorage:RootPath API ile aynı mutlak yol olmalı. --only karamel: mevcut veriyi
+                                            silmeden yalnız Karamel'in geçmişini ekler (varsa yazmaz)
           set-internal-tenant --tenant <guid> [--off] — Kiracıyı iç hesap (tanıtım/test) olarak işaretler: deneme ölçümlerine ve
                                             dönüşüm oranına girmez, klinik hesapları listesinde rozetle görünür. --off işareti kaldırır.
                                             Panelde ayrıntı sayfasından da değiştirilir (denetim kaydıyla); seed-demo-clinic kendisi koyar
