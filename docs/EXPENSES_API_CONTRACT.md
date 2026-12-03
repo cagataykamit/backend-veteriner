@@ -19,7 +19,7 @@ koordinatör kararı 2026-12-03: **gider kaydı her pakette açık**; çoklu kas
 | Tutar | > 0, en çok 10.000.000, en çok 2 ondalık, TRY. İleri tarih girilemez; geçmiş gün girilebilir. |
 | Ödeme yöntemi | `Cash`, `Card`, `Transfer` (tahsilatla aynı `PaymentMethod`; JSON'da ad olarak). |
 | Nakit gider | Aynı işlemde kasadan çıkış (`CashMovement`, `kind=Out`, gün/tutar/tür/açıklama giderden) yazılır ve `expenseId` ile gidere bağlanır. Kasa verilmezse kliniğin Ana kasası (yoksa açılır). Ana kasa dışındaki kasa `CashManagement` paketini ister (403 `Subscriptions.FeatureNotInPlan`); pasif kasa 409. |
-| Kart, havale gider | Kasaya yazılmaz; `cashRegisterId` verilirse 400 `Expenses.Validation`. |
+| Kart, havale gider (M3, 2026-12-03) | Tahsilatla aynı kural (`CASH_REGISTERS_API_CONTRACT.md` §4): Profesyonel ve üstünde hesaptan çıkış yazılır; kart POS'tan, havale bankadan. `cashRegisterId` verilmezse türün varsayılan hesabı, o da yoksa çıkış yazılmaz. Temel'de çıkış yazılmaz; hesap verilirse 403. Uymayan hesap 400 `CashRegisters.MethodMismatch`, olmayan hesap 404. Bağlı çıkış nakitteki gibi yalnız giderle iptal edilir. |
 | Düzeltme | Kayıt ezilmez: gerekçeli iptal (5–500 karakter) ve yeni kayıt. İptal edilen gider listede varsayılan gizli, toplama ve rapora girmez; kaydı kalır. |
 | Bağlı kasa çıkışı | Yalnız giderle birlikte iptal edilir. `POST /cash-movements/{id}/void` ile denenirse 409 `CashMovements.LinkedToExpense`. Gider iptali çıkışı aynı gerekçe, kullanıcı ve zamanla iptal eder. |
 | Belge eki | `StoredFileOwnerType.Expense` (3). JPEG, PNG, WebP, PDF; kayıt başına dosya sınırı ve boyut dosya katmanıyla aynı. İptal edilmiş gidere eklenmez (409 `Expenses.AlreadyVoided`); iptal edilen giderin belgesi silinmez. |
@@ -52,14 +52,14 @@ Klinik: `clinicId` ya da aktif klinik bağlamı (gün sonu raporlarıyla aynı �
   "categoryId": "guid",
   "amount": 12500.00,
   "method": "Cash | Card | Transfer",
-  "cashRegisterId": "guid | null (yalnız Cash)",
+  "cashRegisterId": "guid | null (nakitte kasa; kartta POS, havalede banka — M3)",
   "description": "Aralık kirası | null",
   "documentNumber": "F-102 | null"
 }
 ```
 
-Hatalar: 400 `Expenses.Validation` (tutar, tarih, tür boş, uzunluk, kasa yalnız nakitte, pasif tür), 404 `CashMovementCategories.NotFound`
-(başka kiracının ya da olmayan tür), 404 `CashRegisters.NotFound`, 409 `CashRegisters.Inactive`, 403 `Subscriptions.FeatureNotInPlan` (Ana kasa dışı kasa).
+Hatalar: 400 `Expenses.Validation` (tutar, tarih, tür boş, uzunluk, pasif tür), 400 `CashRegisters.MethodMismatch` (yönteme uymayan hesap; M3), 404 `CashMovementCategories.NotFound`
+(başka kiracının ya da olmayan tür), 404 `CashRegisters.NotFound`, 409 `CashRegisters.Inactive`, 403 `Subscriptions.FeatureNotInPlan` (Ana kasa dışı hesap).
 
 ## 4) `ExpenseDto` ve `ExpenseListDto`
 
