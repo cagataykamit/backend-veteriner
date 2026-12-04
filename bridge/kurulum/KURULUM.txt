@@ -5,12 +5,13 @@ internet (yalnız dışarıya HTTPS). Sunucudan kliniğe hiçbir bağlantı aç�
 
 1. Panelde Ayarlar > Cihazlar ve köprü > "Köprü ekle" deyin, bir ad verin (ör. "Laboratuvar bilgisayarı").
    Gösterilen anahtarı kopyalayın. Anahtar yalnız bir kez gösterilir; kaybolursa "Anahtarı yenile" deyin.
-2. Bu zip'i bilgisayarda bir klasöre açın (ör. Masaüstü\VetinityKopru).
+2. Aynı sayfadaki "Kurulum paketini indir" ile bu zip'i köprü bilgisayarına indirin. Tarayıcı "sık indirilmiyor"
+   derse "Sakla" / "Yine de indir" deyin (paket henüz imzasız). Zip'i bir klasöre açın (ör. Masaüstü\VetinityKopru).
 3. Başlat menüsünde "PowerShell"e sağ tıklayın > "Yönetici olarak çalıştır".
 4. Açılan pencerede zip'i açtığınız klasöre gidin ve kurulumu başlatın:
        cd "$env:USERPROFILE\Desktop\VetinityKopru"
        powershell -ExecutionPolicy Bypass -File .\kur.ps1
-   Windows "tanınmayan yayıncı" uyarısı verirse "Yine de çalıştır" deyin (paket henüz imzasız).
+   Betik indirme işaretini kendisi kaldırır. Windows yine "tanınmayan yayıncı" derse "Yine de çalıştır" deyin.
 5. Anahtar sorulunca panelden kopyaladığınızı yapıştırıp Enter'a basın (ekranda görünmez).
 6. Bir dakika içinde panelde köprü "Çevrimiçi" görünür.
 
