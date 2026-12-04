@@ -54,7 +54,8 @@ public sealed class DeviceMatchCode : ITenantOwned
 
     /// <summary>
     /// Cihazdan gelen değer geçerli bir Vetinity numarası mı (boşluklar ve baştaki/sondaki boşluk atılır). Denetim hanesi tutmayan
-    /// değer eşleştirmeye hiç girmez; cihazın kendi sıra numarası (1, 2, 3…) yanlışlıkla bir hastaya gitmez.
+    /// değer eşleştirmeye hiç girmez; cihazın kendi sıra numarası (1, 2, 3…) yanlışlıkla bir hastaya gitmez. Baştaki sıfırlar atılır:
+    /// numara hiç 0 ile başlamaz, cihaz ise numune numarasını sabit uzunluğa tamamlayabilir (Hasvet VH3: 8 hane, "00100008").
     /// </summary>
     public static bool TryNormalize(string? candidate, out string code)
     {
@@ -62,7 +63,7 @@ public sealed class DeviceMatchCode : ITenantOwned
         if (string.IsNullOrWhiteSpace(candidate))
             return false;
 
-        var compact = string.Concat(candidate.Where(c => !char.IsWhiteSpace(c)));
+        var compact = string.Concat(candidate.Where(c => !char.IsWhiteSpace(c))).TrimStart('0');
         if (compact.Length != CodeLength || !compact.All(char.IsAsciiDigit))
             return false;
 
