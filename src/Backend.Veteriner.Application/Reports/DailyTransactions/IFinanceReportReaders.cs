@@ -16,15 +16,20 @@ public sealed record FinanceEventFilter(
     PaymentMethod? PaymentMethod,
     Guid? PerformedByUserId)
 {
-    /// <summary>Doluysa yalnız bu kasanın nakit olayları (TIER-008); boşsa kasaya göre filtrelenmez.</summary>
+    /// <summary>Doluysa yalnız bu hesabın olayları (TIER-008, M3); boşsa kasaya göre filtrelenmez.</summary>
     public CashRegisterScope? CashRegister { get; init; }
 }
 
 /// <summary>
-/// Kasa filtresi: yalnız nakit olaylar. <c>CashRegisterId</c> kasası olanlar; <c>IncludesUnassigned</c> ise kasası boş nakit olaylar da
-/// (kasası boş nakit Ana kasanındır; tek kural). Ana kasası henüz olmayan klinikte <c>CashRegisterId</c> boş, yalnız kasasızlar gelir.
+/// Hesap filtresi: <c>CashRegisterId</c> hesabına yazılan olaylar (nakit kasada nakit, banka ve POS'ta kart/havale; M3);
+/// <c>IncludesUnassigned</c> ise kasası boş nakit olaylar da (kasası boş nakit Ana kasanındır; tek kural). Ana kasası henüz olmayan
+/// klinikte <c>CashRegisterId</c> boş, yalnız kasasız nakit gelir. <see cref="AllAccounts"/> klinikteki tüm hesaplardır: nakit
+/// (kasası boş dahil) ve bir hesaba yazılmış kart/havale; hesapsız kart/havale girmez.
 /// </summary>
-public sealed record CashRegisterScope(Guid? CashRegisterId, bool IncludesUnassigned);
+public sealed record CashRegisterScope(Guid? CashRegisterId, bool IncludesUnassigned, bool IsAllAccounts = false)
+{
+    public static readonly CashRegisterScope AllAccounts = new(null, true, IsAllAccounts: true);
+}
 
 public sealed record DailyTransactionsReadResult(
     int TotalCount,

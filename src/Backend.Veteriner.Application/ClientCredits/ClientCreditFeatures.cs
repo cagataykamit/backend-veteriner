@@ -81,8 +81,8 @@ public sealed record ReverseClientCreditApplicationCommand(Guid ClientId, Guid A
     public string? AuditTarget => $"ApplicationId={ApplicationId}";
 }
 
-/// <summary>Kalan kredinin tamamını iade eder (FIN-005 K6); <c>Payments.Correct</c>. Nakit iadede kasa seçilebilir (TIER-008): verilmezse
-/// Ana kasa; kart ve havalede kasa yok.</summary>
+/// <summary>Kalan kredinin tamamını iade eder (FIN-005 K6); <c>Payments.Correct</c>. İadenin hesabı tahsilatla aynı kuraldır
+/// (<c>CashRegisterRules.ResolveForPaymentAsync</c>): nakitte kasa (verilmezse Ana kasa), kartta POS, havalede banka (M3).</summary>
 public sealed record RefundClientCreditCommand(Guid ClientId, Guid CreditId, string? Reason, PaymentMethod Method, Guid? CashRegisterId = null)
     : IRequest<Result<ClientCreditDto>>, IAuditableRequest
 {
@@ -390,21 +390,12 @@ public sealed class RefundClientCreditCommandHandler : IRequestHandler<RefundCli
         if (!access.IsSuccess)
             return Result<ClientCreditDto>.Failure(access.Error);
 
-        Guid? cashRegisterId = null;
-        if (request.Method == PaymentMethod.Cash)
-        {
-            var register = await CashRegisterRules.ResolveForCashAsync(
-                _cashRegisters, _planFeatures, tenantId, credit.ClinicId, request.CashRegisterId, ct);
-            if (!register.IsSuccess)
-                return Result<ClientCreditDto>.Failure(register.Error);
-            cashRegisterId = register.Value;
-        }
-        else
-        {
-            cashRegisterId = request.CashRegisterId;
-        }
+        var register = await CashRegisterRules.ResolveForPaymentAsync(
+            _cashRegisters, _planFeatures, tenantId, credit.ClinicId, request.Method, request.CashRegisterId, ct);
+        if (!register.IsSuccess)
+            return Result<ClientCreditDto>.Failure(register.Error);
 
-        var refunded = credit.Refund(userId, request.Reason, request.Method, _timeProvider.GetUtcNow().UtcDateTime, cashRegisterId);
+        var refunded = credit.Refund(userId, request.Reason, request.Method, _timeProvider.GetUtcNow().UtcDateTime, register.Value);
         if (!refunded.IsSuccess)
             return Result<ClientCreditDto>.Failure(refunded.Error);
 

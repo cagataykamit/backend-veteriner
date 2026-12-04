@@ -8,6 +8,12 @@ kullanıcı kararı: kasa yönetimi Profesyonel ve Kurumsal'da). İlgili: `CASH_
 > **Durum:** Uygulandı (kod + test), dal `feat/tier-008-coklu-kasa`. Migration `AddCashRegisters` (yalnız yerel DB). **Yeni izinler**
 > `CashRegisters.Read`, `CashRegisters.Manage`, `CashMovements.Create`, `CashMovements.Void`. §9'daki maddeler **çalışma varsayımıdır**.
 > Gün sonu raporları (döküm, kasa özeti) her pakette aynen kalır.
+>
+> **M3 — Banka ve POS hesapları (2026-12-03, dal `feature/banka-pos-hesaplari`, migration `AddBankAndPosAccounts`, yalnız kod):** kasa
+> listesine hesap türü (`kind`: `Cash`, `Bank`, `Pos`) ve tür başına varsayılan hesap (`isDefault`) eklendi. Kart tahsilatı POS'a, havale
+> bankaya yazılır; kredi iadesi ve gider (M1) de aynı kuralla. Ürün kararları (koordinatör, 2026-12-03): banka/POS hesapları Profesyonel ve
+> üstünde (`CashManagement`), Temel'de kart ve havale bugünkü gibi hesapsız; her yöntemin klinik başına tek varsayılan hesabı; mevcut kart ve
+> havale kayıtları geriye dönük hesaba yazılmaz. Değişen ve eklenen kurallar §1, §2, §3.1, §4, §6, §10'da "M3" ile işaretli.
 
 ---
 
@@ -19,7 +25,10 @@ kullanıcı kararı: kasa yönetimi Profesyonel ve Kurumsal'da). İlgili: `CASH_
 | Ana kasa | Her klinikte tek (`isMain`), kod `ANA`, ad "Ana kasa" (ad değişebilir). **Pasife alınamaz** (`CashRegisters.MainRegisterLocked`, 409). Yeni klinik ve yeni kiracı Ana kasayla açılır; uygulama yolu dışında açılmış klinikte ilk kasa yazımında oluşturulur. |
 | Kasası boş nakit | Kasası belirtilmemiş nakit tahsilat ve nakit kredi iadesi (eski kayıt, örnek veri) **kliniğin Ana kasasınındır**. Okumaların tek kuralı (`FinanceEvents` kasa filtresi). |
 | Pasif kasa | Yeni hareket (tahsilat, iade, giriş/çıkış, aktarım, sayım) girilmez (`CashRegisters.Inactive`, 409); geçmişi okunur, düzeltme ve iptal yapılabilir. |
-| Kart, havale | Kasaya bağlanmaz (banka hesapları bu dilimde yok). Kart/havale ödemesine `cashRegisterId` verilirse `Payments.Validation` (400). |
+| Hesap türü (M3) | `kind`: `Cash` (nakit kasa), `Bank` (banka hesabı), `Pos` (POS hesabı). Oluştururken seçilir (verilmezse `Cash`), **sonradan değişmez**. Ana kasa her zaman `Cash`. Banka ve POS hesabı da kasadır: kod, ad, pasife alma, giriş/çıkış ve aktarım aynı kuralla. |
+| Yöntem → hesap (M3) | Nakit → `Cash`, kart → `Pos`, havale → `Bank` (tek kural: `CashRegisterKinds.For`). Uymayan hesap verilirse 400 `CashRegisters.MethodMismatch`. |
+| Varsayılan hesap (M3) | Klinikte tür başına en çok bir (`isDefault`; yalnız aktif `Bank`/`Pos`). Türün ilk hesabı açılırken kendiliğinden varsayılan olur (`isDefault` verilmezse). Varsayılan yapılan hesap öncekinin yerini alır; pasife alınan hesap varsayılanlıktan çıkar. Nakdin varsayılanı Ana kasadır (nakit kasaya `isDefault: true` → 400 `CashRegisters.Validation`). |
+| Kart, havale (M3) | Profesyonel ve üstünde hesaba yazılır: `cashRegisterId` verilirse o hesap, verilmezse türün aktif varsayılanı, o da yoksa hesapsız (`null`). Temel'de hesapsız (bugünkü gibi); `cashRegisterId` verilirse 403. Mevcut kart/havale kayıtları geriye dönük hesaba yazılmaz. |
 | Gelir/gider türü | Kiracı başına küçük liste (`CashMovementCategory`): ad (kiracıda benzersiz, en çok 100), `isActive`. Varsayılanlar: Bankaya yatırma, Masraf, Bozuk para, Kira, Maaş, Elektrik, su, doğalgaz, İnternet ve telefon, Malzeme ve ilaç alımı, Vergi ve SGK, Diğer (gider türleri 2026-12-03, M1; gider kaydı aynı listeyi kullanır). Silinmez; pasif tür yeni harekette seçilemez. |
 | Kasa hareketi | Giriş (`In`), çıkış (`Out`), aktarım bacakları (`TransferIn`, `TransferOut`). Tutar > 0, en çok 10.000.000, en çok 2 ondalık, TRY. İleri tarih girilemez; geçmiş gün girilebilir. |
 | Aktarım | Aynı klinikteki iki aktif kasa arasında; tek işlemde iki bacak (`transferId` ortak). İptali iki bacağı birlikte iptal eder. Başka klinikteki kasa bulunmaz (404). |
@@ -29,12 +38,18 @@ kullanıcı kararı: kasa yönetimi Profesyonel ve Kurumsal'da). İlgili: `CASH_
 
 ```
 netAmount = cashNetAmount + inAmount − outAmount + transferInAmount − transferOutAmount
-cashNetAmount = nakit tahsilat − nakit tahsilat iptali − nakit kredi iadesi   (kasa filtreli kasa özeti nakit satırı)
+cashNetAmount = hesaba yazılan tahsilat − tahsilat iptali − kredi iadesi   (hesap filtreli kasa özeti)
 ```
 
-- Gün sonu kasa sayımında beklenen nakit = kasanın gün `netAmount`'u (`CASH_COUNT_API_CONTRACT.md` §1).
+- `cashNetAmount` nakit kasada nakit tahsilattır (eski anlam); banka ve POS hesabında o hesaba yazılan kart/havale tahsilatıdır (M3; alan adı
+  geriye uyum için değişmedi). Kasası boş nakit Ana kasanın, kasası boş kart/havale hiçbir hesabın değildir (tek kural: `FinanceEvents` hesap
+  filtresi).
+- Gün sonu kasa sayımında beklenen nakit = kasanın gün `netAmount`'u (`CASH_COUNT_API_CONTRACT.md` §1). **Sayım yalnız nakit kasada** (M3;
+  banka/POS hesabına sayım 400 `CashRegisters.Validation`).
 - Kasa hareketi olmayan Ana kasada ve tek kasalı klinikte sonuç **gün sonu kasa özetinin nakit satırıyla aynıdır** (entegrasyon testi).
-- Bütün kasaların `cashNetAmount` toplamı kasa özetinin nakit satırına eşittir; aktarımlar klinik toplamını değiştirmez.
+- Bütün nakit kasaların `cashNetAmount` toplamı kasa özetinin nakit satırına eşittir; aktarımlar klinik toplamını değiştirmez. Kasa
+  verilmeyen rapor (klinikteki tüm hesaplar) nakdi ve bir hesaba yazılmış kart/havaleyi toplar; hesapsız kart/havale girmez (M3).
+- Gün sonu kasa özeti ve döküm değişmedi: yöntem satırları hesaptan bağımsızdır.
 - Rapor bakiyesi aynı toplamla yürür: devreden = dönemden önceki tüm hareketlerin `netAmount`'u (başlangıçtan; sayım farkı bakiyeye girmez).
 
 ## 3) Uçlar
@@ -46,8 +61,8 @@ bileşenden. Klinik yoksa `{Modül}.ClinicScopeRequired` (400); atanmamış klin
 | Uç | İzin | Paket |
 |---|---|---|
 | `GET /api/v1/cash-registers?clinicId=&includeInactive=false` → `CashRegisterDto[]` (Ana kasa önce) | `CashRegisters.Read` | Her paket |
-| `POST /api/v1/cash-registers` `{ clinicId?, code, name }` → `CashRegisterDto` | `CashRegisters.Manage` | Pro, Premium |
-| `PUT /api/v1/cash-registers/{id}` `{ code, name, isActive }` → `CashRegisterDto` | `CashRegisters.Manage` | Pro, Premium |
+| `POST /api/v1/cash-registers` `{ clinicId?, code, name, kind?, isDefault? }` → `CashRegisterDto` | `CashRegisters.Manage` | Pro, Premium |
+| `PUT /api/v1/cash-registers/{id}` `{ code, name, isActive, isDefault? }` → `CashRegisterDto` (`isDefault` boşsa değişmez) | `CashRegisters.Manage` | Pro, Premium |
 | `GET /api/v1/cash-registers/report?from=&to=&clinicId=&cashRegisterId=` → `CashRegisterReportDto` | `CashRegisters.Read` | Her paket |
 | `GET /api/v1/cash-registers/report/export` (CSV), `/report/export-xlsx` (XLSX), aynı filtreler | `CashRegisters.Read` | Her paket |
 | `GET /api/v1/cash-movements?from=&to=&clinicId=&cashRegisterId=&includeVoided=false&page=1&pageSize=50` → `PagedResult<CashMovementDto>` | `CashRegisters.Read` | Her paket |
@@ -61,7 +76,8 @@ Pakette yoksa 403 `Subscriptions.FeatureNotInPlan`, `requiredPlanCode: "Pro"`. O
 Tarih aralığı en çok 366 gün (`Registers.DateRangeInvalid` / `Registers.RangeTooLong`).
 
 ### 3.1 `CashRegisterDto`
-`id`, `clinicId`, `code`, `name`, `isMain`, `isActive`.
+`id`, `clinicId`, `code`, `name`, `isMain`, `isActive`, `kind` (`Cash|Bank|Pos`, metin; M3), `isDefault` (M3). Liste sırası: Ana kasa, sonra
+türe (`Cash`, `Bank`, `Pos`) ve ada göre. Varsayılan aynı anda iki istekle değişirse 409 `CashRegisters.DuplicateDefault`.
 
 ### 3.2 `POST /cash-movements`
 ```json
@@ -97,6 +113,7 @@ aktif klinik bağlamı dışı dahil), `CashMovements.AlreadyVoided` (409), `Cas
 |---|---|
 | `businessDate`, `atUtc` | Tahsilat/iptal/iade olay anı; kasa hareketinde kayıt anı (geçmiş güne girilmişse o günün başı) |
 | `kind` | `Collection`, `CollectionVoid`, `CreditRefund`, `In`, `Out`, `TransferIn`, `TransferOut` |
+| `paymentMethod` | Tahsilat, iptal ve iade satırında yöntem (`Cash|Card|Transfer`; M3), kasa hareketinde `null`. Dosyada tahsilat "Nakit tahsilat", "Kart tahsilatı" ya da "Havale tahsilatı" |
 | `referenceId` | Ödeme, kredi ya da kasa hareketi kimliği |
 | `cashRegisterId`, `cashRegisterName` | Kasası boş nakitte Ana kasa adı |
 | `description` | Müşteri adı (+ iptal/iade gerekçesi); tür adı ya da "Hedef/Kaynak: kasa" (+ açıklama) |
@@ -116,17 +133,22 @@ bakiye", son satır "Dönem sonu bakiye"; ad `kasa-hareketleri-{damga}.csv|xlsx`
 | `POST /api/v1/sales` → `payment` | `cashRegisterId?` |
 | `POST /api/v1/clients/{clientId}/credits/{creditId}/refund` | `cashRegisterId?` |
 
-- Yalnız nakitte anlamlıdır. Verilmezse alan boş kalır ve okuma kuralıyla kliniğin Ana kasasıdır; eski istek değişmeden ve ek sorgu olmadan çalışır.
-- Verilen kasa aynı klinikte ve aktif olmalı (`CashRegisters.NotFound` 404, `CashRegisters.Inactive` 409). Ana kasa dışındaki kasa
-  `CashManagement` ister (Temel'de ya da paket düşünce 403); Ana kasa her pakette.
-- `requestId` parmak izine `cashRegisterId` yalnız verildiğinde girer (eski kayıtların tekrar isteği bozulmaz).
-- Ödeme düzeltmesinde (`PUT /payments/{id}`) yöntem nakitten çıkarsa ya da klinik değişirse kasa bağı kalkar (nakitse Ana kasaya düşer). Kasa
-  değiştirme bu dilimde yok; yanlış kasa iptal ve yeni ödemeyle düzeltilir.
-- Ödeme iptali ve kredi iadesi kendi kasasından düşer.
+- Tek kural (`CashRegisterRules.ResolveForPaymentAsync`; ödeme, satış, kredi iadesi ve gider aynı yoldan):
+  - **Nakit:** verilmezse alan boş kalır ve okuma kuralıyla kliniğin Ana kasasıdır; eski istek değişmeden ve ek sorgu olmadan çalışır.
+  - **Kart, havale (M3):** Profesyonel ve üstünde verilmezse türün aktif varsayılan hesabı (kartta POS, havalede banka) yazılır; varsayılan
+    yoksa boş. Temel'de boş kalır (bugünkü gibi).
+- Verilen hesap aynı klinikte, aktif ve yönteme uygun türde olmalı (`CashRegisters.NotFound` 404, `CashRegisters.Inactive` 409,
+  `CashRegisters.MethodMismatch` 400). Ana kasa dışındaki hesap `CashManagement` ister (Temel'de ya da paket düşünce 403); Ana kasa her pakette.
+- `requestId` parmak izine `cashRegisterId` yalnız verildiğinde girer (eski kayıtların tekrar isteği bozulmaz; varsayılandan gelen hesap
+  parmak izine girmez).
+- Ödeme düzeltmesinde (`PUT /payments/{id}`) yöntem ya da klinik değişirse hesap bağı kalkar (nakitse Ana kasaya düşer, kart/havale hesapsız
+  kalır; varsayılan yeniden atanmaz). Hesap değiştirme yok; yanlış hesap iptal ve yeni ödemeyle düzeltilir.
+- Ödeme iptali ve kredi iadesi kendi hesabından düşer.
 
 **Okumada kasa (2026-11-09, geriye uyumlu, isteğe bağlı alanlar):** `GET /api/v1/payments/{id}` (`PaymentDetailDto`) ve `GET /api/v1/payments`
-(`PaymentListItemDto`) yanıtlarına `cashRegisterId?`, `cashRegisterName?` eklendi. Yalnız nakit ödemede doludur: kayıtlı kasa, kasası boşsa
-kliniğin Ana kasası (Ana kasa kaydı yoksa `cashRegisterId` boş, ad "Ana kasa"). Kart ve havalede ikisi de `null`. Kural tek yerde
+(`PaymentListItemDto`) yanıtlarına `cashRegisterId?`, `cashRegisterName?` eklendi. Kayıtlı hesap; nakitte kasası boşsa kliniğin Ana kasası
+(Ana kasa kaydı yoksa `cashRegisterId` boş, ad "Ana kasa"). Hesapsız kart ve havalede ikisi de `null` (M3: hesaba yazılmışsa POS/banka
+hesabı). Kural tek yerde
 (`CashRegisterRules.LoadForPaymentsAsync`, sayfa başına tek toplu sorgu). Query DB okuma yolunda (bayrak kapalı) `null`. Pasif kasanın adı da
 yazılır. Ek izin gerekmez (`Payments.Read`).
 
@@ -159,6 +181,11 @@ Gün sonu dökümüne (`daily-transactions`) kasa hareketi yazılmaz: döküm m�
 - **Geriye dönük doldurma** (`CashRegisterBackfill.Sql`, tekrar çalıştırılabilir): Ana kasası olmayan her kliniğe Ana kasa; kasası boş nakit
   ödemeler, nakit kredi iadeleri ve kasa sayımları Ana kasaya; hiç türü olmayan kiracıya varsayılan türler. Dolu alana dokunmaz.
 - Kiracı filtresi `ITenantOwned` (ADR-040). Paylaşılan/üretim DB'ye uygulanması kullanıcı onayı ister.
+- **M3 (migration `AddBankAndPosAccounts`):** `CashRegisters.Kind int` (varsayılan 1 = `Cash`; mevcut kasalar nakit kalır), `IsDefault bit`
+  (varsayılan 0). Benzersiz `(TenantId, ClinicId, Kind)` `IsDefault = 1` filtreli (`UX_CashRegisters_TenantId_ClinicId_Kind_Default`).
+  `CHECK`: Ana kasa `Kind = 1` (`CK_CashRegisters_Main_Cash`); varsayılan yalnız aktif banka/POS (`CK_CashRegisters_Default_Account`).
+  `Payments.CashRegisterId` ve `ClientCredits.RefundCashRegisterId` artık kart/havalede de dolabilir (şema değişmedi). **Veri taşıma yok:**
+  mevcut kart/havale kayıtları hesapsız kalır. Dışa aktarmada `kasalar.csv`'ye `Tur` ve `Varsayilan` sütunları eklendi.
 
 ## 7) Yetkiler
 
@@ -200,3 +227,8 @@ elle almalı** (deploy notu). Ödeme alma ekranı kasa listesi için `CashRegist
   çok kasada kasa bazında beklenen nakit ve toplamın kasa özetine eşitliği; giriş/çıkış; aktarım ve iptalinin iki bacağı; pasif kasa ve Ana kasa
   kilidi; Temel'de 403 ve Ana kasa ile ödeme; `cashRegisterId`'siz eski ödeme; kiracı ve klinik izolasyonu; yetki; rapor devreden bakiyesi ve
   CSV/XLSX; geriye dönük doldurmanın iki kez çalıştırılması; denetim kaydı. `DataExportIntegrationTests` sözleşme dosya listesi eşleşmesi.
+- M3: Domain `BankPosAccountTests` (yöntem → tür, varsayılan yalnız aktif banka/POS, pasifte düşer, sayım yalnız nakit, gider çıkışı yöntemin
+  hesabından), `PaymentCashRegisterTests` (kartın hesabı yöntem değişince kalkar). Entegrasyon `BankPosAccountIntegrationTests.cs`: ilk hesap
+  varsayılan, varsayılan değişimi, kart/havale varsayılana ya da seçilen hesaba, yöntem-tür uyuşmazlığı 400, kartla ve havaleyle gider, POS'tan
+  bankaya aktarım ve hesap bakiyeleri, tüm hesaplar raporu, banka/POS'a sayım 400, kasa özeti değişmedi, pasif varsayılan; Temel'de kart ve
+  gider hesapsız, hesap seçimi 403.

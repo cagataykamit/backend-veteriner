@@ -23,7 +23,7 @@ Kasa ve İstanbul günü için personel kasayı sayar (kasa verilmezse Ana kasa)
 - Beklenen nakit kayıt anında **sabitlenir** (`expectedCashAmount` saklanır). Sonradan gelen ya da iptal edilen tahsilat kaydı değiştirmez; gün ekranı bunu `expectedChangedSinceCount` ile gösterir, personel düzeltme yapar.
 - Tutarlar `decimal(18,2)`, yalnız TRY. Hesap toplama ve çıkarmadır; yuvarlama gerekmez (girdi en çok 2 ondalık, kasa özeti 2 ondalıklı tutarların toplamı).
 - Gün: İstanbul takvim günü (`OperationDayBounds`), gün sonu raporlarıyla aynı sınır. İleri tarihli gün sayılamaz; geçmiş gün sonradan girilebilir (kaydın zamanı ayrıca tutulur).
-- Kasa ve gün başına **en çok bir geçerli** sayım (filtreli benzersiz indeks `UX_CashCounts_TenantId_ClinicId_CashRegisterId_BusinessDate_Active`). Pasif kasaya yeni sayım girilmez (`CashRegisters.Inactive`, 409).
+- Kasa ve gün başına **en çok bir geçerli** sayım (filtreli benzersiz indeks `UX_CashCounts_TenantId_ClinicId_CashRegisterId_BusinessDate_Active`). Pasif kasaya yeni sayım girilmez (`CashRegisters.Inactive`, 409). Sayım yalnız nakit kasada (M3, 2026-12-03): banka ya da POS hesabına sayım 400 `CashRegisters.Validation`.
 
 ## 2) Kayıt, düzeltme ve iptal (kayıt sessizce ezilmez)
 

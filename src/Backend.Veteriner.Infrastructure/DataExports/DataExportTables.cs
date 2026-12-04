@@ -99,7 +99,7 @@ public static class DataExportTables
     private const string VisitRef = "Bağlı geliş (gelisler.csv Id).";
     private const string ProductRef = "Ürün (urunler.csv Id).";
     private const string Currency = "Para birimi (ISO 4217, ör. TRY).";
-    private const string RegisterRef = "Nakdin kasası (kasalar.csv Id); nakitte boşsa kliniğin Ana kasası.";
+    private const string RegisterRef = "Hesap (kasalar.csv Id): nakitte kasa, kartta POS, havalede banka; nakitte boşsa kliniğin Ana kasası.";
 
     public sealed record StaffRow(Guid Id, string? DisplayName, string Email, DateTime JoinedAtUtc);
 
@@ -625,6 +625,8 @@ public static class DataExportTables
                 DataExportColumn<CashRegister>.Text("Kod", "Klinikte benzersiz kasa kodu.", x => x.Code),
                 DataExportColumn<CashRegister>.Text("Ad", "Kasa adı.", x => x.Name),
                 DataExportColumn<CashRegister>.Boolean("AnaKasa", "Kliniğin Ana kasası mı.", x => x.IsMain),
+                DataExportColumn<CashRegister>.Code("Tur", "Hesap türü: Cash (nakit kasa), Bank (banka), Pos (POS).", x => x.Kind),
+                DataExportColumn<CashRegister>.Boolean("Varsayilan", "Türünün varsayılan hesabı mı (banka ve POS).", x => x.IsDefault),
                 DataExportColumn<CashRegister>.Boolean("Etkin", "Etkin mi.", x => x.IsActive),
                 DataExportColumn<CashRegister>.Instant("Olusturma", "Kayıt zamanı.", x => x.CreatedAtUtc),
             ]),

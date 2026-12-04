@@ -1300,8 +1300,14 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsMain")
                         .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1327,9 +1333,18 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_CashRegisters_TenantId_ClinicId_Code");
 
+                    b.HasIndex("TenantId", "ClinicId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CashRegisters_TenantId_ClinicId_Kind_Default")
+                        .HasFilter("[IsDefault] = 1");
+
                     b.ToTable("CashRegisters", null, t =>
                         {
+                            t.HasCheckConstraint("CK_CashRegisters_Default_Account", "[IsDefault] = 0 OR ([Kind] IN (2, 3) AND [IsActive] = 1)");
+
                             t.HasCheckConstraint("CK_CashRegisters_Main_Active", "[IsMain] = 0 OR [IsActive] = 1");
+
+                            t.HasCheckConstraint("CK_CashRegisters_Main_Cash", "[IsMain] = 0 OR [Kind] = 1");
                         });
                 });
 

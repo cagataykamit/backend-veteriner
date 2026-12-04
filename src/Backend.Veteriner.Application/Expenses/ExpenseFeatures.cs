@@ -23,7 +23,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Veteriner.Application.Expenses;
 
-/// <summary>Gider satırı (docs/EXPENSES_API_CONTRACT.md). Kasa alanları yalnız nakit giderde dolu.</summary>
+/// <summary>Gider satırı (docs/EXPENSES_API_CONTRACT.md). Hesap alanları gider bir hesaba yazıldıysa dolu (nakitte her zaman; M3).</summary>
 public sealed record ExpenseDto(
     Guid Id,
     Guid ClinicId,
@@ -72,7 +72,8 @@ public sealed record GetExpensesQuery(
 public sealed record GetExpenseByIdQuery(Guid Id) : IRequest<Result<ExpenseDto>>;
 
 /// <summary>
-/// POST /api/v1/expenses. Nakit giderde kasa çıkışı aynı işlemde yazılır; kasa verilmezse kliniğin Ana kasası. Ana kasa dışındaki
+/// POST /api/v1/expenses. Hesap çıkışı aynı işlemde yazılır: nakitte kasa (verilmezse Ana kasa); Profesyonel ve üstünde kartta POS,
+/// havalede banka hesabı (verilmezse varsayılan; M3). Ana kasa dışındaki
 /// kasa kasa yönetimi paketini ister (gider kaydının kendisi her pakette açık).
 /// </summary>
 public sealed record CreateExpenseCommand(
@@ -90,7 +91,7 @@ public sealed record CreateExpenseCommand(
     public string? AuditTarget => $"CategoryId={CategoryId}";
 }
 
-/// <summary>POST /api/v1/expenses/{id}/void. Nakit giderin kasa çıkışı da aynı gerekçeyle iptal edilir.</summary>
+/// <summary>POST /api/v1/expenses/{id}/void. Giderin hesap çıkışı da aynı gerekçeyle iptal edilir.</summary>
 public sealed record VoidExpenseCommand(Guid Id, string? Reason)
     : IRequest<Result>, ITransactionalRollbackOnFailureRequest, IAuditableRequest
 {
@@ -360,9 +361,6 @@ public sealed class CreateExpenseCommandHandler(
         if (!category.IsActive)
             return Result<ExpenseDto>.Failure(Expense.ValidationCode, "Pasif gider türü seçilemez.");
 
-        if (request.Method != PaymentMethod.Cash && request.CashRegisterId is not null)
-            return Result<ExpenseDto>.Failure(Expense.ValidationCode, "Kasa yalnız nakit giderde seçilir.");
-
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var created = Expense.Create(
             tenantId, clinicId, request.ExpenseDate, OperationDayBounds.ToLocalDate(nowUtc), request.CategoryId, request.Amount, request.Method,
@@ -371,19 +369,19 @@ public sealed class CreateExpenseCommandHandler(
             return Result<ExpenseDto>.Failure(created.Error);
         var expense = created.Value!;
 
-        if (expense.Method == PaymentMethod.Cash)
-        {
-            var register = await ResolveCashRegisterAsync(tenantId, clinicId, request.CashRegisterId, nowUtc, ct);
-            if (!register.IsSuccess)
-                return Result<ExpenseDto>.Failure(register.Error);
+        var register = await ResolveRegisterAsync(tenantId, clinicId, expense.Method, request.CashRegisterId, nowUtc, ct);
+        if (!register.IsSuccess)
+            return Result<ExpenseDto>.Failure(register.Error);
 
-            var outflow = CashMovement.CreateForExpense(register.Value!, expense, OperationDayBounds.ToLocalDate(nowUtc), nowUtc);
+        if (register.Value is { } account)
+        {
+            var outflow = CashMovement.CreateForExpense(account, expense, OperationDayBounds.ToLocalDate(nowUtc), nowUtc);
             if (!outflow.IsSuccess)
                 return Result<ExpenseDto>.Failure(outflow.Error);
             await movements.AddAsync(outflow.Value!, ct);
         }
 
-        // Gider ve kasa çıkışı tek SaveChanges'te: biri yazılamazsa hiçbiri kalmaz.
+        // Gider ve hesap çıkışı tek SaveChanges'te: biri yazılamazsa hiçbiri kalmaz.
         await expenses.AddAsync(expense, ct);
         await expenses.SaveChangesAsync(ct);
 
@@ -391,19 +389,28 @@ public sealed class CreateExpenseCommandHandler(
         return Result<ExpenseDto>.Success(names.ToDto(expense));
     }
 
-    /// <summary>Nakit tahsilattaki kasa kuralı (<see cref="CashRegisterRules.ResolveForCashAsync"/>); kasa verilmezse Ana kasa.</summary>
-    private async Task<Result<CashRegister>> ResolveCashRegisterAsync(Guid tenantId, Guid clinicId, Guid? cashRegisterId, DateTime nowUtc, CancellationToken ct)
+    /// <summary>
+    /// Tahsilattaki hesap kuralı (<see cref="CashRegisterRules.ResolveForPaymentAsync"/>): nakitte kasa verilmezse Ana kasa; kart ve
+    /// havalede hesap verilmezse varsayılan, o da yoksa (ya da Temel pakette) hesapsız (<c>null</c>, çıkış yazılmaz).
+    /// </summary>
+    private async Task<Result<CashRegister?>> ResolveRegisterAsync(
+        Guid tenantId, Guid clinicId, PaymentMethod method, Guid? cashRegisterId, DateTime nowUtc, CancellationToken ct)
     {
-        var resolved = await CashRegisterRules.ResolveForCashAsync(registers, planFeatures, tenantId, clinicId, cashRegisterId, ct);
+        var resolved = await CashRegisterRules.ResolveForPaymentAsync(registers, planFeatures, tenantId, clinicId, method, cashRegisterId, ct);
         if (!resolved.IsSuccess)
-            return Result<CashRegister>.Failure(resolved.Error);
+            return Result<CashRegister?>.Failure(resolved.Error);
 
-        var register = resolved.Value is { } id
-            ? await registers.FirstOrDefaultAsync(new CashRegisterByIdSpec(tenantId, id), ct)
-            : await CashRegisterRules.EnsureMainAsync(registers, locks, tenantId, clinicId, nowUtc, ct);
-        return register is null
-            ? Result<CashRegister>.Failure(CashRegisterRules.NotFoundCode, "Kasa bulunamadı.")
-            : Result<CashRegister>.Success(register);
+        if (resolved.Value is { } id)
+        {
+            var register = await registers.FirstOrDefaultAsync(new CashRegisterByIdSpec(tenantId, id), ct);
+            return register is null
+                ? Result<CashRegister?>.Failure(CashRegisterRules.NotFoundCode, "Kasa bulunamadı.")
+                : Result<CashRegister?>.Success(register);
+        }
+
+        return method == PaymentMethod.Cash
+            ? Result<CashRegister?>.Success(await CashRegisterRules.EnsureMainAsync(registers, locks, tenantId, clinicId, nowUtc, ct))
+            : Result<CashRegister?>.Success(null);
     }
 }
 
@@ -434,7 +441,7 @@ public sealed class VoidExpenseCommandHandler(
         if (!voided.IsSuccess)
             return voided;
 
-        // Nakit giderin kasa çıkışı giderle birlikte iptal edilir; gider iptal edilip kasa açık kalamaz.
+        // Giderin hesap çıkışı giderle birlikte iptal edilir; gider iptal edilip hesap açık kalamaz.
         foreach (var outflow in await movements.ListAsync(new CashMovementsByExpenseIdsSpec(tenantId, [expense.Id]), ct))
         {
             if (outflow.IsVoided)

@@ -13,7 +13,12 @@ public sealed class CashRegisterConfiguration : IEntityTypeConfiguration<CashReg
     public void Configure(EntityTypeBuilder<CashRegister> b)
     {
         b.ToTable("CashRegisters", t =>
-            t.HasCheckConstraint("CK_CashRegisters_Main_Active", "[IsMain] = 0 OR [IsActive] = 1"));
+        {
+            t.HasCheckConstraint("CK_CashRegisters_Main_Active", "[IsMain] = 0 OR [IsActive] = 1");
+            // M3: Ana kasa nakittir; varsayılan yalnız aktif banka ya da POS hesabında.
+            t.HasCheckConstraint("CK_CashRegisters_Main_Cash", "[IsMain] = 0 OR [Kind] = 1");
+            t.HasCheckConstraint("CK_CashRegisters_Default_Account", "[IsDefault] = 0 OR ([Kind] IN (2, 3) AND [IsActive] = 1)");
+        });
 
         b.HasKey(x => x.Id);
 
@@ -23,8 +28,16 @@ public sealed class CashRegisterConfiguration : IEntityTypeConfiguration<CashReg
         b.Property(x => x.Name).IsRequired().HasMaxLength(CashRegister.MaxNameLength);
         b.Property(x => x.IsMain).IsRequired();
         b.Property(x => x.IsActive).IsRequired();
+        b.Property(x => x.Kind).IsRequired();
+        b.Property(x => x.IsDefault).IsRequired();
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.UpdatedAtUtc);
+
+        // Klinik başına tür başına tek varsayılan hesap (M3).
+        b.HasIndex(x => new { x.TenantId, x.ClinicId, x.Kind })
+            .IsUnique()
+            .HasFilter("[IsDefault] = 1")
+            .HasDatabaseName(CashRegisterMapping.DefaultIndexName);
 
         // Klinikte kod benzersiz; klinik başına tek Ana kasa.
         b.HasIndex(x => new { x.TenantId, x.ClinicId, x.Code })

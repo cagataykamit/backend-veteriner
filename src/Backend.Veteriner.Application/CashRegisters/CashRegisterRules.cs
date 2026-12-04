@@ -4,15 +4,17 @@ using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Reports.DailyTransactions;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Domain.CashRegisters;
+using Backend.Veteriner.Domain.Payments;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
 
 namespace Backend.Veteriner.Application.CashRegisters;
 
 /// <summary>
-/// Kasanın bir dönemdeki hareket toplamları. Beklenen nakdin ve kasa bakiyesinin tek hesap yeri (<see cref="NetAmount"/>):
-/// nakit tahsilat neti (tahsilat − iptal − kredi iadesi; gün sonu kasa özetinin nakit satırıyla aynı kaynak) + giriş − çıkış
-/// + gelen aktarım − giden aktarım. İptal edilen kasa hareketi toplama girmez.
+/// Kasanın (banka ve POS hesabı dahil, M3) bir dönemdeki hareket toplamları. Beklenen nakdin ve hesap bakiyesinin tek hesap yeri
+/// (<see cref="NetAmount"/>): hesaba yazılan tahsilat neti (<see cref="CashNetAmount"/>: tahsilat − iptal − kredi iadesi; nakit kasada
+/// nakit, banka ve POS'ta kart/havale; gün sonu kasa özetiyle aynı kaynak) + giriş − çıkış + gelen aktarım − giden aktarım. İptal edilen
+/// kasa hareketi toplama girmez.
 /// </summary>
 public sealed record CashRegisterTotalsDto(
     decimal CashNetAmount,
@@ -54,7 +56,7 @@ public sealed class CashRegistersByClinicSpec : Specification<CashRegister>
         Query.Where(r => r.TenantId == tenantId && r.ClinicId == clinicId);
         if (!includeInactive)
             Query.Where(r => r.IsActive);
-        Query.OrderByDescending(r => r.IsMain).ThenBy(r => r.Name);
+        Query.OrderByDescending(r => r.IsMain).ThenBy(r => r.Kind).ThenBy(r => r.Name);
     }
 }
 
@@ -78,6 +80,13 @@ public sealed class CashRegisterByIdSpec : Specification<CashRegister>
 public sealed class MainCashRegisterSpec : Specification<CashRegister>
 {
     public MainCashRegisterSpec(Guid tenantId, Guid clinicId) => Query.Where(r => r.TenantId == tenantId && r.ClinicId == clinicId && r.IsMain);
+}
+
+/// <summary>Klinikte türün varsayılan banka ya da POS hesabı (tür başına en çok bir; izlenir, varsayılan değişiminde kaldırılır).</summary>
+public sealed class DefaultCashRegisterSpec : Specification<CashRegister>
+{
+    public DefaultCashRegisterSpec(Guid tenantId, Guid clinicId, CashRegisterKind kind)
+        => Query.Where(r => r.TenantId == tenantId && r.ClinicId == clinicId && r.Kind == kind && r.IsDefault);
 }
 
 /// <summary>Kasa hareketleri: kasa boşsa klinikteki tüm kasalar; varsayılan iptal edilenler hariç.</summary>
@@ -188,31 +197,41 @@ internal static class CashRegisterRules
     }
 
     /// <summary>
-    /// Nakit tahsilat ya da iadede kasa: verilmezse boş kalır, okuma kuralıyla kliniğin Ana kasasıdır (eski istek bugünkü gibi çalışır,
-    /// ek sorgu yok). Verilen kasa aynı klinikte ve aktif olmalı; Ana kasa dışındaki kasa kasa yönetimi paketini ister (paket düşünce
-    /// yeni işlem yalnız Ana kasaya).
+    /// Tahsilat, kredi iadesi ve giderin hesabı (tek kural). Nakit: verilmezse boş kalır, okuma kuralıyla kliniğin Ana kasasıdır (eski
+    /// istek bugünkü gibi çalışır, ek sorgu yok); Ana kasa dışındaki kasa kasa yönetimi paketini ister. Kart ve havale (M3): kasa yönetimi
+    /// paketinde verilmezse türün varsayılan hesabı (kartta POS, havalede banka), varsayılan yoksa hesapsız; Temel'de hesapsız (bugünkü
+    /// gibi), hesap verilirse 403. Verilen hesap aynı klinikte, aktif ve yönteme uygun türde olmalı.
     /// </summary>
-    public static async Task<Result<Guid?>> ResolveForCashAsync(
+    public static async Task<Result<Guid?>> ResolveForPaymentAsync(
         IReadRepositoryBase<CashRegister> registers,
         TenantPlanFeatureEvaluator planFeatures,
         Guid tenantId,
         Guid clinicId,
+        PaymentMethod method,
         Guid? cashRegisterId,
         CancellationToken ct)
     {
         if (cashRegisterId is null)
-            return Result<Guid?>.Success(null);
+        {
+            if (method == PaymentMethod.Cash || !await planFeatures.IsAllowedAsync(tenantId, PlanFeature.CashManagement, ct))
+                return Result<Guid?>.Success(null);
+
+            var fallback = await registers.FirstOrDefaultAsync(new DefaultCashRegisterSpec(tenantId, clinicId, CashRegisterKinds.For(method)), ct);
+            return Result<Guid?>.Success(fallback is { IsActive: true } ? fallback.Id : null);
+        }
 
         var resolved = await ResolveAsync(registers, tenantId, clinicId, cashRegisterId, ct);
         if (!resolved.IsSuccess)
             return Result<Guid?>.Failure(resolved.Error);
-
-        if (resolved.Value!.Register is not { } register)
-            return Result<Guid?>.Success(null);
+        var register = resolved.Value!.Register!;
 
         var accepts = register.EnsureAcceptsMovements();
         if (!accepts.IsSuccess)
             return Result<Guid?>.Failure(accepts.Error);
+
+        var methodFits = register.EnsureAcceptsMethod(method);
+        if (!methodFits.IsSuccess)
+            return Result<Guid?>.Failure(methodFits.Error);
 
         if (!register.IsMain)
         {
@@ -228,9 +247,9 @@ internal static class CashRegisterRules
     public static readonly DateOnly LedgerStart = new(2000, 1, 1);
 
     /// <summary>
-    /// Kasanın dönem toplamları (<paramref name="from"/> boşsa başlangıçtan): kasa filtreli nakit tahsilat neti ve iptal edilmemiş
-    /// kasa hareketleri. <paramref name="register"/> boşsa klinikteki tüm kasalar (aktarımlar birbirini götürür). Sanal Ana kasada
-    /// (klinikte kasa kaydı yok) hareket de yoktur.
+    /// Hesabın dönem toplamları (<paramref name="from"/> boşsa başlangıçtan): hesaba yazılan tahsilat neti (nakit kasada nakit, banka ve
+    /// POS'ta kart/havale) ve iptal edilmemiş kasa hareketleri. <paramref name="register"/> boşsa klinikteki tüm hesaplar (aktarımlar
+    /// birbirini götürür; hesapsız kart/havale girmez). Sanal Ana kasada (klinikte kasa kaydı yok) hareket de yoktur.
     /// </summary>
     public static async Task<CashRegisterTotalsDto> LoadTotalsAsync(
         ICashEventsReader cashEvents,
@@ -244,8 +263,7 @@ internal static class CashRegisterRules
     {
         var filter = DailyTransactionsReportFilter.ForScope(tenantId, clinicId, null, from ?? LedgerStart, to) with
         {
-            CashRegister = register?.Scope,
-            PaymentMethod = Domain.Payments.PaymentMethod.Cash,
+            CashRegister = register?.Scope ?? CashRegisterScope.AllAccounts,
         };
 
         var cash = await cashEvents.SumAsync(filter, ct);
@@ -254,27 +272,36 @@ internal static class CashRegisterRules
     }
 
     /// <summary>
-    /// Nakit ödemelerin kasası (ödeme kimliğine göre; nakit dışı ödeme yer almaz): kayıtlı kasa, boşsa kliniğin Ana kasası. Tek toplu sorgu.
+    /// Ödemelerin hesabı (ödeme kimliğine göre): kayıtlı hesap; nakitte boşsa kliniğin Ana kasası. Hesapsız kart/havale yer almaz.
+    /// Tek toplu sorgu.
     /// </summary>
     public static async Task<IReadOnlyDictionary<Guid, PaymentCashRegister>> LoadForPaymentsAsync(
         IReadRepositoryBase<CashRegister> registers,
         Guid tenantId,
-        IEnumerable<(Guid Id, Guid ClinicId, Domain.Payments.PaymentMethod Method, Guid? CashRegisterId)> payments,
+        IEnumerable<(Guid Id, Guid ClinicId, PaymentMethod Method, Guid? CashRegisterId)> payments,
         CancellationToken ct)
     {
-        var cash = payments.Where(p => p.Method == Domain.Payments.PaymentMethod.Cash).ToList();
-        if (cash.Count == 0)
+        var tracked = payments.Where(p => p.Method == PaymentMethod.Cash || p.CashRegisterId is not null).ToList();
+        if (tracked.Count == 0)
             return new Dictionary<Guid, PaymentCashRegister>();
 
         var clinicRegisters = await registers.ListAsync(
-            new CashRegistersByClinicsSpec(tenantId, cash.Select(p => p.ClinicId).Distinct().ToArray()), ct);
+            new CashRegistersByClinicsSpec(tenantId, tracked.Select(p => p.ClinicId).Distinct().ToArray()), ct);
         var byId = clinicRegisters.ToDictionary(r => r.Id);
         var mainByClinic = clinicRegisters.Where(r => r.IsMain).ToDictionary(r => r.ClinicId);
 
-        return cash.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p =>
-            (p.CashRegisterId is { } id && byId.TryGetValue(id, out var register)) || mainByClinic.TryGetValue(p.ClinicId, out register)
-                ? new PaymentCashRegister(register.Id, register.Name)
-                : new PaymentCashRegister(null, CashRegister.MainName));
+        var result = new Dictionary<Guid, PaymentCashRegister>();
+        foreach (var p in tracked.DistinctBy(p => p.Id))
+        {
+            if (p.CashRegisterId is { } id && byId.TryGetValue(id, out var register))
+                result[p.Id] = new PaymentCashRegister(register.Id, register.Name);
+            else if (p.Method == PaymentMethod.Cash)
+                result[p.Id] = mainByClinic.TryGetValue(p.ClinicId, out var main)
+                    ? new PaymentCashRegister(main.Id, main.Name)
+                    : new PaymentCashRegister(null, CashRegister.MainName);
+        }
+
+        return result;
     }
 
     public static Error MovementNotFound() => new("CashMovements.NotFound", "Kasa hareketi bulunamadı.");

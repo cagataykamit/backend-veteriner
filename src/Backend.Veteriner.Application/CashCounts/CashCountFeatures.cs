@@ -479,6 +479,10 @@ public sealed class CreateCashCountCommandHandler : IRequestHandler<CreateCashCo
         if (!accepts.IsSuccess)
             return Result<CashCountDto>.Failure(accepts.Error);
 
+        var countable = register.EnsureCountable();
+        if (!countable.IsSuccess)
+            return Result<CashCountDto>.Failure(countable.Error);
+
         var expected = await CashCountRules.LoadExpectedAsync(
             _cashEvents, _movements, filter.Value!, CashRegisterRules.ToResolved(register), request.BusinessDate, ct);
         if (!expected.IsSuccess)

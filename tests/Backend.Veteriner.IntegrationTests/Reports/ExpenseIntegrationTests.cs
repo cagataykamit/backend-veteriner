@@ -63,7 +63,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         {
             clinicId = env.ClinicId, expenseDate = Today, categoryId = rent.Id, amount = 1_000m, method = "Transfer",
         });
-        transfer.CashMovementId.Should().BeNull("havale kasaya yazılmaz");
+        transfer.CashMovementId.Should().BeNull("Temel pakette havale hesaba yazılmaz (M3)");
 
         var range = $"from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}&clinicId={env.ClinicId}";
         var list = (await manager.GetFromJsonAsync<ExpenseListDto>($"{Expenses}?{range}"))!;
@@ -127,7 +127,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests
         (await manager.PostAsJsonAsync(Expenses, new
         {
             clinicId = env.ClinicId, expenseDate = Today, categoryId = rent.Id, amount = 10m, method = "Card", cashRegisterId = Guid.NewGuid(),
-        })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "kasa yalnız nakitte");
+        })).StatusCode.Should().Be(HttpStatusCode.NotFound, "kliniğin olmayan hesabı (M3: kart POS hesabına yazılır)");
 
         var expense = await PostOkAsync<ExpenseDto>(manager, Expenses, new { clinicId = env.ClinicId, expenseDate = Today, categoryId = rent.Id, amount = 10m, method = "Card" });
 
