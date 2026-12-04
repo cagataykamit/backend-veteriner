@@ -205,6 +205,13 @@ public static class DependencyInjection
         // Dış API (TIER-009): anahtar doğrulama, kiracı bağlama ve paket kapısı.
         services.AddScoped<ExternalApiAccess>();
 
+        // Cihaz entegrasyonu (ADR-059): köprü kimliği ve paket kapısı, yükleme akışı, eşleştirme, numara verme.
+        services.AddScoped<Devices.DeviceBridgeAccess>();
+        services.AddScoped<Devices.DeviceUploadPipeline>();
+        services.AddScoped<Devices.DeviceResultLinker>();
+        services.AddScoped<Devices.DeviceResultReader>();
+        services.AddScoped<Devices.DeviceMatchCodeIssuer>();
+
         // Veri içe aktarma (ADR-019): dosya okuma, katalog çözümü, parti yanıtı sütun bilgisi.
         services.AddOptions<ImportFileLimits>();
         services.AddScoped<ImportUploadReader>();

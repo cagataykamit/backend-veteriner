@@ -35,6 +35,7 @@ public sealed class TenantIsolationArchitectureTests
         ["Backend.Veteriner.Application/Tenants/Commands/Billing/ConfirmCheckoutReturnCommandHandler.cs"] = "Sağlayıcı dönüşü: oturum kimlik ya da token ile aranır",
         ["Backend.Veteriner.Application/SalesPartners/DiscountCodeRedemptionService.cs"] = "Kod kullanım limiti tüm kiracılarda sayılır",
         ["Backend.Veteriner.Application/ExternalApi/ExternalApiAccess.cs"] = "Dış API anahtarı ön ekle aranır; ön ek tüm kiracılarda benzersiz",
+        ["Backend.Veteriner.Application/Devices/DeviceBridgeAccess.cs"] = "Köprü anahtarı ön ekle aranır; ön ek tüm kiracılarda benzersiz (ADR-059)",
         ["Backend.Veteriner.Application/Clinics/OnlineBooking/OnlineBookingClinicResolver.cs"] = "Online randevu bağlantısı kodla aranır; kod tüm kiracılarda benzersiz",
         ["Backend.Veteriner.Application/Appointments/OwnerLinks/AppointmentOwnerLinkResolver.cs"] = "Hatırlatma onayla/iptal bağlantısı token ile aranır",
         ["Backend.Veteriner.Application/Waitlist/WaitlistOfferLinkFeatures.cs"] = "Bekleme listesi teklif bağlantısı token ile aranır",
