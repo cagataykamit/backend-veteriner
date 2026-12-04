@@ -38,7 +38,19 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `decisions/ADR-059-ci
 
 ### 4.1 `POST heartbeat`
 
-Dakikada bir. Gövde: `{ bridgeVersion?, machineName?, queueLength?, lastError?, lastErrorAtUtc?, listeners? }`; `listeners` örneği `[{ "kind": "dicom-scp", "port": 104, "aeTitle": "VETINITY" }, { "kind": "hl7-mllp", "port": 2575 }]`. Metinler sınıra kırpılır, bildirim reddedilmez. Yanıt `{ serverTimeUtc, uploadsAllowed, uploadsBlockedReason? }`: paket ya da abonelik yüklemeye kapalıysa köprü yüklemeyi bekletir, kuyruğu silmez. Paket/abonelik kapısına girmez.
+Dakikada bir. Gövde: `{ bridgeVersion?, machineName?, queueLength?, lastError?, lastErrorAtUtc?, listeners? }`; `listeners` örneği `[{ "kind": "dicom-scp", "port": 104, "aeTitle": "VETINITY" }, { "kind": "hl7-mllp", "port": 2575 }]`.
+
+Köprü 0.1.0'ın gönderdiği dinleyici alanları:
+- `kind`: `dicom-scp`, `hl7-mllp`, `tcp-raw` ya da `http-post`.
+- `port`
+- `deviceName`
+- `status`: `listening`, `connected`, `disconnected` ya da `error: …`.
+- `aeTitle?`: yalnız DICOM.
+- `mode?`: yalnız HL7; `listen` ya da `connect <cihaz adresi>`.
+
+Panel bu alanları eksik olabilir diye okur. Sunucu bu alanları doğrulamaz.
+
+Metinler sınıra kırpılır, bildirim reddedilmez. Yanıt `{ serverTimeUtc, uploadsAllowed, uploadsBlockedReason? }`: paket ya da abonelik yüklemeye kapalıysa köprü yüklemeyi bekletir, kuyruğu silmez. Paket/abonelik kapısına girmez.
 
 ### 4.2 `POST lab-messages` (JSON, en çok 2 MB istek)
 
@@ -105,7 +117,7 @@ Kayıtlarda işlemi yapan: otomatik eşleşmede köprüyü ekleyen kullanıcı, 
 
 ## 8) Hata kodları → HTTP
 
-409: `DeviceBridges.LimitReached`, `DeviceBridges.Revoked` (panel), `DeviceResults.NotUnmatched`, `DeviceResults.NotParsed`, `DeviceResults.Empty`, `DeviceMatchCodes.NotRequested`, `DeviceMatchCodes.Exhausted`. 413: `DeviceResults.TooLarge`. 404: `DeviceBridges.NotFound`, `DeviceResults.NotFound`, `DeviceResults.NoPreview`, `DeviceResults.ContentMissing`. 400: `*.Validation`, `DeviceResults.InvalidDicom`.
+409: `DeviceBridges.LimitReached`, `DeviceBridges.Revoked` (panel), `DeviceResults.NotUnmatched`, `DeviceResults.NotParsed`, `DeviceResults.Empty`, `DeviceMatchCodes.NotRequested`, `DeviceMatchCodes.Exhausted`, `DeviceResults.ConcurrencyConflict` (bağla/yok say: gönderilen `rowVersion` eskiyse ya da aynı anda iki kişi davrandıysa). 413: `DeviceResults.TooLarge`. 404: `DeviceBridges.NotFound`, `DeviceResults.NotFound`, `DeviceResults.NoPreview`, `DeviceResults.ContentMissing`. 400: `*.Validation`, `DeviceResults.InvalidDicom`.
 
 ## 9) Sonraya kalanlar (ADR-059 K13)
 
