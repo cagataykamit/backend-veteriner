@@ -648,6 +648,7 @@ Kanallar (`OwnerNotificationChannel`): `Email` (mevcut outbox/MailKit hattı), `
 | `PortalInvite` | — | "{klinik} sizi hasta sahibi portalına davet etti. Davet bağlantısı e-posta adresinize gönderildi." (ham davet bağlantısı yazılmaz; personel görmez) |
 | `AppointmentReminder` | randevu kimliği (müşterinin hayvanına ait, planlı) | "{hayvan} için {gün.ay.yıl saat} randevunuzu hatırlatırız. {klinik}" |
 | `VaccinationReminder` | planlı aşı kimliği (müşterinin hayvanı) | "{hayvan} için {aşı adı} aşısının zamanı yaklaşıyor ({gün.ay.yıl}). {klinik}" |
+| `BalanceSummary` (M4) | — | Bugünkü hesap bakiyesi: "{gün.ay.yıl} itibarıyla hesap bakiyeniz: {tutar} TL borç ya da alacak. …" (ayrıca `Charges.Read` + `Payments.Read`; kurallar `CLIENT_STATEMENT_API_CONTRACT.md` §6) |
 
 ```json
 { "phoneE164": "+905321234567", "url": "https://wa.me/905321234567?text=…", "text": "…" }

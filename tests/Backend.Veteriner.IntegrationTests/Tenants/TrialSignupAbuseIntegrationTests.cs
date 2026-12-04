@@ -241,6 +241,9 @@ public sealed partial class TrialSignupAbuseIntegrationTests : IClassFixture<Cus
             return Task.CompletedTask;
         }
 
+        public Task SendAsync(string to, string subject, string body, IReadOnlyList<EmailAttachment> attachments, CancellationToken ct = default)
+            => SendAsync(to, subject, body, ct);
+
         public int CountFor(string email) => _sent.Count(m => m.To == email);
 
         public string LastCodeFor(string email) => CodePattern().Match(_sent.Last(m => m.To == email).Body).Value;

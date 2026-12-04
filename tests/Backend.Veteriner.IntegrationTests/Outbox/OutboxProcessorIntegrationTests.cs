@@ -80,6 +80,28 @@ public sealed class OutboxProcessorIntegrationTests : IClassFixture<OutboxProces
         row.ClaimToken.Should().BeNull("başarılı kapanış claim alanlarını temizler");
     }
 
+    [Fact]
+    public async Task ProcessBatch_Should_Pass_Attachments_To_Immediate_Sender()
+    {
+        await ClearOutboxAsync();
+        var subject = NewSubject();
+        var pdf = "%PDF-1.4 deneme"u8.ToArray();
+
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(
+                "noop@example.com", subject, "ekli", [new EmailAttachment("hesap-ekstresi.pdf", pdf, "application/pdf")]);
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+        }
+
+        (await NewProcessor().ProcessBatchAsync(CancellationToken.None)).Should().Be(1);
+
+        var attachment = Sender.AttachmentsFor(subject).Should().ContainSingle().Subject;
+        attachment.FileName.Should().Be("hesap-ekstresi.pdf");
+        attachment.ContentType.Should().Be("application/pdf");
+        attachment.Content.Should().Equal(pdf);
+    }
+
     [Theory]
     [MemberData(nameof(ProjectionEventTypes))]
     public async Task ProcessBatch_Should_NotConsumeProjectionIntegrationEvents(string projectionEventType)

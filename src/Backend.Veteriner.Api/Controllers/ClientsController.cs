@@ -16,6 +16,7 @@ using Backend.Veteriner.Application.Clients.Queries.GetInvoicingIdentity;
 using Backend.Veteriner.Application.Clients.Queries.GetList;
 using Backend.Veteriner.Application.Clients.Queries.GetPaymentSummary;
 using Backend.Veteriner.Application.Clients.Queries.GetRecentSummary;
+using Backend.Veteriner.Application.Clients.Statements;
 using Backend.Veteriner.Application.Clients.WhatsAppConsent;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
@@ -281,6 +282,63 @@ public sealed class ClientsController : ControllerBase
         return result.ToActionResult(this);
     }
 
+    /// <summary>
+    /// Hesap ekstresi (M4): <c>[from, to]</c> İstanbul günlerinde ücret, tahsilat, kredi ve iade satırları, yürüyen bakiye ve
+    /// açılış bakiyesi (<c>from</c> öncesi). <c>from</c> yoksa ilk hareketten, <c>to</c> yoksa bugüne kadar. Bkz. docs/CLIENT_STATEMENT_API_CONTRACT.md.
+    /// </summary>
+    [HttpGet("{id:guid}/statement")]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [Authorize(Policy = PermissionCatalog.Payments.Read)]
+    [ProducesResponseType(typeof(ClientStatementDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetStatement(
+        [FromRoute] Guid id, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null, CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        Response.Headers.CacheControl = "no-store";
+        var result = await _mediator.Send(new GetClientStatementQuery(id, from, to), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Hesap ekstresi PDF'i (A4 dikey); satırlar ve kurallar <c>GET .../statement</c> ile aynıdır.</summary>
+    [HttpGet("{id:guid}/statement/pdf")]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [Authorize(Policy = PermissionCatalog.Payments.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ExportStatementPdf(
+        [FromRoute] Guid id, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null, CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        var result = await _mediator.Send(new ExportClientStatementPdfQuery(id, from, to), ct);
+        if (!result.IsSuccess)
+            return result.ToActionResult(this);
+        Response.Headers.CacheControl = "no-store";
+        return File(result.Value!.Content, ReportFileContentTypes.Pdf, result.Value.FileName);
+    }
+
+    /// <summary>Hesap ekstresi PDF'ini müşterinin kayıtlı e-postasına ekli gönderir (outbox).</summary>
+    [HttpPost("{id:guid}/statement/send-email")]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [Authorize(Policy = PermissionCatalog.Payments.Read)]
+    [ProducesResponseType(typeof(ClientStatementEmailResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SendStatementEmail([FromRoute] Guid id, [FromBody] ClientStatementPeriodBody? body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        var result = await _mediator.Send(new SendClientStatementEmailCommand(id, body?.From, body?.To), ct);
+        return result.ToActionResult(this);
+    }
+
     /// <summary>Sayfalı müşteri listesi. <c>search</c> (veya <c>page.search</c>) ad, e-posta ve telefon alanlarında arar (Türkçe harf/ad sırası/telefon biçimi toleranslı, bkz. docs/SEARCH_API_CONTRACT.md). <c>sort</c>/<c>order</c> işlenmez.</summary>
     [HttpGet]
     [Authorize(Policy = PermissionCatalog.Clients.Read)]
@@ -466,3 +524,6 @@ public sealed class SetClientKvkkConsentBody
 
 /// <summary>POST /clients/{id}/anonymize gövdesi (ADR-055 K4/K5).</summary>
 public sealed record AnonymizeClientBody(string? ConfirmationName, string? RowVersion, Guid? DataRequestId, string? ResponseNote);
+
+/// <summary>POST /clients/{id}/statement/send-email gövdesi; boş gövde bugüne kadarki tüm hareketlerdir.</summary>
+public sealed record ClientStatementPeriodBody(DateOnly? From, DateOnly? To);

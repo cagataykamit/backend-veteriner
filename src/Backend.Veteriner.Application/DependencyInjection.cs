@@ -93,6 +93,8 @@ public static class DependencyInjection
         services.AddScoped<Clients.Deletion.RecordDeletionBlockerReader>();
         // KVKK anonimleştirme önizleme sayıları (ADR-055 K4).
         services.AddScoped<Clients.Anonymization.ClientAnonymizationCounter>();
+        // Müşteri hesap ekstresi (M4): ekran, PDF, e-posta ve WhatsApp bakiye özeti aynı okuyucuyu kullanır.
+        services.AddScoped<Clients.Statements.ClientStatementReader>();
 
         // Bekleme listesi (TIER-018): teklif gönderimi, panel erişimi, kabul bağlantısı ve işleyici.
         services.AddScoped<Waitlist.WaitlistOfferService>();
