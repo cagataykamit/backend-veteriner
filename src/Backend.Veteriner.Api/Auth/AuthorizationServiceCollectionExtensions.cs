@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Constants;
+using Backend.Veteriner.Application.Devices;
 using Backend.Veteriner.Application.ExternalApi;
 using Backend.Veteriner.Application.OwnerPortal;
 using Backend.Veteriner.Domain.ExternalApi;
@@ -109,6 +110,12 @@ namespace Backend.Veteriner.Api.Auth
                     .AddAuthenticationSchemes(OwnerPortalAuth.Scheme)
                     .RequireAuthenticatedUser()
                     .RequireClaim(OwnerPortalAuth.PrincipalTypeClaim, OwnerPortalAuth.OwnerPrincipalType));
+
+                // Cihaz köprüsü (ADR-059 K3): yalnız köprü anahtarı şeması; panel JWT'si bu politikada doğrulanmaz.
+                options.AddPolicy(DeviceBridgeAuth.Policy, p => p
+                    .AddAuthenticationSchemes(DeviceBridgeAuth.Scheme)
+                    .RequireAuthenticatedUser()
+                    .RequireClaim(DeviceBridgeAuth.PrincipalTypeClaim, DeviceBridgeAuth.BridgePrincipalType));
 
                 // Dış API (TIER-009): yalnız anahtar şeması; panel JWT'si bu politikada doğrulanmaz. Kapsam politikası uç başınadır.
                 options.AddPolicy(ExternalApiAuth.Policy, p => p
