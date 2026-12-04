@@ -10,6 +10,7 @@ using Backend.Veteriner.Domain.Pets;
 using Backend.Veteriner.Domain.Shared;
 using FluentValidation;
 using Mediator;
+using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Veteriner.Application.Devices;
 
@@ -353,6 +354,11 @@ public sealed class LinkDeviceResultCommandHandler : IRequestHandler<LinkDeviceR
             await _results.UpdateAsync(result, ct);
             await _results.SaveChangesAsync(ct);
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            await _pipeline.DiscardAsync(linked.Value!.WrittenStorageKeys);
+            return DeviceResultRowVersion.Conflict<DeviceResultListItemDto>();
+        }
         catch
         {
             await _pipeline.DiscardAsync(linked.Value!.WrittenStorageKeys);
@@ -396,7 +402,15 @@ public sealed class DismissDeviceResultCommandHandler : IRequestHandler<DismissD
             return Result<DeviceResultListItemDto>.Failure(dismissed.Error);
 
         await _results.UpdateAsync(result, ct);
-        await _results.SaveChangesAsync(ct);
+        try
+        {
+            await _results.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return DeviceResultRowVersion.Conflict<DeviceResultListItemDto>();
+        }
+
         return Result<DeviceResultListItemDto>.Success((await _reader.ToDtosAsync([result], ct))[0]);
     }
 }
@@ -424,4 +438,7 @@ internal static class DeviceResultRowVersion
         result.SetExpectedRowVersion(bytes);
         return Result.Success();
     }
+
+    public static Result<T> Conflict<T>()
+        => Result<T>.Failure("DeviceResults.ConcurrencyConflict", "Sonuç bu arada başka biri tarafından değiştirildi; listeyi yenileyip tekrar deneyin.");
 }

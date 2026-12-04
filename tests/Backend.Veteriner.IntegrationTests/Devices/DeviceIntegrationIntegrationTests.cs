@@ -165,6 +165,11 @@ public sealed class DeviceIntegrationIntegrationTests : IClassFixture<CustomWebA
         (await IntegrationTestProblemDetails.ReadCodeAsync(link)).Should().Be("DeviceResults.NotParsed");
         (await env.Http.GetByteArrayAsync($"{Results}/{uploaded.Id}/raw")).Should().Equal(raw);
 
+        var stale = await env.Http.PostAsJsonAsync(
+            $"{Results}/{uploaded.Id}/dismiss", new { note = "Eski sürüm", rowVersion = Convert.ToBase64String(new byte[8]) });
+        stale.StatusCode.Should().Be(HttpStatusCode.Conflict, "başkası önce davrandıysa 500 değil 409");
+        (await IntegrationTestProblemDetails.ReadCodeAsync(stale)).Should().Be("DeviceResults.ConcurrencyConflict");
+
         var dismiss = await env.Http.PostAsJsonAsync($"{Results}/{uploaded.Id}/dismiss", new { note = "Kalibrasyon ölçümü" });
         dismiss.StatusCode.Should().Be(HttpStatusCode.OK);
         (await dismiss.Content.ReadFromJsonAsync<DeviceResultListItemDto>())!.Status.Should().Be(DeviceResultStatus.Dismissed);
