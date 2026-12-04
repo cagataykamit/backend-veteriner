@@ -3,7 +3,7 @@
     Geliştirici: kliniğe verilecek imzasız zip paketini üretir (ADR-059 K11).
 .DESCRIPTION
     Kendi .NET çalışma zamanını içeren tek dosya (win-x64) yayımlar; kurulum betikleri ve kurulum notuyla zipler.
-    Çıktı: bridge\out\VetinityKopru-<sürüm>.zip. İmza yok: Windows SmartScreen uyarısı "Yine de çalıştır" ile geçilir.
+    Çıktı: bridge\out\VetinityKopru-<sürüm>.zip. İmza yok: kur.ps1 indirme işaretini kaldırır; uyarı çıkarsa "Yine de çalıştır" ile geçilir.
 #>
 param([string]$Yapilandirma = 'Release')
 

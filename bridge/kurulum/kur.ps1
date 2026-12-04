@@ -25,12 +25,15 @@ if (-not (Test-Path (Join-Path $kaynak 'VetinityKopru.exe'))) {
 }
 
 Write-Host '1/5 Uygulama kopyalanıyor...'
+# Panelden indirilen zip'in dosyaları Windows'ta "internetten indirildi" işaretli gelir; kalırsa uyarı çıkabilir.
+Get-ChildItem -Path $PSScriptRoot -Recurse -File | Unblock-File
 $mevcut = Get-Service -Name $hizmet -ErrorAction SilentlyContinue
 if ($mevcut -and $mevcut.Status -ne 'Stopped') {
     Stop-Service -Name $hizmet -Force
 }
 New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
 Copy-Item -Path (Join-Path $kaynak '*') -Destination $Hedef -Recurse -Force
+Get-ChildItem -Path $Hedef -Recurse -File | Unblock-File
 
 Write-Host '2/5 Köprü eşleştiriliyor...'
 $guvenli = Read-Host 'Panelde (Ayarlar > Cihazlar ve köprü) gösterilen köprü anahtarını yapıştırın' -AsSecureString
