@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Backend.Veteriner.Application.Appointments.Specs;
+using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Clients.Specs;
+using Backend.Veteriner.Application.Clients.Statements;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Time;
@@ -27,6 +29,9 @@ public enum WhatsAppLinkKind
     PortalInvite = 0,
     AppointmentReminder = 1,
     VaccinationReminder = 2,
+
+    /// <summary>Hesap bakiyesi özeti (M4): bugünkü ekstre bakiyesi; PDF eki yoktur. Ücret ve ödeme görme izni ister.</summary>
+    BalanceSummary = 3,
 }
 
 public sealed record ClientWhatsAppLinkDto(string PhoneE164, string Url, string Text);
@@ -65,6 +70,8 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
     private readonly IReadRepository<Appointment> _appointments;
     private readonly IReadRepository<Vaccination> _vaccinations;
     private readonly TenantPlanFeatureEvaluator _planFeatures;
+    private readonly ClientStatementReader _statements;
+    private readonly ICurrentUserPermissionChecker _permissions;
     private readonly TimeProvider _timeProvider;
 
     public GetClientWhatsAppLinkQueryHandler(
@@ -76,9 +83,13 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
         IReadRepository<Appointment> appointments,
         IReadRepository<Vaccination> vaccinations,
         TenantPlanFeatureEvaluator planFeatures,
+        ClientStatementReader statements,
+        ICurrentUserPermissionChecker permissions,
         TimeProvider timeProvider)
     {
         _planFeatures = planFeatures;
+        _statements = statements;
+        _permissions = permissions;
         _timeProvider = timeProvider;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
@@ -105,6 +116,7 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
         {
             WhatsAppLinkKind.PortalInvite => await InviteTextAsync(tenantId, client, ct),
             WhatsAppLinkKind.AppointmentReminder => await AppointmentTextAsync(tenantId, client, request.TargetId!.Value, ct),
+            WhatsAppLinkKind.BalanceSummary => await BalanceSummaryTextAsync(client, ct),
             _ => await VaccinationTextAsync(tenantId, client, request.TargetId!.Value, ct),
         };
         if (!text.IsSuccess)
@@ -166,6 +178,29 @@ public sealed class GetClientWhatsAppLinkQueryHandler : IRequestHandler<GetClien
         var today = OperationDayBounds.ToLocalDate(_timeProvider.GetUtcNow().UtcDateTime);
         var when = vaccination.DueAtUtc is { } dd && OperationDayBounds.ToLocalDate(dd) < today ? "geldi" : "yaklaşıyor";
         return Result<string>.Success($"Merhaba, {pet.Name} için {vaccination.VaccineName} aşısının zamanı {when}{due}. {clinicName}");
+    }
+
+    /// <summary>
+    /// Bugünkü ekstre bakiyesi (M4); kural <see cref="ClientStatementLedger"/> içindedir, kapsam aktif klinik. İşlemsel iletidir,
+    /// hatırlatma tercihine bakılmaz. Tutar ücret ve ödeme verisidir: ekstreyi görme izinleri gerekir.
+    /// </summary>
+    private async Task<Result<string>> BalanceSummaryTextAsync(Client client, CancellationToken ct)
+    {
+        if (!_permissions.HasPermission(PermissionCatalog.Charges.Read) || !_permissions.HasPermission(PermissionCatalog.Payments.Read))
+            return Result<string>.Failure("Clients.StatementForbidden", "Bakiye özeti için ücret ve ödeme görme izni gerekir.");
+
+        var read = await _statements.ReadAsync(client.Id, from: null, to: null, ct);
+        if (!read.IsSuccess)
+            return Result<string>.Failure(read.Error);
+
+        var document = read.Value!;
+        var today = document.Statement.To.ToString("dd.MM.yyyy", Turkish);
+        var balance = document.Statement.ClosingBalance;
+        var text = balance == 0
+            ? $"Merhaba, {today} itibarıyla hesabınızda açık bakiye bulunmuyor. {document.Issuer.Name}"
+            : $"Merhaba, {today} itibarıyla hesap bakiyeniz: {ClientStatementPdfWriter.BalanceText(balance)}. "
+              + $"Ayrıntılı hesap ekstresini isterseniz e-postayla gönderebiliriz. {document.Issuer.Name}";
+        return Result<string>.Success(text);
     }
 
     private async Task<string> ClinicNameAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
