@@ -1,0 +1,32 @@
+﻿VETİNİTY KÖPRÜ — KURULUM (klinik bilgisayarı)
+
+Gerekenler: Windows 10/11 (64 bit), cihazlarla aynı yerel ağda sürekli açık duran bir bilgisayar, yönetici hesabı,
+internet (yalnız dışarıya HTTPS). Sunucudan kliniğe hiçbir bağlantı açılmaz.
+
+1. Panelde Ayarlar > Cihazlar ve köprü > "Köprü ekle" deyin, bir ad verin (ör. "Laboratuvar bilgisayarı").
+   Gösterilen anahtarı kopyalayın. Anahtar yalnız bir kez gösterilir; kaybolursa "Anahtarı yenile" deyin.
+2. Bu zip'i bilgisayarda bir klasöre açın (ör. Masaüstü\VetinityKopru).
+3. Başlat menüsünde "PowerShell"e sağ tıklayın > "Yönetici olarak çalıştır".
+4. Açılan pencerede zip'i açtığınız klasöre gidin ve kurulumu başlatın:
+       cd "$env:USERPROFILE\Desktop\VetinityKopru"
+       powershell -ExecutionPolicy Bypass -File .\kur.ps1
+   Windows "tanınmayan yayıncı" uyarısı verirse "Yine de çalıştır" deyin (paket henüz imzasız).
+5. Anahtar sorulunca panelden kopyaladığınızı yapıştırıp Enter'a basın (ekranda görünmez).
+6. Bir dakika içinde panelde köprü "Çevrimiçi" görünür.
+
+Cihaz ayarları (köprü bilgisayarının IP adresini "ipconfig" ile öğrenin, ör. 192.168.1.50):
+- Röntgen (Konica Minolta Regius Σ II): DICOM gönderim hedefi ekleyin.
+  Hedef IP = köprü bilgisayarı, Port = 104, Hedef AE Title = VETINITY. Hastanın Vetinity cihaz numarasını
+  (6 hane, hasta kartında "Cihaz numarası") Hasta ID ya da Accession No alanına girin.
+- Hemogram (Hasvet VH3): LIS/HL7 çıkışını açın. Cihaz bağlanacaksa: IP = köprü bilgisayarı, Port = 2575.
+  Cihaz bağlantı bekliyorsa (sunucu kipi) destekle görüşün; köprü ayarı "Connect" kipine alınır.
+  Numune/hasta kimliği alanına hastanın Vetinity cihaz numarasını ya da lab isteminin numarasını girin.
+- Biyokimya (MNCHIP Pointcare): LIS/SOCKET çıkışında IP = köprü bilgisayarı, Port = 5100.
+  Bu cihazın sonuçları şimdilik yalnız ham saklanır; "Eşleşmeyen sonuçlar" kutusunda görünür, hastaya bağlanamaz.
+
+Sorun giderme:
+- Durum: yönetici PowerShell'de  & "$env:ProgramFiles\Vetinity\Kopru\VetinityKopru.exe" durum
+- Hizmet: services.msc > "Vetinity Köprü" çalışıyor olmalı.
+- İnternet kesilirse sonuçlar bilgisayarda kuyrukta bekler (C:\ProgramData\Vetinity\Kopru\kuyruk) ve bağlantı
+  gelince sırayla gönderilir. Sunucunun reddettiği kayıtlar "hatali" klasörüne gerekçesiyle taşınır.
+- Kaldırma: yönetici PowerShell'de  powershell -ExecutionPolicy Bypass -File .\kaldir.ps1
