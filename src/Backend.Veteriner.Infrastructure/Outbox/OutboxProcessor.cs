@@ -161,6 +161,15 @@ public sealed class OutboxProcessor : BackgroundService
                                   ?? throw new InvalidOperationException("Invalid email payload");
 
                     var smtp = sp.GetRequiredService<IEmailSenderImmediate>();
+                    if (payload.Attachments is { Count: > 0 } attachments)
+                    {
+                        var files = attachments
+                            .Select(a => new EmailAttachment(a.FileName, Convert.FromBase64String(a.ContentBase64), a.ContentType))
+                            .ToList();
+                        await smtp.SendAsync(payload.To, payload.Subject, payload.Body, files, ct, payload.IsHtml);
+                        return;
+                    }
+
                     await smtp.SendAsync(payload.To, payload.Subject, payload.Body, ct, payload.IsHtml);
                     return;
                 }

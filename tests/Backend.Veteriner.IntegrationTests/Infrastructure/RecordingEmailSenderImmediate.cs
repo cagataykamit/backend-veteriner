@@ -11,8 +11,12 @@ internal sealed class RecordingEmailSenderImmediate : IEmailSenderImmediate
 {
     private readonly ConcurrentDictionary<string, int> _attempts = new();
     private readonly ConcurrentDictionary<string, Func<Task>> _behaviors = new();
+    private readonly ConcurrentDictionary<string, IReadOnlyList<IEmailAttachment>> _attachments = new();
 
     public int AttemptsFor(string subject) => _attempts.GetValueOrDefault(subject);
+
+    /// <summary>Konunun son gönderimindeki ekler; eksiz gönderimde boş.</summary>
+    public IReadOnlyList<IEmailAttachment> AttachmentsFor(string subject) => _attachments.GetValueOrDefault(subject) ?? [];
 
     public void OnSend(string subject, Func<Task> behavior) => _behaviors[subject] = behavior;
 
@@ -34,5 +38,8 @@ internal sealed class RecordingEmailSenderImmediate : IEmailSenderImmediate
         IEnumerable<IEmailAttachment> attachments,
         CancellationToken ct = default,
         bool isHtml = false)
-        => SendAsync(to, subject, body, ct, isHtml);
+    {
+        _attachments[subject] = attachments.ToList();
+        return SendAsync(to, subject, body, ct, isHtml);
+    }
 }
