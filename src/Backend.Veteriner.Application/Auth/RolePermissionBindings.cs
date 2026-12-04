@@ -222,6 +222,10 @@ public static class RolePermissionBindings
                 // Online randevu talep kuyruğu (ADR-042 K4).
                 PermissionCatalog.AppointmentRequests.Manage,
 
+                // Cihaz entegrasyonu (ADR-059 K3): köprü yönetimi ve eşleşmeyen sonuçlar kutusu.
+                PermissionCatalog.DeviceBridges.Manage,
+                PermissionCatalog.DeviceResults.Manage,
+
                 // Tüm veri dışa aktarma yalnız kiracı yönetimi (Admin, Owner); veri taşınabilirliği pakete bağlı değildir.
                 PermissionCatalog.DataExport.Manage,
 
@@ -395,6 +399,10 @@ public static class RolePermissionBindings
 
                 // Online randevu talep kuyruğu (ADR-042 K4).
                 PermissionCatalog.AppointmentRequests.Manage,
+
+                // Cihaz entegrasyonu (ADR-059 K3): köprü yönetimi ve eşleşmeyen sonuçlar kutusu.
+                PermissionCatalog.DeviceBridges.Manage,
+                PermissionCatalog.DeviceResults.Manage,
 
                 // Tüm veri dışa aktarma yalnız kiracı yönetimi (Admin, Owner); veri taşınabilirliği pakete bağlı değildir.
                 PermissionCatalog.DataExport.Manage,
@@ -570,6 +578,10 @@ public static class RolePermissionBindings
                 // Online randevu talep kuyruğu (ADR-042 K4).
                 PermissionCatalog.AppointmentRequests.Manage,
 
+                // Cihaz entegrasyonu (ADR-059 K3): köprü yönetimi ve eşleşmeyen sonuçlar kutusu.
+                PermissionCatalog.DeviceBridges.Manage,
+                PermissionCatalog.DeviceResults.Manage,
+
                 // AI taslak özellikleri (ADR-008, ADR-044); kullanım ayrıca kliniğin AI'si açıksa mümkündür.
                 PermissionCatalog.Ai.Use,
             ],
@@ -673,6 +685,9 @@ public static class RolePermissionBindings
 
                 // Hasta sahibine portal daveti gönderir; iptal/kapatma/toplu davet verilmez (2026-12-03).
                 PermissionCatalog.OwnerPortal.Invite,
+
+                // Eşleşmeyen cihaz sonuçlarını hastaya bağlar (ADR-059 K3); köprü yönetimi verilmez.
+                PermissionCatalog.DeviceResults.Manage,
             ],
 
             // Resepsiyon/operasyon: müşteri/pet, randevu (Complete hariç), ödeme yönetimi.

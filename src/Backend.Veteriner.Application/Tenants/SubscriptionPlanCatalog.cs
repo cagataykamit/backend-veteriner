@@ -30,13 +30,14 @@ public static class SubscriptionPlanCatalog
             new HashSet<PlanFeature>
             {
                 PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.MobileBarcode, PlanFeature.FreeMigrationSupport,
+                PlanFeature.DeviceIntegration,
             }),
         new(SubscriptionPlanCode.Pro, "Pro", "Gelişmiş özellikler.", 5,
             new HashSet<PlanFeature>
             {
                 PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.AutomatedReminders, PlanFeature.AdvancedReports,
                 PlanFeature.VaccinationWizard, PlanFeature.MobileBarcode, PlanFeature.Waitlist, PlanFeature.CashManagement,
-                PlanFeature.FreeMigrationSupport,
+                PlanFeature.FreeMigrationSupport, PlanFeature.DeviceIntegration,
             }),
         new(SubscriptionPlanCode.Premium, "Premium", "Kurumsal özellikler.", 15,
             new HashSet<PlanFeature>
@@ -44,7 +45,7 @@ public static class SubscriptionPlanCatalog
                 PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.MultiClinic, PlanFeature.AutomatedReminders,
                 PlanFeature.AdvancedReports, PlanFeature.VaccinationWizard, PlanFeature.MobileBarcode, PlanFeature.ClinicsOverview,
                 PlanFeature.CashManagement, PlanFeature.ExternalApi, PlanFeature.CustomDevelopment, PlanFeature.Waitlist,
-                PlanFeature.FreeMigrationSupport,
+                PlanFeature.FreeMigrationSupport, PlanFeature.DeviceIntegration,
             }),
     ];
 

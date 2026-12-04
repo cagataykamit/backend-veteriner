@@ -89,4 +89,11 @@ public enum PlanFeature
     /// (fiyat kliniğe bildirilir). Ücret kuralının tek yeri bu satır ve <see cref="SubscriptionPlanCatalog"/> tablosudur.
     /// </summary>
     FreeMigrationSupport = 12,
+
+    /// <summary>
+    /// Cihaz entegrasyonu (ADR-059; docs/DEVICE_INTEGRATION_API_CONTRACT.md): klinik köprüsü kaydı ve köprünün sonuç/görüntü yüklemeleri.
+    /// Ücret kararı verilmedi; pilot boyunca tüm paketlerde açık. Paket düşünce köprü ve sonuçlar silinmez; yeni köprü ve yüklemeler
+    /// 403 döner (köprü kuyrukta biriktirir), okuma, köprü listesi ve iptal açık kalır.
+    /// </summary>
+    DeviceIntegration = 13,
 }

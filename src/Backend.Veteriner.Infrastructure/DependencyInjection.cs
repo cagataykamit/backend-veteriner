@@ -527,6 +527,7 @@ public static class DependencyInjection
         // ===== Dosya katmanı (IMAGING_API_CONTRACT.md): yerel disk deposu, imzalı URL, virüs taraması, yarım yükleme temizliği =====
         services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
         services.AddSingleton<IFileStorage, LocalDiskFileStorage>();
+        services.AddSingleton<Application.Devices.IDicomInstanceReader, Devices.FoDicomInstanceReader>();
         services.AddSingleton<IFileAccessSigner, HmacFileAccessSigner>();
         AddFileScanning(services, configuration);
         services.Configure<StoredFileMaintenanceOptions>(configuration.GetSection(StoredFileMaintenanceOptions.SectionName));

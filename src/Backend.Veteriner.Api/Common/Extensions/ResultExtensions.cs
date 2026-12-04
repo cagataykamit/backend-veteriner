@@ -345,6 +345,23 @@ public static class ResultExtensions
             return (StatusCodes.Status410Gone, "https://httpstatuses.io/410");
         }
 
+        // Cihaz entegrasyonu (ADR-059): köprü sınırı/iptal, sonuç zaten bağlanmış ya da bağlanamaz, numara verilemez (durum çakışması).
+        if (normalized is "devicebridges.limitreached" or "devicebridges.revoked" or "deviceresults.notunmatched"
+            or "deviceresults.notparsed" or "deviceresults.empty" or "devicematchcodes.notrequested" or "devicematchcodes.exhausted")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
+        if (normalized is "deviceresults.toolarge")
+        {
+            return (StatusCodes.Status413PayloadTooLarge, "https://httpstatuses.io/413");
+        }
+
+        if (normalized is "deviceresults.nopreview" or "deviceresults.contentmissing")
+        {
+            return (StatusCodes.Status404NotFound, "https://httpstatuses.io/404");
+        }
+
         // API anahtarı (TIER-009): etkin anahtar sınırı dolu ya da anahtar zaten iptal edilmiş.
         if (normalized is "apikeys.limitreached" or "apikeys.alreadyrevoked")
         {

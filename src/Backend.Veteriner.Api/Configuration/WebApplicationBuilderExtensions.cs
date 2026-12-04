@@ -9,6 +9,7 @@ using Backend.Veteriner.Application;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Constants;
 using Backend.Veteriner.Application.Common.Options;
+using Backend.Veteriner.Application.Devices;
 using Backend.Veteriner.Application.ExternalApi;
 using Backend.Veteriner.Application.Imports.Reading;
 using Backend.Veteriner.Application.OwnerPortal;
@@ -225,7 +226,9 @@ public static class WebApplicationBuilderExtensions
                 };
             })
             // Dış API (TIER-009): kiracıya özel anahtar, ayrı şema. Yalnız dış API politikası bu şemayı kullanır.
-            .AddScheme<AuthenticationSchemeOptions, ExternalApiKeyAuthenticationHandler>(ExternalApiAuth.Scheme, null);
+            .AddScheme<AuthenticationSchemeOptions, ExternalApiKeyAuthenticationHandler>(ExternalApiAuth.Scheme, null)
+            // Cihaz köprüsü (ADR-059 K3): köprü anahtarı, ayrı şema. Yalnız köprü politikası bu şemayı kullanır.
+            .AddScheme<AuthenticationSchemeOptions, DeviceBridgeKeyAuthenticationHandler>(DeviceBridgeAuth.Scheme, null);
 
         builder.Services.AddPermissionAuthorization();
 

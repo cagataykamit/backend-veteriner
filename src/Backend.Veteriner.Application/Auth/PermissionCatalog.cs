@@ -52,6 +52,18 @@ public static class PermissionCatalog
         public const string Manage = "ApiKeys.Manage";
     }
 
+    /// <summary>Cihaz köprüleri (ADR-059 K3): köprü kaydı, anahtar döndürme ve iptal tek izinde (yönetici düzeyi).</summary>
+    public static class DeviceBridges
+    {
+        public const string Manage = "DeviceBridges.Manage";
+    }
+
+    /// <summary>Cihaz sonuçları (ADR-059 K7): eşleşmeyen sonuçlar kutusu; görme, hastaya bağlama, yok sayma.</summary>
+    public static class DeviceResults
+    {
+        public const string Manage = "DeviceResults.Manage";
+    }
+
     /// <summary>Size özel geliştirme talepleri (TIER-010): kiracının taleplerini listeleme ve yeni talep açma tek izinde.</summary>
     public static class CustomDevelopmentRequests
     {
@@ -413,6 +425,8 @@ public static class PermissionCatalog
         new(Subscriptions.Manage, "Kiracı abonelik checkout/aktivasyon yönetimi yetkisi", "Subscriptions"),
 
         new(ApiKeys.Manage, "Dış API anahtarı oluşturma, listeleme ve iptal etme yetkisi", "ApiKeys"),
+        new(DeviceBridges.Manage, "Cihaz köprüsü ekleme, anahtar döndürme ve iptal etme yetkisi", "DeviceBridges"),
+        new(DeviceResults.Manage, "Eşleşmeyen cihaz sonuçlarını görme, hastaya bağlama ve yok sayma yetkisi", "DeviceResults"),
 
         new(CustomDevelopmentRequests.Manage, "Size özel geliştirme taleplerini görüntüleme ve yeni talep açma yetkisi", "CustomDevelopmentRequests"),
 
