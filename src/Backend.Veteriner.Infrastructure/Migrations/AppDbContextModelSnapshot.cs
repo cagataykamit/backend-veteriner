@@ -6973,6 +6973,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<DateTime>("PrescribedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("PrescribedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -9024,8 +9027,16 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ChamberRegistrationNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("DiplomaNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("DisplayName")
                         .HasMaxLength(120)
@@ -9049,6 +9060,10 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ProfessionalTitle")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -9068,6 +9083,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
 
                     b.Property<bool>("AddedAfterFinalization")
                         .HasColumnType("bit");
+
+                    b.Property<Guid?>("AdministeredByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("AppliedAtUtc")
                         .HasColumnType("datetime2");
