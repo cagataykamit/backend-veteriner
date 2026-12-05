@@ -851,8 +851,11 @@ public sealed partial class DemoClinicSeeder
     private async Task<string> WriteTodayVisitsAsync(Ctx ctx, CancellationToken ct)
     {
         var dayEnd = OperationDayBounds.ForLocalDate(ctx.Today).DayStartUtc.AddDays(1);
+        // Acil hasta zaten muayenede; bir hastanın aynı anda tek açık gelişi olur (UX_Visits_TenantId_PetId_Active).
+        var walkInPetId = ctx.Pet("Rocky").Id;
         var upcoming = await _db.Appointments
-            .Where(a => a.ClinicId == ctx.Clinic.Id && a.Status == AppointmentStatus.Scheduled && a.ScheduledAtUtc > ctx.NowUtc && a.ScheduledAtUtc < dayEnd)
+            .Where(a => a.ClinicId == ctx.Clinic.Id && a.Status == AppointmentStatus.Scheduled && a.ScheduledAtUtc > ctx.NowUtc && a.ScheduledAtUtc < dayEnd
+                && a.PetId != walkInPetId)
             .OrderBy(a => a.ScheduledAtUtc).FirstOrDefaultAsync(ct);
         var count = 0;
         if (upcoming is not null && ctx.Pets.Any(p => p.Id == upcoming.PetId))
@@ -862,7 +865,7 @@ public sealed partial class DemoClinicSeeder
             count++;
         }
 
-        var walkIn = new Visit(ctx.TenantId, ctx.Clinic.Id, ctx.Pet("Rocky").Id, null, ctx.UserId, ctx.UserId, ctx.NowUtc.AddMinutes(-25),
+        var walkIn = new Visit(ctx.TenantId, ctx.Clinic.Id, walkInPetId, null, ctx.UserId, ctx.UserId, ctx.NowUtc.AddMinutes(-25),
             isUrgent: true, arrivalReason: "Yabancı cisim yutma şüphesi.");
         var started = walkIn.Start(ctx.NowUtc.AddMinutes(-15));
         if (!started.IsSuccess)
