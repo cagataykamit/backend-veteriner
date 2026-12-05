@@ -95,6 +95,9 @@ public sealed class GetAccountSummaryQueryHandler
             activeClinicId,
             activeClinicName,
             roles,
-            TenantWideClaimNames.IsTenantWide(claimNames)));
+            TenantWideClaimNames.IsTenantWide(claimNames),
+            user.ProfessionalTitle,
+            user.DiplomaNumber,
+            user.ChamberRegistrationNumber));
     }
 }

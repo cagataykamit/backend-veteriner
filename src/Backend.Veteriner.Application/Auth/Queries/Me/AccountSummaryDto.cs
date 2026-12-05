@@ -15,4 +15,7 @@ public sealed record AccountSummaryDto(
     Guid? ActiveClinicId,
     string? ActiveClinicName,
     IReadOnlyList<string> Roles,
-    bool IsTenantWide);
+    bool IsTenantWide,
+    string? ProfessionalTitle = null,
+    string? DiplomaNumber = null,
+    string? ChamberRegistrationNumber = null);

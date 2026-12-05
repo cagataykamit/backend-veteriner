@@ -23,6 +23,17 @@ public class User : AggregateRoot
 
     public const int MaxDisplayNameLength = 120;
 
+    /// <summary>Hekim unvanı (ör. "Vet. Hek."); çıktılarda imza alanında adın önünde görünür.</summary>
+    public string? ProfessionalTitle { get; private set; }
+
+    public string? DiplomaNumber { get; private set; }
+
+    /// <summary>Veteriner Hekimleri Odası sicil numarası.</summary>
+    public string? ChamberRegistrationNumber { get; private set; }
+
+    public const int MaxProfessionalTitleLength = 60;
+    public const int MaxProfessionalNumberLength = 40;
+
     /// <summary>
     /// Kullan?c?n?n olu�turulma zaman? (UTC).
     /// Admin listeleme, audit ve raporlama i�in kritik metadatad?r.
@@ -64,6 +75,26 @@ public class User : AggregateRoot
         DisplayName = normalized;
         UpdatedAtUtc = utcNow;
         return Result.Success();
+    }
+
+    /// <summary>Hekim kimlik bilgilerini (unvan, diploma no, oda sicil no) tam değiştirir; boş değer alanı temizler.</summary>
+    public Result SetProfessionalIdentity(string? title, string? diplomaNumber, string? chamberRegistrationNumber, DateTime utcNow)
+    {
+        var normalizedTitle = Normalize(title);
+        var normalizedDiploma = Normalize(diplomaNumber);
+        var normalizedChamber = Normalize(chamberRegistrationNumber);
+        if (normalizedTitle is { Length: > MaxProfessionalTitleLength })
+            return Result.Failure("Users.Validation", $"Unvan en fazla {MaxProfessionalTitleLength} karakter olabilir.");
+        if (normalizedDiploma is { Length: > MaxProfessionalNumberLength } || normalizedChamber is { Length: > MaxProfessionalNumberLength })
+            return Result.Failure("Users.Validation", $"Diploma ve oda sicil numarası en fazla {MaxProfessionalNumberLength} karakter olabilir.");
+
+        ProfessionalTitle = normalizedTitle;
+        DiplomaNumber = normalizedDiploma;
+        ChamberRegistrationNumber = normalizedChamber;
+        UpdatedAtUtc = utcNow;
+        return Result.Success();
+
+        static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     public void ConfirmEmail(DateTime utcNow)

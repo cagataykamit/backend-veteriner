@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Backend.Veteriner.Application.Users.Commands.SetDisplayName;
+using Backend.Veteriner.Application.Users.Commands.SetProfessionalIdentity;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth.Commands.ChangePassword;
 using Backend.Veteriner.Application.Auth.Commands.Sessions.RevokeAllMy;
@@ -67,6 +68,22 @@ public sealed class MeController : ControllerBase
     public async Task<IActionResult> SetDisplayName([FromBody] SetMyDisplayNameBody body, CancellationToken ct)
     {
         var result = await _mediator.Send(new SetMyDisplayNameCommand(body.DisplayName), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Oturum açmış kullanıcının hekim kimlik bilgileri (unvan, diploma no, oda sicil no); reçete, aşı kartı ve muayene özeti
+    /// çıktılarının imza alanında görünür. Tam değiştirme: boş alan temizlenir.
+    /// </summary>
+    [HttpPut("professional-identity")]
+    [Consumes("application/json")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> SetProfessionalIdentity([FromBody] SetMyProfessionalIdentityBody body, CancellationToken ct)
+    {
+        var result = await _mediator.Send(
+            new SetMyProfessionalIdentityCommand(body.Title, body.DiplomaNumber, body.ChamberRegistrationNumber), ct);
         return result.ToActionResult(this);
     }
 

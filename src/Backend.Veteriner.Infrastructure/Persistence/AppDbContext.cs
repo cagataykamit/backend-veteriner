@@ -245,6 +245,15 @@ public class AppDbContext : TenantIsolatedDbContext
             e.Property(x => x.DisplayName)
                 .HasMaxLength(User.MaxDisplayNameLength);
 
+            e.Property(x => x.ProfessionalTitle)
+                .HasMaxLength(User.MaxProfessionalTitleLength);
+
+            e.Property(x => x.DiplomaNumber)
+                .HasMaxLength(User.MaxProfessionalNumberLength);
+
+            e.Property(x => x.ChamberRegistrationNumber)
+                .HasMaxLength(User.MaxProfessionalNumberLength);
+
             e.Property(x => x.PasswordHash)
                 .IsRequired();
 
