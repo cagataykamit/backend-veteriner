@@ -131,6 +131,7 @@ public static class DependencyInjection
         services.AddScoped<HumanVerificationGuard>();
         services.AddScoped<AppointmentRequestIntake>();
         services.AddScoped<OnlineBookingBrandReader>();
+        services.AddScoped<Clinics.PrintHeader.ClinicPrintHeaderReader>();
         services.AddScoped<StaffAppointmentRequestAccess>();
         services.AddScoped<StaffAppointmentRequestMapper>();
         services.AddScoped<StockBatchResolver>();

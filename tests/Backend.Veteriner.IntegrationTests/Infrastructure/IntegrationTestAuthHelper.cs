@@ -1412,6 +1412,7 @@ internal static class IntegrationTestAuthHelper
             _ when permissionCode == PermissionCatalog.Administrations.Create => EnsureIntegrationPermissionClaimAsync(db, "IntegrationAdministrationCreator", permissionCode, "Administrations"),
             _ when permissionCode == PermissionCatalog.Administrations.Correct => EnsureIntegrationPermissionClaimAsync(db, "IntegrationAdministrationCorrector", permissionCode, "Administrations"),
             _ when permissionCode == PermissionCatalog.Vaccinations.Create => EnsureIntegrationPermissionClaimAsync(db, "IntegrationVaccinationCreator", permissionCode, "Vaccinations"),
+            _ when permissionCode == PermissionCatalog.Prescriptions.Create => EnsureIntegrationPermissionClaimAsync(db, "IntegrationPrescriptionCreator", permissionCode, "Prescriptions"),
             _ when permissionCode == PermissionCatalog.Vaccinations.Update => EnsureIntegrationPermissionClaimAsync(db, "IntegrationVaccinationUpdater", permissionCode, "Vaccinations"),
             _ when permissionCode == PermissionCatalog.Payments.Create => EnsureIntegrationPermissionClaimAsync(db, "IntegrationPaymentCreator", permissionCode, "Payments"),
             _ when permissionCode == PermissionCatalog.Clients.Update => EnsureIntegrationPermissionClaimAsync(db, "IntegrationClientUpdater", permissionCode, "Clients"),

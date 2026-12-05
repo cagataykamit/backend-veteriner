@@ -19,6 +19,7 @@ using Backend.Veteriner.Application.Pets.Queries.GetTimeline;
 using Backend.Veteriner.Domain.Pets;
 using Backend.Veteriner.Domain.Shared;
 using System.Text.Json.Serialization;
+using Backend.Veteriner.Application.Vaccinations.Queries.GetCard;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -145,6 +146,22 @@ public sealed class PetsController : ControllerBase
             return problem!;
         var result = await _mediator.Send(new GetPetSummaryQuery(id, clinicId), ct);
         return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Hasta sahibine verilen aşı kartının verisi: uygulanan aşılar (parti no, yol, bölge), vadeli aşılar ve imzalayan hekim
+    /// (en son aşıyı yapan). Kapsam hasta özetiyle aynı.
+    /// </summary>
+    [HttpGet("{id:guid}/vaccination-card")]
+    [Authorize(Policy = PermissionCatalog.Vaccinations.Read)]
+    [ProducesResponseType(typeof(PetVaccinationCardDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetVaccinationCard([FromRoute] Guid id, [FromQuery] Guid? clinicId, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(new GetPetVaccinationCardQuery(id, clinicId), ct)).ToActionResult(this);
     }
 
     /// <summary>
