@@ -60,6 +60,7 @@ public sealed class VaccinationWriteClinicAssignmentCommandHandlerTests
             _vaccinationsWrite.Object,
             new Mock<IReadRepository<Administration>>().Object,
             new Mock<ISender>().Object,
+            new Mock<IClientContext>().Object,
             TimeProvider.System);
 
     private UpdateVaccinationCommandHandler CreateUpdateHandler(IClinicReadScopeResolver? resolver = null)
@@ -75,6 +76,7 @@ public sealed class VaccinationWriteClinicAssignmentCommandHandlerTests
             _vaccinationsRead.Object,
             _vaccinationsWrite.Object,
             new Mock<IReadRepository<Administration>>().Object,
+            new Mock<IClientContext>().Object,
             TimeProvider.System);
 
     private void SetupTenant(Guid tid, Guid cid, Guid petId)

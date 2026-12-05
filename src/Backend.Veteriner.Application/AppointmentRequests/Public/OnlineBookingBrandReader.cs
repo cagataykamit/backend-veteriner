@@ -16,6 +16,7 @@ public sealed record OnlineBookingBrand(string? AccentColor, ClinicSiteImage? Lo
 /// kapalı olmayan sitenin yayındaki sürümü okunur, taslak hiç okunmaz. Logo yayındaki sürümün başvurduğu, silinmemiş görsel
 /// olmalıdır (herkese açık görsel ucuyla aynı kural). Abonelik ve klinik kapısı bağlantı kapısında
 /// (<see cref="OnlineBookingClinicResolver"/>) geçilmiş olur. Site yoksa marka boştur, sayfa Vetinity görünümünde açılır.
+/// Panel çıktıları (reçete, aşı kartı, muayene özeti) da markayı buradan okur; erişim kapısı çağıranındır.
 /// </summary>
 public sealed class OnlineBookingBrandReader
 {
@@ -35,9 +36,12 @@ public sealed class OnlineBookingBrandReader
         _images = images;
     }
 
-    public async Task<OnlineBookingBrand> ReadAsync(OnlineBookingScope scope, CancellationToken ct)
+    public Task<OnlineBookingBrand> ReadAsync(OnlineBookingScope scope, CancellationToken ct)
+        => ReadAsync(scope.TenantId, scope.ClinicId, ct);
+
+    public async Task<OnlineBookingBrand> ReadAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
     {
-        var site = await _sites.FirstOrDefaultAsync(new PublicSiteRecordByClinicSpec(scope.TenantId, scope.ClinicId), ct);
+        var site = await _sites.FirstOrDefaultAsync(new PublicSiteRecordByClinicSpec(tenantId, clinicId), ct);
         if (site is not { PublishedVersionNumber: { } versionNumber, IsTemporarilyClosed: false })
             return None;
 

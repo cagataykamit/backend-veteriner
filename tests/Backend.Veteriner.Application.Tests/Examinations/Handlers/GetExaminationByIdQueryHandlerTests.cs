@@ -52,6 +52,7 @@ public sealed class GetExaminationByIdQueryHandlerTests
             _pets.Object,
             _clients.Object,
             _clinics.Object,
+            new Mock<IReadRepository<Backend.Veteriner.Domain.Visits.Visit>>().Object,
             _userNames.Object,
             _aiProvenance.Object);
 

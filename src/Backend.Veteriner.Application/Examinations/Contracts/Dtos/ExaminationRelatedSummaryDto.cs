@@ -34,7 +34,8 @@ public sealed record ExaminationRelatedTreatmentItemDto(
     string ClinicName,
     string Title,
     bool IsCancelled = false,
-    bool AddedAfterFinalization = false);
+    bool AddedAfterFinalization = false,
+    DateTime? FollowUpDateUtc = null);
 
 public sealed record ExaminationRelatedPrescriptionItemDto(
     Guid Id,
@@ -44,7 +45,8 @@ public sealed record ExaminationRelatedPrescriptionItemDto(
     string Title,
     Guid? TreatmentId,
     bool IsCancelled = false,
-    bool AddedAfterFinalization = false);
+    bool AddedAfterFinalization = false,
+    DateTime? FollowUpDateUtc = null);
 
 public sealed record ExaminationRelatedLabResultItemDto(
     Guid Id,

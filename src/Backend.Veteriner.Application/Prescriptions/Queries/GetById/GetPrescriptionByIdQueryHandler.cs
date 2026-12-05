@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Printing;
 using Backend.Veteriner.Application.Hbs;
 using Backend.Veteriner.Application.Pets.Specs;
 using Backend.Veteriner.Application.Prescriptions.Contracts.Dtos;
@@ -128,7 +129,9 @@ public sealed class GetPrescriptionByIdQueryHandler
             p.CancelReason,
             p.AddedAfterFinalization,
             p.LateEntryReason,
-            ExaminationRowVersion.Encode(p.RowVersion));
+            ExaminationRowVersion.Encode(p.RowVersion),
+            PrintedDocumentNumber.For(PrintedDocumentNumber.PrescriptionPrefix, p.CreatedAtUtc, p.Id),
+            await _names.GetSignatoryAsync(p.PrescribedByUserId, ct));
 
         return Result<PrescriptionDetailDto>.Success(dto);
     }

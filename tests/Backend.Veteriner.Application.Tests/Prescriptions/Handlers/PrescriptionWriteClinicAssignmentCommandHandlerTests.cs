@@ -51,6 +51,7 @@ public sealed class PrescriptionWriteClinicAssignmentCommandHandlerTests
             _treatments.Object,
             _products.Object,
             _prescriptionsWrite.Object,
+            new Mock<IClientContext>().Object,
             TimeProvider.System);
 
     private UpdatePrescriptionCommandHandler CreateUpdateHandler(IClinicReadScopeResolver? resolver = null)

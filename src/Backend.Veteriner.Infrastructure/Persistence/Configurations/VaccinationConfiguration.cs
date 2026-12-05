@@ -39,6 +39,7 @@ public sealed class VaccinationConfiguration : IEntityTypeConfiguration<Vaccinat
         b.Property(x => x.UpdatedAtUtc);
         b.Property(x => x.CancelledAtUtc);
         b.Property(x => x.CancelledByUserId);
+        b.Property(x => x.AdministeredByUserId);
         b.Property(x => x.CancelReason).HasMaxLength(CorrectionReason.MaxLength);
         b.Property(x => x.AddedAfterFinalization).IsRequired();
         b.Property(x => x.LateEntryReason).HasMaxLength(CorrectionReason.MaxLength);

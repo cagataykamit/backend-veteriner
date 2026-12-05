@@ -62,7 +62,7 @@ public sealed class PrescriptionItemsCommandHandlerTests
         => new(
             _tenantContext.Object, _clinicContext.Object, ClinicReadScopeResolverMock.Default().Object,
             _tenants.Object, _clinics.Object, _pets.Object, _examinations.Object, _treatments.Object,
-            _products.Object, _prescriptionsWrite.Object, TimeProvider.System);
+            _products.Object, _prescriptionsWrite.Object, new Mock<IClientContext>().Object, TimeProvider.System);
 
     private UpdatePrescriptionCommandHandler UpdateHandler()
         => new(

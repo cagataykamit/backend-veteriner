@@ -16,6 +16,7 @@ using Backend.Veteriner.Application.Clinics.Contracts.Dtos;
 using Backend.Veteriner.Application.Clinics.Queries.AppointmentSettings.GetClinicAppointmentSettings;
 using Backend.Veteriner.Application.Clinics.Queries.GetById;
 using Backend.Veteriner.Application.Clinics.Queries.GetList;
+using Backend.Veteriner.Application.Clinics.PrintHeader;
 using Backend.Veteriner.Application.Clinics.Queries.KvkkFormTemplate.GetClinicKvkkFormTemplate;
 using Backend.Veteriner.Application.Clinics.Queries.TaxpayerSettings.GetClinicTaxpayerSettings;
 using Backend.Veteriner.Application.Clinics.Queries.WorkingHours.GetClinicWorkingHours;
@@ -592,6 +593,33 @@ public sealed class ClinicsController : ControllerBase
             return problem!;
         var result = await _mediator.Send(new GetClinicByIdQuery(id), ct);
         return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Çıktı başlığı (reçete, aşı kartı, muayene özeti): klinik adı, iletişim ve yayındaki sitenin markası. Kliniğe erişen her personel
+    /// okuyabilir (<c>Clinics.Read</c> gerekmez); erişim kliniğe atanmayla denetlenir.
+    /// </summary>
+    [HttpGet("{id:guid}/print-header")]
+    [ProducesResponseType(typeof(ClinicPrintHeaderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPrintHeader([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(new GetClinicPrintHeaderQuery(id), ct)).ToActionResult(this);
+    }
+
+    /// <summary>Çıktı logosu (yayındaki sitenin logosu); logo yoksa 404.</summary>
+    [HttpGet("{id:guid}/print-header/logo")]
+    [Produces("application/octet-stream", "application/problem+json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPrintLogo([FromRoute] Guid id, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+        return (await _mediator.Send(new GetClinicPrintLogoQuery(id), ct)).ToPrivateImage(this);
     }
 
     /// <summary>Kiracıya göre sayfalı klinik listesi.</summary>
