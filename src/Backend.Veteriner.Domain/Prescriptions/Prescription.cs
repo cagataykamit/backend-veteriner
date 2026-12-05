@@ -22,6 +22,9 @@ public sealed class Prescription : AggregateRoot, IClinicScoped, ITenantOwned
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
 
+    /// <summary>Reçeteyi yazan kullanıcı (oluşturan); çıktının imza alanında görünür. Bu alan eklenmeden önceki reçetelerde boştur.</summary>
+    public Guid? PrescribedByUserId { get; private set; }
+
     /// <summary>HBS e-Reçete geri kaydı (ADR-036 Dilim 2); klinik içerik değildir, kesinleşmiş muayene kilidine tabi değildir.</summary>
     public HbsEntryStatus HbsStatus { get; private set; } = HbsEntryStatus.NotEntered;
 
@@ -64,7 +67,8 @@ public sealed class Prescription : AggregateRoot, IClinicScoped, ITenantOwned
         string content,
         string? notes,
         DateTime? followUpDateUtc,
-        DateTime utcNow)
+        DateTime utcNow,
+        Guid? prescribedByUserId = null)
     {
         if (tenantId == Guid.Empty)
             throw new ArgumentException("TenantId is invalid.", nameof(tenantId));
@@ -89,6 +93,7 @@ public sealed class Prescription : AggregateRoot, IClinicScoped, ITenantOwned
         FollowUpDateUtc = followUpDateUtc.HasValue ? NormalizeUtc(followUpDateUtc.Value) : null;
         CreatedAtUtc = utcNow;
         UpdatedAtUtc = null;
+        PrescribedByUserId = prescribedByUserId == Guid.Empty ? null : prescribedByUserId;
     }
 
     public Result UpdateDetails(

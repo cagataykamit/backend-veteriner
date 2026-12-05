@@ -35,6 +35,7 @@ public sealed class UpdateVaccinationCommandHandler : IRequestHandler<UpdateVacc
     private readonly IReadRepository<Vaccination> _vaccinationsRead;
     private readonly IRepository<Vaccination> _vaccinationsWrite;
     private readonly IReadRepository<Administration> _administrations;
+    private readonly IClientContext _clientContext;
     private readonly TimeProvider _timeProvider;
 
     public UpdateVaccinationCommandHandler(
@@ -49,6 +50,7 @@ public sealed class UpdateVaccinationCommandHandler : IRequestHandler<UpdateVacc
         IReadRepository<Vaccination> vaccinationsRead,
         IRepository<Vaccination> vaccinationsWrite,
         IReadRepository<Administration> administrations,
+        IClientContext clientContext,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -62,6 +64,7 @@ public sealed class UpdateVaccinationCommandHandler : IRequestHandler<UpdateVacc
         _vaccinationsRead = vaccinationsRead;
         _vaccinationsWrite = vaccinationsWrite;
         _administrations = administrations;
+        _clientContext = clientContext;
         _timeProvider = timeProvider;
     }
 
@@ -212,6 +215,9 @@ public sealed class UpdateVaccinationCommandHandler : IRequestHandler<UpdateVacc
         var routeSite = v.SetRouteAndSite(request.Route, request.Site);
         if (!routeSite.IsSuccess)
             return Result.Failure(routeSite.Error);
+
+        if (_clientContext.UserId is { } userId)
+            v.RecordAdministeredBy(userId);
 
         v.SetExpectedRowVersion(expectedRowVersion);
 

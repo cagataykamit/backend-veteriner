@@ -32,6 +32,7 @@ public sealed class CreatePrescriptionCommandHandler : IRequestHandler<CreatePre
     private readonly IReadRepository<Treatment> _treatments;
     private readonly IReadRepository<Product> _products;
     private readonly IRepository<Prescription> _prescriptionsWrite;
+    private readonly IClientContext _clientContext;
     private readonly TimeProvider _timeProvider;
 
     public CreatePrescriptionCommandHandler(
@@ -45,6 +46,7 @@ public sealed class CreatePrescriptionCommandHandler : IRequestHandler<CreatePre
         IReadRepository<Treatment> treatments,
         IReadRepository<Product> products,
         IRepository<Prescription> prescriptionsWrite,
+        IClientContext clientContext,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -57,6 +59,7 @@ public sealed class CreatePrescriptionCommandHandler : IRequestHandler<CreatePre
         _treatments = treatments;
         _products = products;
         _prescriptionsWrite = prescriptionsWrite;
+        _clientContext = clientContext;
         _timeProvider = timeProvider;
     }
 
@@ -206,7 +209,8 @@ public sealed class CreatePrescriptionCommandHandler : IRequestHandler<CreatePre
             request.Content,
             request.Notes,
             request.FollowUpDateUtc,
-            utcNow);
+            utcNow,
+            prescribedByUserId: _clientContext.UserId);
 
         if (addedAfterFinalization)
         {

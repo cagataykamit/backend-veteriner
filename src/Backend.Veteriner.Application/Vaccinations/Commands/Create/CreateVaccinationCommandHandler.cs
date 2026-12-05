@@ -45,6 +45,7 @@ public sealed class CreateVaccinationCommandHandler : IRequestHandler<CreateVacc
     private readonly IRepository<Vaccination> _vaccinationsWrite;
     private readonly IReadRepository<Administration> _administrationsRead;
     private readonly ISender _sender;
+    private readonly IClientContext _clientContext;
     private readonly TimeProvider _timeProvider;
 
     public CreateVaccinationCommandHandler(
@@ -60,6 +61,7 @@ public sealed class CreateVaccinationCommandHandler : IRequestHandler<CreateVacc
         IRepository<Vaccination> vaccinationsWrite,
         IReadRepository<Administration> administrationsRead,
         ISender sender,
+        IClientContext clientContext,
         TimeProvider timeProvider)
     {
         _tenantContext = tenantContext;
@@ -74,6 +76,7 @@ public sealed class CreateVaccinationCommandHandler : IRequestHandler<CreateVacc
         _vaccinationsWrite = vaccinationsWrite;
         _administrationsRead = administrationsRead;
         _sender = sender;
+        _clientContext = clientContext;
         _timeProvider = timeProvider;
     }
 
@@ -211,6 +214,9 @@ public sealed class CreateVaccinationCommandHandler : IRequestHandler<CreateVacc
         var routeSite = vaccination.SetRouteAndSite(request.Route, request.Site);
         if (!routeSite.IsSuccess)
             return Result<VaccinationCreateResultDto>.Failure(routeSite.Error);
+
+        if (_clientContext.UserId is { } userId)
+            vaccination.RecordAdministeredBy(userId);
 
         if (addedAfterFinalization)
         {

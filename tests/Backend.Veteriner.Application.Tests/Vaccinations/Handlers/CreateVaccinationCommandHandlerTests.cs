@@ -55,6 +55,7 @@ public sealed class CreateVaccinationCommandHandlerTests
             _vaccinationsWrite.Object,
             new Mock<IReadRepository<Administration>>().Object,
             new Mock<ISender>().Object,
+            new Mock<IClientContext>().Object,
             TimeProvider.System);
 
     [Fact]

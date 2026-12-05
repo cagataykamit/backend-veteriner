@@ -39,6 +39,12 @@ public sealed class Vaccination : AggregateRoot, IClinicScoped, ITenantOwned, IC
     public AdministrationRoute? Route { get; private set; }
     public string? Site { get; private set; }
 
+    /// <summary>
+    /// Aşıyı yapan kullanıcı: aşıyı "uygulandı" olarak kaydeden (<see cref="RecordAdministeredBy"/>); aşı kartının imza alanında görünür.
+    /// Planlı aşıda ve bu alan eklenmeden önceki kayıtlarda boştur.
+    /// </summary>
+    public Guid? AdministeredByUserId { get; private set; }
+
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
     public DateTime ChangedAtUtc { get; private set; }
@@ -214,6 +220,16 @@ public sealed class Vaccination : AggregateRoot, IClinicScoped, ITenantOwned, IC
         Route = normalized.Value.Route;
         Site = normalized.Value.Site;
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Aşıyı yapanı yazar: yalnız uygulanmış aşıda ve henüz yazılmamışsa (ilk "uygulandı" kaydı yapan kişidir; sonraki düzenlemeler
+    /// değiştirmez). Oluşturma ve güncellemeden sonra çağrılır.
+    /// </summary>
+    public void RecordAdministeredBy(Guid userId)
+    {
+        if (Status == VaccinationStatus.Applied && AdministeredByUserId is null && userId != Guid.Empty)
+            AdministeredByUserId = userId;
     }
 
     /// <summary>

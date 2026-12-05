@@ -45,6 +45,7 @@ public sealed class CreatePrescriptionCommandHandlerTests
             _treatments.Object,
             _products.Object,
             _prescriptionsWrite.Object,
+            new Mock<IClientContext>().Object,
             TimeProvider.System);
 
     private static CreatePrescriptionCommand Cmd(

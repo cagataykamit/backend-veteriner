@@ -35,6 +35,7 @@ public sealed class PrescriptionConfiguration : IEntityTypeConfiguration<Prescri
         b.Property(x => x.FollowUpDateUtc);
         b.Property(x => x.CreatedAtUtc).IsRequired();
         b.Property(x => x.UpdatedAtUtc);
+        b.Property(x => x.PrescribedByUserId);
 
         // HBS geri kaydı (ADR-036 Dilim 2); mevcut kayıtlar Girilmedi (0) başlar.
         b.Property(x => x.HbsStatus).IsRequired();
