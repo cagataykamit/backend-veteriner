@@ -111,6 +111,31 @@ public sealed class ListenerTests : IDisposable
         await service.StopAsync(CancellationToken.None);
     }
 
+    /// <summary>MNCHIP Pointcare V3 "Bağlan" ile bağlantıyı açık tutar; sonuçlar aynı bağlantıdan aralıklı gelir.</summary>
+    [Fact]
+    public async Task Raw_Tcp_Should_Split_Messages_On_A_Long_Lived_Connection()
+    {
+        var service = new RawTcpService(
+            _box.Options(o => { o.RawTcp.Enabled = true; o.RawTcp.Port = 0; o.RawTcp.BindAddress = "127.0.0.1"; }),
+            _box.Queue, _box.State, TimeProvider.System, TestLog.For<RawTcpService>());
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await service.StartAsync(cts.Token);
+        var port = await service.Host.BoundPort;
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+        var stream = client.GetStream();
+        await stream.WriteAsync(SampleMessages.RawChemistry("100008"), cts.Token);
+        (await _box.WaitForQueueAsync(1)).Should().ContainSingle("bağlantı açıkken sessizlik mesajı bitirir");
+
+        await stream.WriteAsync(SampleMessages.RawChemistry("100016"), cts.Token);
+        var entries = await _box.WaitForQueueAsync(2);
+        entries.Should().HaveCount(2);
+        entries.Select(e => File.ReadAllText(e.PayloadPath)).Should().ContainSingle(t => t.Contains("100016"));
+        client.Connected.Should().BeTrue("köprü bağlantıyı kapatmaz; cihaz bağlı kalır");
+        await service.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task Http_Post_Should_Store_Body_And_Reject_Other_Methods()
     {

@@ -40,11 +40,25 @@ public sealed class DeviceIntegrationDomainTests
     [InlineData("1000080", false)]
     [InlineData("10000a", false)]
     [InlineData(null, false)]
+    [InlineData("00100008", true)]
+    [InlineData("00000223", false)]
     public void TryNormalize_Should_Accept_Only_Valid_Codes(string? candidate, bool expected)
     {
         DeviceMatchCode.TryNormalize(candidate, out var code).Should().Be(expected);
         if (expected)
             code.Should().Be("100008");
+    }
+
+    /// <summary>Hasvet VH3 numune numarasını her ölçümde bir artırır; girilen numaranın bir fazlası başka hastaya gitmemeli.</summary>
+    [Fact]
+    public void TryNormalize_Should_Reject_The_Next_Number_After_Any_Code()
+    {
+        for (var sequence = DeviceMatchCode.FirstSequence; sequence <= DeviceMatchCode.LastSequence; sequence++)
+        {
+            var next = (int.Parse(DeviceMatchCode.Format(sequence)) + 1).ToString();
+            if (DeviceMatchCode.TryNormalize(next, out _))
+                Assert.Fail($"{DeviceMatchCode.Format(sequence)} sonrası {next} geçerli sayıldı");
+        }
     }
 
     [Fact]

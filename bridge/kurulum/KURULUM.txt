@@ -15,15 +15,29 @@ internet (yalnız dışarıya HTTPS). Sunucudan kliniğe hiçbir bağlantı aç�
 5. Anahtar sorulunca panelden kopyaladığınızı yapıştırıp Enter'a basın (ekranda görünmez).
 6. Bir dakika içinde panelde köprü "Çevrimiçi" görünür.
 
-Cihaz ayarları (köprü bilgisayarının IP adresini "ipconfig" ile öğrenin, ör. 192.168.1.50):
+Köprü bilgisayarına sabit IP verin (önemli):
+- Cihazlara köprü bilgisayarının IP adresi yazılır. Bilgisayar her gün kapanıp açıldığı için modem ona başka bir
+  adres verirse cihazlar köprüyü bulamaz.
+- Modem arayüzünde bu bilgisayara "DHCP rezervasyonu / sabit IP" tanımlayın. Ya da Windows ağ ayarında elle
+  sabit IP verin (cihazlarla aynı ağda, ör. 192.168.1.50).
+- Adresi "ipconfig" ile kontrol edin; IPv4 adresi aşağıdaki ayarlarda "köprü bilgisayarı" olarak geçer.
+
+Cihaz ayarları:
 - Röntgen (Konica Minolta Regius Σ II): DICOM gönderim hedefi ekleyin.
   Hedef IP = köprü bilgisayarı, Port = 104, Hedef AE Title = VETINITY. Hastanın Vetinity cihaz numarasını
   (6 hane, hasta kartında "Cihaz numarası") Hasta ID ya da Accession No alanına girin.
-- Hemogram (Hasvet VH3): LIS/HL7 çıkışını açın. Cihaz bağlanacaksa: IP = köprü bilgisayarı, Port = 2575.
-  Cihaz bağlantı bekliyorsa (sunucu kipi) destekle görüşün; köprü ayarı "Connect" kipine alınır.
-  Numune/hasta kimliği alanına hastanın Vetinity cihaz numarasını ya da lab isteminin numarasını girin.
-- Biyokimya (MNCHIP Pointcare): LIS/SOCKET çıkışında IP = köprü bilgisayarı, Port = 5100.
+- Hemogram (Hasvet VH3): cihazın arkasındaki ağ girişini (RJ45) modeme/switch'e bağlayın. Ayar menüsünde LIS/HL7
+  çıkışını açın. Cihaz bağlanacaksa: IP = köprü bilgisayarı, Port = 2575. Cihaz bağlantı bekliyorsa (sunucu kipi)
+  destekle görüşün; köprü ayarı "Connect" kipine alınır.
+  Her ölçümde numune kimliği alanına hastanın Vetinity cihaz numarasını ya da lab isteminin numarasını girin.
+  Cihaz bu alanı kendisi bir artırarak önerir ("Sonraki Kimlik"); önerilen numara hiçbir hastayla eşleşmez,
+  sonuç "Eşleşmeyen sonuçlar" kutusuna düşer. Bu yüzden numarayı her seferinde yazın.
+- Biyokimya (MNCHIP Pointcare V3): cihazın LIS bağlantı ekranında "TCP SOCKET" seçin.
+  Target IP = köprü bilgisayarı, Target Port = 5100. "Bağlan"a basın; "Not connected" yazısı kalkmalı.
+  Cihaz bağlantıyı açık tutar. Köprü bilgisayarı kapanıp açıldıktan sonra yine "Not connected" görünürse
+  "Bağlan"a tekrar basın.
   Bu cihazın sonuçları şimdilik yalnız ham saklanır; "Eşleşmeyen sonuçlar" kutusunda görünür, hastaya bağlanamaz.
+  İlk gerçek sonuç geldiğinde biçimi okunup hastaya bağlanır hâle getirilecek.
 
 Bilgisayar açılıp kapanırken:
 - Köprü bir Windows hizmetidir. Bilgisayar açılınca kendiliğinden başlar; kimsenin oturum açması gerekmez.
