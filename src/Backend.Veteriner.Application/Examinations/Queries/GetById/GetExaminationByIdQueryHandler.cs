@@ -4,15 +4,18 @@ using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Printing;
 using Backend.Veteriner.Application.Examinations;
 using Backend.Veteriner.Application.Examinations.Contracts.Dtos;
 using Backend.Veteriner.Application.Examinations.Specs;
 using Backend.Veteriner.Application.Pets.Specs;
+using Backend.Veteriner.Application.Visits.Specs;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Pets;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Visits;
 using Mediator;
 
 namespace Backend.Veteriner.Application.Examinations.Queries.GetById;
@@ -29,6 +32,7 @@ public sealed class GetExaminationByIdQueryHandler
     private readonly IReadRepository<Pet> _pets;
     private readonly IReadRepository<Client> _clients;
     private readonly IReadRepository<Clinic> _clinics;
+    private readonly IReadRepository<Visit> _visits;
     private readonly IClinicVeterinarianReader _userNames;
     private readonly IAiProvenanceReader _aiProvenance;
 
@@ -42,10 +46,12 @@ public sealed class GetExaminationByIdQueryHandler
         IReadRepository<Pet> pets,
         IReadRepository<Client> clients,
         IReadRepository<Clinic> clinics,
+        IReadRepository<Visit> visits,
         IClinicVeterinarianReader userNames,
         IAiProvenanceReader aiProvenance)
     {
         _clinics = clinics;
+        _visits = visits;
         _aiProvenance = aiProvenance;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
@@ -111,6 +117,11 @@ public sealed class GetExaminationByIdQueryHandler
             names.TryGetValue(finalizedBy, out finalizedByName);
         }
 
+        // İmza: kesinleştiren hekim; kesinleşmemiş muayenede gelişin sorumlu hekimi.
+        var signatoryUserId = e.FinalizedByUserId;
+        if (signatoryUserId is null && e.VisitId is { } visitId)
+            signatoryUserId = (await _visits.FirstOrDefaultAsync(new VisitByIdSpec(tenantId, visitId, asNoTracking: true), ct))?.ResponsibleVeterinarianUserId;
+
         var dto = new ExaminationDetailDto(
             e.Id,
             e.TenantId,
@@ -141,7 +152,9 @@ public sealed class GetExaminationByIdQueryHandler
             e.FinalizedByUserId,
             finalizedByName,
             await _aiProvenance.ForRecordAsync(tenantId, e.Id, ct),
-            clinic?.Name ?? string.Empty);
+            clinic?.Name ?? string.Empty,
+            PrintedDocumentNumber.For(PrintedDocumentNumber.ExaminationPrefix, e.CreatedAtUtc, e.Id),
+            await _userNames.GetSignatoryAsync(signatoryUserId, ct));
         return Result<ExaminationDetailDto>.Success(dto);
     }
 }

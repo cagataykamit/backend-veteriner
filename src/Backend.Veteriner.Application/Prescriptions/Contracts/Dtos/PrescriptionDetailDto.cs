@@ -1,3 +1,4 @@
+using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Prescriptions;
 using Backend.Veteriner.Application.Hbs.Contracts;
 
@@ -5,7 +6,8 @@ namespace Backend.Veteriner.Application.Prescriptions.Contracts.Dtos;
 
 /// <summary>
 /// Reçete detayı. <see cref="Status"/>: <c>Active</c> veya <c>Cancelled</c> (RECORD-008); iptal alanları yalnız iptalde dolu,
-/// <see cref="LateEntryReason"/> yalnız <see cref="AddedAfterFinalization"/> iken dolu.
+/// <see cref="LateEntryReason"/> yalnız <see cref="AddedAfterFinalization"/> iken dolu. <see cref="DocumentNumber"/> çıktıdaki okunur numara
+/// (<see cref="Common.Printing.PrintedDocumentNumber"/>); <see cref="PrescribedBy"/> yazan hekim, eski reçetelerde boş.
 /// </summary>
 public sealed record PrescriptionDetailDto(
     Guid Id,
@@ -32,4 +34,6 @@ public sealed record PrescriptionDetailDto(
     string? CancelReason = null,
     bool AddedAfterFinalization = false,
     string? LateEntryReason = null,
-    string? RowVersion = null);
+    string? RowVersion = null,
+    string? DocumentNumber = null,
+    DocumentSignatoryDto? PrescribedBy = null);

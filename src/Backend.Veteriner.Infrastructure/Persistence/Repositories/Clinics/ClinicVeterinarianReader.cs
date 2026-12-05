@@ -40,6 +40,21 @@ public sealed class ClinicVeterinarianReader : IClinicVeterinarianReader
         return rows.ToDictionary(u => u.Id, u => UserDisplayName.Resolve(u.DisplayName, u.Email));
     }
 
+    public async Task<DocumentSignatoryDto?> GetSignatoryAsync(Guid? userId, CancellationToken ct)
+    {
+        if (userId is not { } id || id == Guid.Empty)
+            return null;
+
+        var u = await _db.Users.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new { x.Id, x.DisplayName, x.Email, x.ProfessionalTitle, x.DiplomaNumber, x.ChamberRegistrationNumber })
+            .FirstOrDefaultAsync(ct);
+
+        return u is null
+            ? null
+            : new DocumentSignatoryDto(u.Id, UserDisplayName.Resolve(u.DisplayName, u.Email), u.ProfessionalTitle, u.DiplomaNumber, u.ChamberRegistrationNumber);
+    }
+
     private IQueryable<Backend.Veteriner.Domain.Users.User> ClinicVeterinarians(Guid tenantId, Guid clinicId)
         => from uc in _db.UserClinics.AsNoTracking()
            join c in _db.Clinics.AsNoTracking() on uc.ClinicId equals c.Id

@@ -203,7 +203,8 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
                 ClinicName(t.ClinicId),
                 t.Title,
                 t.IsCancelled,
-                t.AddedAfterFinalization))
+                t.AddedAfterFinalization,
+                t.FollowUpDateUtc))
             .ToList();
 
         var prescriptionDtos = prescriptions
@@ -215,7 +216,8 @@ public sealed class GetExaminationRelatedSummaryQueryHandler
                 p.Title,
                 p.TreatmentId,
                 p.IsCancelled,
-                p.AddedAfterFinalization))
+                p.AddedAfterFinalization,
+                p.FollowUpDateUtc))
             .ToList();
 
         var labDtos = labs
