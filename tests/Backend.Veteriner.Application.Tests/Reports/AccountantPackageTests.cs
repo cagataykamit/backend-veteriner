@@ -108,6 +108,24 @@ public sealed class AccountantPackageTests
     }
 
     [Fact]
+    public void Cash_Summary_Should_Always_Show_Opening_Collections_And_Closing_But_Movements_Only_When_Any()
+    {
+        var bank = CashRegisterTotalsDto.From(6_000m, [new CashMovementAmount(Domain.CashRegisters.CashMovementKind.Out, 2_500m)]);
+        var summary = AccountantPackageWorkbook.BuildSummary(Data(cash: new AccountantCash(
+            new CashRegisterReportDto(Guid.NewGuid(), null, null, From, To, "TRY", 0m, bank, 0m, []),
+            [new AccountantAccountTotals("Ana kasa", 100m, CashRegisterTotalsDto.From(0m, [])), new AccountantAccountTotals("Banka", 1_000m, bank)])));
+
+        summary.Where(r => r.Section == "Kasa ve Banka").Select(r => (r.Item, r.Amount ?? 0m)).Should().Equal(
+            ("Ana kasa: devreden", 100m),
+            ("Ana kasa: tahsilat (net)", 0m),
+            ("Ana kasa: dönem sonu", 100m),
+            ("Banka: devreden", 1_000m),
+            ("Banka: tahsilat (net)", 6_000m),
+            ("Banka: çıkış", -2_500m),
+            ("Banka: dönem sonu", 4_500m));
+    }
+
+    [Fact]
     public void Section_Without_Permission_Should_Be_Marked_In_Summary_And_Have_No_Sheet()
     {
         var data = Data(expenses: [Expense(Rent, "Kira", 100m, PaymentMethod.Cash)]);

@@ -285,15 +285,22 @@ internal static class AccountantPackageWorkbook
             return;
         }
 
+        // Devreden, tahsilat ve dönem sonu her hesapta yazılır; giriş, çıkış ve aktarım yalnız hareket varsa (satır kalabalığı olmasın).
         foreach (var a in accounts)
         {
             var p = a.Period;
             rows.Add(new(section, $"{a.Name}: devreden", null, a.OpeningBalance));
             rows.Add(new(section, $"{a.Name}: tahsilat (net)", null, p.CashNetAmount));
-            rows.Add(new(section, $"{a.Name}: giriş", null, p.InAmount));
-            rows.Add(new(section, $"{a.Name}: çıkış", null, -p.OutAmount));
-            rows.Add(new(section, $"{a.Name}: aktarım (net)", null, p.TransferInAmount - p.TransferOutAmount));
+            AddIfMoved(rows, section, $"{a.Name}: giriş", p.InAmount);
+            AddIfMoved(rows, section, $"{a.Name}: çıkış", -p.OutAmount);
+            AddIfMoved(rows, section, $"{a.Name}: aktarım (net)", p.TransferInAmount - p.TransferOutAmount);
             rows.Add(new(section, $"{a.Name}: dönem sonu", null, a.OpeningBalance + p.NetAmount));
+        }
+
+        static void AddIfMoved(List<AccountantSummaryRow> rows, string section, string item, decimal amount)
+        {
+            if (amount != 0m)
+                rows.Add(new(section, item, null, amount));
         }
     }
 
