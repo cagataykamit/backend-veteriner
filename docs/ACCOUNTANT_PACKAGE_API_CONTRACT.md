@@ -46,7 +46,7 @@ mizan) yerine geçmez." Tablo sütunları: **Bölüm, Kalem, Adet, Tutar**.
 | e-Belgeler | Türe göre geçerli belge adedi ve toplamı (e-Fatura, e-Arşiv, e-SMM); KDV oranına göre matrah ve KDV; stopaj (varsa); iptal edilen / reddedilen belge adedi ve toplamı. |
 | Tahsilatlar | Yönteme göre net tahsilat (Nakit, Kart, Havale; tahsilat adediyle); tahsilat, iptal, kredi iadesi, net tahsilat. |
 | Giderler | Türe göre gider (tutar azalan); yönteme göre gider; toplam gider. |
-| Kasa ve Banka | Hesap başına devreden, giriş, çıkış, dönem sonu bakiye. |
+| Kasa ve Banka | Hesap başına devreden, tahsilat (net), dönem sonu bakiye; giriş, çıkış ve aktarım satırları yalnız o hesapta hareket varsa yazılır. |
 
 ### e-Belgeler
 
@@ -89,8 +89,8 @@ Okuma ucudur; denetim kaydı yazılmaz (diğer rapor dışa aktarmalarıyla ayn�
 
 ## 5) Testler
 
-- Domain: `EDocumentAmountsTests` (vergi tutarı yuvarlaması).
+- Domain: `EDocumentTests` (`EDocumentAmounts.TaxAmount` vergi tutarı yuvarlaması).
 - Application: `AccountantPackageTests` (e-belge satırı matrah/KDV/stopaj ve durum etiketi, özet satırları, izinsiz bölüm satırı, çok sayfalı
-  çalışma kitabı ve başlık satırları).
+  çalışma kitabı ve başlık satırları, hareketsiz kasa satırlarının atlanması).
 - Entegrasyon (`DailyTransactionsReportIntegrationTests` kısmi sınıfı, `AccountantPackageIntegrationTests.cs`): tahsilat, iptal, gider, e-belge
   (geçerli, iptal edilen, test ortamı) ile dosya; sayfa adları, işaretli tahsilat, özet toplamları; Sekreter 403; klinik kapsamı.
