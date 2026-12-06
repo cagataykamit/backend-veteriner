@@ -4,6 +4,7 @@ using Backend.Veteriner.Application.Appointments.OwnerLinks;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.OwnerPortal.MarketingOptOut;
+using Backend.Veteriner.Application.Reminders.Rules;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Application.Vaccinations;
 using Backend.Veteriner.Application.Vaccinations.Specs;
@@ -139,11 +140,16 @@ public sealed partial class ReminderProcessorService
                     ct);
             }
 
-            // Paket düşünce kurallar silinmez, yalnız çalışmaz (PLAN_FEATURES_API_CONTRACT.md §4).
-            if (!emailDisabledTenantIds.Contains(tenantId) && TenantPlanFeatureEvaluator.IsEnabled(sub, PlanFeature.AutomatedReminders))
+            // Paket isteyen kural (ClinicReminderRulePlan) paket düşünce silinmez, yalnız çalışmaz (PLAN_FEATURES_API_CONTRACT.md §4).
+            if (!emailDisabledTenantIds.Contains(tenantId))
             {
                 foreach (var rule in ruleRows.Where(r => r.TenantId == tenantId))
+                {
+                    if (ClinicReminderRulePlan.RequiredFeature(rule.RuleType) is { } feature && !TenantPlanFeatureEvaluator.IsEnabled(sub, feature))
+                        continue;
+
                     await ProcessAutomatedRuleAsync(rule, nowUtc, batchSize, dailyBudget, ct);
+                }
             }
         }
 

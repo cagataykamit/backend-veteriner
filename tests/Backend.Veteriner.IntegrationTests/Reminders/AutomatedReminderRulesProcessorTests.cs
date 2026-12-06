@@ -159,21 +159,45 @@ public sealed class AutomatedReminderRulesProcessorTests : IAsyncLifetime
         _email.Enqueued.Should().BeEmpty();
     }
 
+    /// <summary>2026-12-06 (ADR-035): kontrol ve borç hatırlatıcısı her pakette, denemede de çalışır.</summary>
+    [Theory]
+    [InlineData(SubscriptionPlanCode.Basic, false)]
+    [InlineData(SubscriptionPlanCode.Basic, true)]
+    [InlineData(SubscriptionPlanCode.Pro, false)]
+    [InlineData(SubscriptionPlanCode.Premium, false)]
+    public async Task FollowUp_And_Debt_Should_Run_On_Every_Plan(SubscriptionPlanCode plan, bool trialing)
+    {
+        var s = await SeedAsync(plan, trialing);
+        await AddTreatmentAsync(s, DateTime.UtcNow.AddDays(2));
+        await AddChargeAsync(s, DateTime.UtcNow.AddDays(-31));
+        await EnableRuleAsync(s, ClinicReminderRuleType.FollowUp, 3, DateTime.UtcNow);
+        await EnableRuleAsync(s, ClinicReminderRuleType.Debt, 30, DateTime.UtcNow.AddDays(-5));
+
+        await s.Service.ProcessOnceAsync(CancellationToken.None);
+
+        (await s.Db.ReminderDispatchLogs.AsNoTracking().Select(l => l.ReminderType).ToListAsync())
+            .Should().BeEquivalentTo([ReminderType.FollowUp, ReminderType.Debt]);
+    }
+
+    /// <summary>Ticari ileti kuralı (NoReturn) paket ister: Temel'de, denemede de, açık kapı ve onayla bile gitmez; kural silinmez.</summary>
     [Theory]
     [InlineData(SubscriptionPlanCode.Basic, false, false)]
     [InlineData(SubscriptionPlanCode.Basic, true, false)]
     [InlineData(SubscriptionPlanCode.Pro, false, true)]
     [InlineData(SubscriptionPlanCode.Pro, true, true)]
     [InlineData(SubscriptionPlanCode.Premium, false, true)]
-    public async Task Rules_Should_Run_Only_On_Plan_With_Feature(SubscriptionPlanCode plan, bool trialing, bool expectedSend)
+    public async Task NoReturn_Should_Run_Only_On_Plan_With_Feature(SubscriptionPlanCode plan, bool trialing, bool expectedSend)
     {
         var s = await SeedAsync(plan, trialing);
-        await AddTreatmentAsync(s, DateTime.UtcNow.AddDays(2));
-        await EnableRuleAsync(s, ClinicReminderRuleType.FollowUp, 3, DateTime.UtcNow);
+        await AddVisitAsync(s, DateTime.UtcNow.AddDays(-200));
+        await AddMarketingConsentAsync(s, consented: true);
+        await EnableRuleAsync(s, ClinicReminderRuleType.NoReturn, 180, DateTime.UtcNow.AddDays(-30));
+        await OpenMarketingGateAsync(s);
 
         await s.Service.ProcessOnceAsync(CancellationToken.None);
 
         _email.Enqueued.Should().HaveCount(expectedSend ? 1 : 0);
+        (await s.Db.ClinicReminderRules.AsNoTracking().SingleAsync()).IsEnabled.Should().BeTrue();
     }
 
     [Fact]

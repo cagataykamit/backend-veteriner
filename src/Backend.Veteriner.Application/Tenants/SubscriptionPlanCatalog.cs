@@ -29,8 +29,8 @@ public static class SubscriptionPlanCatalog
         new(SubscriptionPlanCode.Basic, "Basic", "Temel özellikler.", 3,
             new HashSet<PlanFeature>
             {
-                PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.MobileBarcode, PlanFeature.FreeMigrationSupport,
-                PlanFeature.DeviceIntegration,
+                PlanFeature.OwnerPortal, PlanFeature.PortalAppointmentRequests, PlanFeature.VaccinationWizard, PlanFeature.MobileBarcode,
+                PlanFeature.FreeMigrationSupport, PlanFeature.DeviceIntegration,
             }),
         new(SubscriptionPlanCode.Pro, "Pro", "Gelişmiş özellikler.", 5,
             new HashSet<PlanFeature>

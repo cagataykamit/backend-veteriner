@@ -27,8 +27,10 @@ public enum PlanFeature
     MultiClinic = 2,
 
     /// <summary>
-    /// Klinik başına otomatik hatırlatıcı kuralları (TIER-003; docs/AUTOMATED_REMINDERS_API_CONTRACT.md). Bugünkü aşı ve randevu
-    /// e-posta hatırlatması bu kuralın dışındadır; her pakette kalır.
+    /// Ticari ileti sayılan otomatik hatırlatıcı kuralları (TIER-003; docs/AUTOMATED_REMINDERS_API_CONTRACT.md): bugün yalnız "uzun süredir
+    /// gelmeyen" (<c>NoReturn</c>). Kontrol ve borç hatırlatıcısı 2026-12-06 kullanıcı kararıyla tüm paketlerde açık (ADR-035); hangi kuralın
+    /// bu özelliği istediği tek yerde: <see cref="Reminders.Rules.ClinicReminderRulePlan"/>. Bugünkü aşı ve randevu e-posta hatırlatması da
+    /// bu kuralın dışındadır; her pakette kalır.
     /// </summary>
     AutomatedReminders = 3,
 
@@ -40,7 +42,7 @@ public enum PlanFeature
 
     /// <summary>
     /// Otomatik aşı sihirbazı (TIER-005; docs/VACCINATION_SCHEDULE_API_CONTRACT.md): klinik aşı takvimi ve takvimden önerilen plan.
-    /// Bugünkü aşı kaydı, planlı aşı ve aşı hatırlatması bu kuralın dışındadır; her pakette kalır.
+    /// 2026-12-06 kullanıcı kararıyla tüm paketlerde açık (ADR-035); değer ve kapılar ileride yeniden kilitlenebilsin diye durur.
     /// </summary>
     VaccinationWizard = 5,
 
