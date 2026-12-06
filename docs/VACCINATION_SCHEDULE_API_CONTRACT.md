@@ -8,7 +8,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `TIER-005`, A
 
 ## 1) Kapsam
 
-Paket: Profesyonel ve Kurumsal (`PlanFeature.VaccinationWizard`). Bugünkü aşı kaydı, planlı aşı, aşı listesi, Aşı Kayıt Defteri ve aşı hatırlatması her pakette aynen kalır.
+Paket: 2026-12-06 kullanıcı kararıyla Temel dahil tüm paketler (`PlanFeature.VaccinationWizard`, ADR-035; dal `feature/paket-hatirlatici`, migration yok). Kapı ileride yeniden kilitlenebilsin diye durur; bugün yalnız abonelik kaydı olmayan kiracıda kapalıdır. Bugünkü aşı kaydı, planlı aşı, aşı listesi, Aşı Kayıt Defteri ve aşı hatırlatması her pakette aynen kalır.
 
 | Parça | Ne yapar |
 |---|---|
@@ -103,7 +103,7 @@ Gövde `{ "clinicId": "…", "items": [ { "vaccineDefinitionId": "…", "dueDate
 
 | Kod | HTTP | Durum |
 |---|---|---|
-| `Subscriptions.FeatureNotInPlan` | 403 | Pakette `VaccinationWizard` yok (`requiredPlanCode: "Pro"`). Öneri ucunda da aynı |
+| `Subscriptions.FeatureNotInPlan` | 403 | Pakette `VaccinationWizard` yok. 2026-12-06'dan beri tüm paketlerde olduğu için yalnız abonelik kaydı olmayan kiracıda (`requiredPlanCode: "Basic"`). Öneri ucunda da aynı |
 | `Pets.Deceased` | 409 | Hayvan bakım dışı (vefat); öneri ucunda da aynı |
 | `Vaccinations.ScheduledDueAtMustNotBePast` | 400 | `dueDate` bugün ya da geçmiş |
 | `VaccinationPlans.DuplicateScheduled` | 409 | Aynı aşının aynı güne planlı kaydı var (çift tıklama); hiçbir kayıt yazılmaz |
@@ -115,7 +115,7 @@ Takvim uçları: `VaccinationSchedules.Validation` 400 (§2 sınırları), `Vacc
 
 ## 5) Paket düşünce
 
-Takvim silinmez ve okunur; yazma, öneri ve onay 403 olur. Plandan oluşmuş planlı aşılar sıradan aşı kaydıdır, her pakette kalır, uygulanır ve hatırlatılır.
+2026-12-06'dan beri sihirbazsız paket yoktur; kural ileride yeniden kilitlenirse geçerlidir. Takvim silinmez ve okunur; yazma, öneri ve onay 403 olur. Plandan oluşmuş planlı aşılar sıradan aşı kaydıdır, her pakette kalır, uygulanır ve hatırlatılır.
 
 ## 6) Çalışma varsayımları, kullanıcı onayı bekliyor
 
@@ -130,7 +130,7 @@ Takvim silinmez ve okunur; yazma, öneri ve onay 403 olur. Plandan oluşmuş pla
 
 - Domain: `VaccinationScheduleItemTests` (sınırlar, tek doz, seri, kısmi seri, geç kalan doz, doğum tarihi yok, tekrar).
 - Application: `TenantPlanFeatureEvaluatorTests` paket tablosu.
-- Entegrasyon: `VaccinationScheduleEndpointTests` (Temel'de kilit ve okuma, ad alanları, çift satır, geçersiz değer, öneri doğum tarihinden ve uygulanmış dozdan, onayın planlı kayıt yazması, çift onay, tümü ya da hiçbiri, geçmiş tarih, vefat, başlangıç şablonu).
+- Entegrasyon: `VaccinationScheduleEndpointTests` (Temel'de takvim yazma, öneri ve başlangıç şablonu açık, ad alanları, çift satır, geçersiz değer, öneri doğum tarihinden ve uygulanmış dozdan, onayın planlı kayıt yazması, çift onay, tümü ya da hiçbiri, geçmiş tarih, vefat, başlangıç şablonu).
 
 ## 8) Bilinen sınırlar
 

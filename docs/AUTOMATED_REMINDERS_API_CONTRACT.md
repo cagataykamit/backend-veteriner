@@ -2,13 +2,13 @@
 
 Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `TIER-003`, ADR-035 (2026-11-06 paket yönü). İlgili: `PLAN_FEATURES_API_CONTRACT.md`, `PORTAL_API_CONTRACT.md` §10 ve §13 (bildirim türü × kanal), `TRIAL_LIMITS_API_CONTRACT.md` K2 (deneme e-posta bütçesi).
 
-> **Durum:** Uygulandı (kod + test), dal `feat/tier-003-otomatik-hatirlatici`. Migration **`AddClinicReminderRules`** (yalnız yerel DB). Yeni izin yok. §5'teki maddeler 2026-11-08'de kullanıcı kararı oldu. §2 ticari ileti kapısı ADR-046 ile değişti (dal `feat/kararlar-2026-11-08`, migration **`AddMarketingGateAndOptOutLinks`**, yeni izin yok).
+> **Durum:** Uygulandı (kod + test), dal `feat/tier-003-otomatik-hatirlatici`. Migration **`AddClinicReminderRules`** (yalnız yerel DB). Yeni izin yok. §5'teki maddeler 2026-11-08'de kullanıcı kararı oldu. §2 ticari ileti kapısı ADR-046 ile değişti (dal `feat/kararlar-2026-11-08`, migration **`AddMarketingGateAndOptOutLinks`**, yeni izin yok). 2026-12-06 kullanıcı kararıyla (ADR-035) `FollowUp` ve `Debt` tüm paketlerde; paket yalnız `NoReturn` için aranır, kurallara `requiredPlanFeature` alanı eklendi (dal `feature/paket-hatirlatici`, migration yok, geriye uyumlu).
 
 ---
 
 ## 1) Kapsam
 
-Klinik başına üç kural. Paket: Profesyonel ve Kurumsal (`PlanFeature.AutomatedReminders`). Kanal yalnız e-posta. Bugünkü randevu ve aşı e-posta hatırlatması (`/reminders/settings`) bu işin dışındadır, her pakette aynen kalır.
+Klinik başına üç kural. Paket: `FollowUp` ve `Debt` tüm paketlerde; ticari ileti sayılan `NoReturn` Profesyonel ve Kurumsal'da (`PlanFeature.AutomatedReminders`, 2026-12-06 kullanıcı kararı, ADR-035). Hangi kuralın paket istediğinin tek yeri `ClinicReminderRulePlan.RequiredFeature` (ticari ileti kuralı → `AutomatedReminders`); kural kaydı ve işleyici buradan okur. Kanal yalnız e-posta. Bugünkü randevu ve aşı e-posta hatırlatması (`/reminders/settings`) bu işin dışındadır, her pakette aynen kalır.
 
 | `ruleType` | Ne zaman | N anlamı | Varsayılan N | Sınır | Kategori |
 |---|---|---|---|---|---|
@@ -55,14 +55,14 @@ Kuralların ve sınırların tek yeri `ClinicReminderRuleDefinition`; kategori t
 
 ### `GET /api/v1/reminders/clinics/{clinicId}/rules` — `Reminders.Read`
 
-Paketten bağımsız okunur. Kayıt yoksa kural kapalı ve varsayılan gündedir. `sendingAvailable` ticari kuralda kliniğin ticari ileti kapısını yansıtır (§2); `marketingGate` kapının durumudur.
+Paketten bağımsız okunur. Kayıt yoksa kural kapalı ve varsayılan gündedir. `sendingAvailable` ticari kuralda kliniğin ticari ileti kapısını yansıtır (§2); `marketingGate` kapının durumudur. `requiredPlanFeature` kuralı açmak ve çalıştırmak için gereken paket özelliğidir (`null`: her pakette); kiracıda açık olup olmadığı `access-state` `planFeatures` satırından okunur (`PLAN_FEATURES_API_CONTRACT.md` §3). Panel kilitli satırı buna göre gösterir, kural adını kendisi eşlemez.
 
 ```json
 { "clinicId": "…",
   "rules": [
-    { "ruleType": "FollowUp", "isEnabled": false, "days": 3, "defaultDays": 3, "minDays": 1, "maxDays": 30, "sendingAvailable": true, "updatedAtUtc": null },
-    { "ruleType": "Debt", "isEnabled": false, "days": 30, "defaultDays": 30, "minDays": 1, "maxDays": 365, "sendingAvailable": true, "updatedAtUtc": null },
-    { "ruleType": "NoReturn", "isEnabled": false, "days": 180, "defaultDays": 180, "minDays": 30, "maxDays": 730, "sendingAvailable": false, "updatedAtUtc": null }
+    { "ruleType": "FollowUp", "isEnabled": false, "days": 3, "defaultDays": 3, "minDays": 1, "maxDays": 30, "sendingAvailable": true, "requiredPlanFeature": null, "updatedAtUtc": null },
+    { "ruleType": "Debt", "isEnabled": false, "days": 30, "defaultDays": 30, "minDays": 1, "maxDays": 365, "sendingAvailable": true, "requiredPlanFeature": null, "updatedAtUtc": null },
+    { "ruleType": "NoReturn", "isEnabled": false, "days": 180, "defaultDays": 180, "minDays": 30, "maxDays": 730, "sendingAvailable": false, "requiredPlanFeature": "AutomatedReminders", "updatedAtUtc": null }
   ],
   "marketingGate": { "isEnabled": false, "declarationText": "…", "declarationVersion": "2026-11-08", "declaredAtUtc": null, "declaredByUserId": null, "updatedAtUtc": null } }
 ```
@@ -73,7 +73,7 @@ Gövde `{ "rules": [ { "ruleType": "Debt", "isEnabled": true, "days": 30 } ] }`.
 
 | Kod | HTTP | Durum |
 |---|---|---|
-| `Subscriptions.FeatureNotInPlan` | 403 | Listede `isEnabled: true` var ve pakette özellik yok (`requiredPlanCode: "Pro"`). Kapatmak ve gün değiştirmek pakete bakmaz |
+| `Subscriptions.FeatureNotInPlan` | 403 | Paket isteyen kural (`requiredPlanFeature` dolu; bugün `NoReturn`) kapalıdan açığa geçiyor ve pakette özellik yok (`feature: "AutomatedReminders"`, `requiredPlanCode: "Pro"`). Hiçbir satır kaydedilmez. Zaten açık kuralı açık göndermek (paket düşünce panelin tüm listeyi kaydetmesi), kapatmak ve gün değiştirmek pakete bakmaz |
 | `Reminders.Rules.Validation.Days` | 400 | Gün sınır dışı |
 | `Validation.FluentValidation` | 400 | Boş liste, bilinmeyen kural, aynı kural iki kez |
 | `Clinics.NotFound` | 404 | Klinik bu kiracıda yok |
@@ -87,8 +87,8 @@ Mevcut `ReminderProcessorService` turuna eklendi (`ReminderProcessorService.Auto
 
 | Konu | Kural |
 |---|---|
-| Çalışma koşulu | Kural açık, klinik ve kiracı aktif, abonelik yazılabilir (`ReadOnly` ve iptalde çalışmaz), pakette özellik var, kiracının e-posta kanalı açık (`TenantReminderSettings` yoksa açık) |
-| Paket düşünce | Kural silinmez, yalnız çalışmaz; yükseltince kaldığı yerden sürer |
+| Çalışma koşulu | Kural açık, klinik ve kiracı aktif, abonelik yazılabilir (`ReadOnly` ve iptalde çalışmaz), kural paket istiyorsa (`NoReturn`) pakette özellik var, kiracının e-posta kanalı açık (`TenantReminderSettings` yoksa açık) |
+| Paket düşünce | `NoReturn` silinmez, yalnız çalışmaz; yükseltince kaldığı yerden sürer. `FollowUp` ve `Debt` her pakette çalışmaya devam eder |
 | Dışlama | `Client.AcceptsReminders` ve `Pet.ReceivesCare` (mevcut tek kural). Dışlanan kayıt günlüğe yazılmaz. Hatırlatma tercihi KVKK Ret ile ve portaldan kapanır |
 | Tekrar engeli | `ReminderDispatchLog` benzersiz anahtarı: `followup:{treatmentId}:{yyyyMMdd}` (kontrol tarihi değişince yeni ileti), `debt:{chargeId}`, `noreturn:{petId}:{yyyyMMdd}` |
 | `FollowUp` | Hayvanın gelecekte planlı randevusu varsa gitmez (randevu hatırlatması yeter) |
@@ -111,7 +111,7 @@ Mevcut `ReminderProcessorService` turuna eklendi (`ReminderProcessorService.Auto
 
 - Domain: `ClinicReminderRuleTests`, `Channel_Policy_Matrix` yeni satırları.
 - Application: `TenantPlanFeatureEvaluatorTests` paket tablosu.
-- Entegrasyon: `AutomatedReminderRulesProcessorTests` (kural başına gönderim, tekrar engeli, tercih, paket, kanal, birikmiş kayıt; kapalı klinik kapısında `NoReturn` gitmez, hatırlatma kapıdan bağımsız, açık kapıda yalnız onaylı sahibe ticari konu satırı, klinik adı ve ret bağlantısıyla tek ileti, retten sonra gitmez), `ClinicReminderRulesEndpointTests` (kapı beyan ister, açma/kapatma denetimi, yetki), `OwnerPortalIntegrationTests` ret bağlantısı (GET ve önizleme durumu değiştirmez, POST onayı kaldırır ve ret zamanını yazar, tekrar ret, bilinmeyen token).
+- Entegrasyon: `AutomatedReminderRulesProcessorTests` (kural başına gönderim, tekrar engeli, tercih, paket: `FollowUp` ve `Debt` Temel ve Temel denemesi dahil her pakette gider, `NoReturn` Temel'de açık kapı ve onayla da gitmez ve kural silinmez, kanal, birikmiş kayıt; kapalı klinik kapısında `NoReturn` gitmez, hatırlatma kapıdan bağımsız, açık kapıda yalnız onaylı sahibe ticari konu satırı, klinik adı ve ret bağlantısıyla tek ileti, retten sonra gitmez), `ClinicReminderRulesEndpointTests` (`requiredPlanFeature`; Temel'de `FollowUp` ve `Debt` açılır, `NoReturn` 403 ve hiçbir satır kaydedilmez; Temel'e düşünce açık `NoReturn` ile kaydetme ve kapatma serbest, yeniden açmak 403; kapı beyan ister, açma/kapatma denetimi, yetki), `OwnerPortalIntegrationTests` ret bağlantısı (GET ve önizleme durumu değiştirmez, POST onayı kaldırır ve ret zamanını yazar, tekrar ret, bilinmeyen token).
 
 ## 7) Bilinen sınırlar
 
