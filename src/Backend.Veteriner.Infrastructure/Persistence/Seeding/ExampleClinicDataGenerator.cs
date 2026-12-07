@@ -1,5 +1,7 @@
 using Backend.Veteriner.Application.Appointments.IntegrationEvents;
 using Backend.Veteriner.Application.Clients.IntegrationEvents;
+using Backend.Veteriner.Application.Clinics.Contracts.Dtos;
+using Backend.Veteriner.Application.Clinics.WorkingHours;
 using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Payments.IntegrationEvents;
 using Backend.Veteriner.Application.Pets.IntegrationEvents;
@@ -238,25 +240,32 @@ public sealed class ExampleClinicDataGenerator : IExampleClinicLoader
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Randevular: son 30 gün + gelecek 7 gün, Pazar kapalı
+    // Randevular: son 30 gün + gelecek 7 gün, kliniğin çalışma saatleri içinde
     // ---------------------------------------------------------------------------------------------
 
     private async Task<List<AppointmentRecord>> WriteAppointmentsAsync(Context ctx, People people, CancellationToken ct)
     {
+        var week = ClinicWorkingHoursDefaults.Effective(
+            await _db.ClinicWorkingHours.AsNoTracking().Where(h => h.TenantId == ctx.TenantId && h.ClinicId == ctx.ClinicId).ToListAsync(ct));
         var records = new List<AppointmentRecord>();
         var pastIndex = 0;
         for (var offset = -PastDays; offset <= FutureDays; offset++)
         {
             var day = ctx.Today.AddDays(offset);
+            var hours = OpenHours(week, day);
             // Yükleme günü her zaman dolu: kullanıcı ilk açılışta Bugün ekranını boş görmesin (ADR-002, 5-10 dk değer);
-            // diğer Pazarlar kapalı.
-            if (day.DayOfWeek == DayOfWeek.Sunday && offset != 0)
+            // diğer kapalı günler boş.
+            if (hours is null && offset != 0)
                 continue;
 
             var count = offset == 0 ? Slots.Length : ctx.Random.Next(0, 3);
             var usedPets = new HashSet<Guid>();
             foreach (var slot in PickSlots(ctx.Random, count))
             {
+                // Açılıştan önce, moladaki ve kapanıştan sonraki saat atlanır (kapalı yükleme gününde saat kısıtı yok).
+                if (hours is not null && !FitsOpenHours(hours, slot, SlotMinutes))
+                    continue;
+
                 var scheduledUtc = ctx.LocalToUtc(day, slot);
                 if (offset == 0 && !PickTodaySlot(ctx, scheduledUtc, records))
                     continue;
@@ -308,6 +317,19 @@ public sealed class ExampleClinicDataGenerator : IExampleClinicLoader
         _ when index % 13 == 12 => AppointmentStatus.NoShow,
         _ => AppointmentStatus.Completed,
     };
+
+    /// <summary>Günün açık saatleri; kapalı günde (ya da saat tanımsızsa) null.</summary>
+    public static ClinicWorkingHourDto? OpenHours(IReadOnlyList<ClinicWorkingHourDto> week, DateOnly day)
+        => week.FirstOrDefault(h => h.DayOfWeek == day.DayOfWeek) is { IsClosed: false, OpensAt: not null, ClosesAt: not null } row ? row : null;
+
+    /// <summary>Randevu açılış–kapanış arasında ve molayla çakışmıyor (randevu oluşturmanın çalışma saati kuralıyla aynı sınırlar).</summary>
+    public static bool FitsOpenHours(ClinicWorkingHourDto hours, TimeOnly start, int durationMinutes)
+    {
+        var end = start.AddMinutes(durationMinutes);
+        if (start < hours.OpensAt || end > hours.ClosesAt || end <= start)
+            return false;
+        return !(hours.BreakStartsAt is { } breakStart && hours.BreakEndsAt is { } breakEnd && start < breakEnd && breakStart < end);
+    }
 
     private static IEnumerable<TimeOnly> PickSlots(Random random, int count)
         => Slots.OrderBy(_ => random.Next()).Take(count).OrderBy(s => s);
