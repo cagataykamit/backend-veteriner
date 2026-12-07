@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Backend.Veteriner.Domain.Shared;
 
 namespace Backend.Veteriner.Domain.Charges;
@@ -14,6 +15,9 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
     public const decimal MaxUnitPrice = 10_000_000m;
     public const int QuantityDecimals = 3;
     public const int UnitPriceDecimals = 2;
+
+    /// <summary>Vade verilirken bugünden en çok bu kadar gün sonrası seçilebilir (M7 K2); daha uzunu taksit planıdır (M9).</summary>
+    public const int MaxDueDateDaysAhead = 365;
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid TenantId { get; private set; }
@@ -75,6 +79,22 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
 
     public bool IsImported => ImportBatchId.HasValue;
 
+    /// <summary>
+    /// Ödeme vadesi (İstanbul takvim günü, M7); <c>null</c> = vadesiz. Yalnızca oluşturma ve <see cref="SetDueDate"/> yazar.
+    /// Vadesi geçmiş borcun tek kuralı <see cref="OverdueOn"/>.
+    /// </summary>
+    public DateOnly? DueDate { get; private set; }
+
+    /// <summary>
+    /// Vadesi geçmiş açık ücret (M7 K3): vade bugünden önce ve açık tutar var; vade günü gecikme sayılmaz.
+    /// Sorgularda bu ifade, bellekte <see cref="IsOverdueOn"/> kullanılır (ikisi aynı kuraldır).
+    /// </summary>
+    public static Expression<Func<Charge, bool>> OverdueOn(DateOnly today)
+        => c => c.DueDate != null && c.DueDate < today && c.Amount > c.AllocatedAmount;
+
+    /// <summary>Bellekteki kayıt için <see cref="OverdueOn"/>.</summary>
+    public bool IsOverdueOn(DateOnly today) => DueDate is { } due && due < today && OutstandingAmount > 0;
+
     private Charge() { }
 
     /// <summary>
@@ -118,7 +138,8 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
         Guid createdByUserId,
         DateTime createdAtUtc,
         Guid? requestId,
-        ChargeTax? tax = null)
+        ChargeTax? tax = null,
+        ChargeDueDate? dueDate = null)
     {
         if (tenantId == Guid.Empty)
             return Invalid("TenantId geçersiz.");
@@ -142,6 +163,13 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
         if (!taxCheck.IsSuccess)
             return Result<Charge>.Failure(taxCheck.Error);
 
+        if (dueDate is { } due)
+        {
+            var dueCheck = ValidateDueDate(due.Date, due.Today);
+            if (!dueCheck.IsSuccess)
+                return Result<Charge>.Failure(dueCheck.Error);
+        }
+
         return Result<Charge>.Success(new Charge
         {
             TenantId = tenantId,
@@ -160,6 +188,7 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
             CreatedByUserId = createdByUserId,
             CreatedAtUtc = NormalizeUtc(createdAtUtc),
             RequestId = requestId,
+            DueDate = dueDate?.Date,
         });
     }
 
@@ -210,6 +239,33 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
         VatRate = newTax.VatRate;
         if (OutstandingAmount > 0)
             FullyPaidAtUtc = null;
+        MutationSequence++;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Vadeyi verir, değiştirir ya da kaldırır (<paramref name="dueDate"/> <c>null</c>; M7). Verirken bugün ≤ vade ≤ bugün +
+    /// <see cref="MaxDueDateDaysAhead"/> ve açık tutar gerekir; kaldırma her zaman serbesttir. Aynı vade değişiklik sayılmaz.
+    /// </summary>
+    public Result SetDueDate(DateOnly? dueDate, DateOnly today)
+    {
+        if (IsVoided)
+            return Result.Failure("Charges.AlreadyVoided", "İptal edilmiş ücrete vade verilemez.");
+
+        if (dueDate == DueDate)
+            return Result.Success();
+
+        if (dueDate is { } due)
+        {
+            if (OutstandingAmount <= 0)
+                return Result.Failure("Charges.DueDateNotOpen", "Ödenmiş ücrete vade verilemez.");
+
+            var dueCheck = ValidateDueDate(due, today);
+            if (!dueCheck.IsSuccess)
+                return dueCheck;
+        }
+
+        DueDate = dueDate;
         MutationSequence++;
         return Result.Success();
     }
@@ -332,6 +388,17 @@ public sealed class Charge : AggregateRoot, IClinicScoped, ITenantOwned
             return InvalidDetails("Tutar sıfıra yuvarlanamaz; miktar ve birim fiyatı kontrol edin.");
 
         return Result<(string Description, decimal Amount)>.Success((text, amount));
+    }
+
+    /// <summary>Vade sınırı için tek yer (oluşturma ve sonradan verme paylaşır; M7 K2).</summary>
+    private static Result ValidateDueDate(DateOnly dueDate, DateOnly today)
+    {
+        if (dueDate < today)
+            return Result.Failure("Charges.DueDateInvalid", "Vade bugünden önce olamaz.");
+        if (dueDate > today.AddDays(MaxDueDateDaysAhead))
+            return Result.Failure("Charges.DueDateInvalid", $"Vade bugünden en çok {MaxDueDateDaysAhead} gün sonrası olabilir.");
+
+        return Result.Success();
     }
 
     private static Result<(string Description, decimal Amount)> InvalidDetails(string message)
