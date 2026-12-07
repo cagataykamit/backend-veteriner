@@ -14,7 +14,8 @@ namespace Backend.Veteriner.Application.Reminders.Rules;
 /// <summary>
 /// Kliniğin otomatik hatırlatıcı kuralı (TIER-003; docs/AUTOMATED_REMINDERS_API_CONTRACT.md). Kayıt yoksa kapalı ve varsayılan gün.
 /// <see cref="SendingAvailable"/> <c>false</c>: ticari ileti kuralı ve kliniğin ticari ileti kapısı kapalı; kural açılsa da e-posta gitmez
-/// (ADR-046). Hatırlatma kurallarında her zaman <c>true</c>.
+/// (ADR-046). Hatırlatma kurallarında her zaman <c>true</c>. <see cref="RequiredPlanFeature"/> kuralı açmak ve çalıştırmak için gereken paket
+/// özelliğidir; <c>null</c> ise kural her pakette açılır (<see cref="ClinicReminderRulePlan"/>).
 /// </summary>
 public sealed record ClinicReminderRuleDto(
     string RuleType,
@@ -24,7 +25,19 @@ public sealed record ClinicReminderRuleDto(
     int MinDays,
     int MaxDays,
     bool SendingAvailable,
+    PlanFeature? RequiredPlanFeature,
     DateTime? UpdatedAtUtc);
+
+/// <summary>
+/// Hangi hatırlatıcı kuralının paket istediği — tek yer. Ticari ileti sayılan kural (bugün <c>NoReturn</c>) Profesyonel ve Kurumsal'dadır
+/// (<see cref="PlanFeature.AutomatedReminders"/>); kontrol ve borç hatırlatması 2026-12-06 kullanıcı kararıyla tüm paketlerde (ADR-035).
+/// Kural kaydında da gönderimde de buradan okunur.
+/// </summary>
+public static class ClinicReminderRulePlan
+{
+    public static PlanFeature? RequiredFeature(ClinicReminderRuleType type)
+        => ClinicReminderRuleDefinition.Of(type).IsMarketing ? PlanFeature.AutomatedReminders : null;
+}
 
 /// <summary>Kurallar ve kliniğin ticari ileti kapısı (ADR-046; <c>NoReturn</c> yalnız kapı açıkken gönderir).</summary>
 public sealed record ClinicReminderRulesDto(Guid ClinicId, IReadOnlyList<ClinicReminderRuleDto> Rules, ClinicMarketingGateDto MarketingGate);
@@ -33,7 +46,10 @@ public sealed record GetClinicReminderRulesQuery(Guid ClinicId) : IRequest<Resul
 
 public sealed record ClinicReminderRuleUpdate(string? RuleType, bool IsEnabled, int Days);
 
-/// <summary>Listede olmayan kural değişmez. Açmak paket ister; kapatmak ve gün değiştirmek paket düşünce de serbesttir.</summary>
+/// <summary>
+/// Listede olmayan kural değişmez. Paket isteyen kuralı kapalıdan açığa geçirmek paket ister (<see cref="ClinicReminderRulePlan"/>); zaten açık
+/// kuralı açık göndermek, kapatmak ve gün değiştirmek paket düşünce de serbesttir.
+/// </summary>
 public sealed record UpdateClinicReminderRulesCommand(Guid ClinicId, IReadOnlyList<ClinicReminderRuleUpdate>? Rules)
     : IRequest<Result<ClinicReminderRulesDto>>, IAuditableRequest
 {
@@ -90,6 +106,7 @@ internal static class ClinicReminderRuleMapping
                         d.MinDays,
                         d.MaxDays,
                         !d.IsMarketing || ClinicMarketingSettings.IsOpen(marketing),
+                        ClinicReminderRulePlan.RequiredFeature(d.Type),
                         row?.UpdatedAtUtc);
                 })
                 .ToArray(),
@@ -158,15 +175,23 @@ public sealed class UpdateClinicReminderRulesCommandHandler : IRequestHandler<Up
             return Result<ClinicReminderRulesDto>.Failure("Auth.Unauthorized.UserContextMissing", "Kullanıcı bağlamı yok.");
 
         var updates = request.Rules!;
-        if (updates.Any(u => u.IsEnabled))
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var rows = (await _rules.ListAsync(new ClinicReminderRulesByClinicSpec(tenantId, request.ClinicId), ct)).ToList();
+
+        // Paket yalnız kapalıdan açığa geçişte aranır: paket düşünce kaydetme, zaten açık ticari kural yüzünden reddedilmez.
+        var featuresToOpen = updates
+            .Where(u => u.IsEnabled)
+            .Select(u => ClinicReminderRuleMapping.TryParse(u.RuleType, out var t) ? t : default)
+            .Where(t => rows.FirstOrDefault(r => r.RuleType == t)?.IsEnabled != true)
+            .Select(ClinicReminderRulePlan.RequiredFeature)
+            .OfType<PlanFeature>()
+            .Distinct();
+        foreach (var feature in featuresToOpen)
         {
-            var planAllows = await _planFeatures.EnsureAllowedAsync(tenantId, PlanFeature.AutomatedReminders, ct);
+            var planAllows = await _planFeatures.EnsureAllowedAsync(tenantId, feature, ct);
             if (!planAllows.IsSuccess)
                 return Result<ClinicReminderRulesDto>.Failure(planAllows.Error);
         }
-
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var rows = (await _rules.ListAsync(new ClinicReminderRulesByClinicSpec(tenantId, request.ClinicId), ct)).ToList();
 
         foreach (var update in updates)
         {

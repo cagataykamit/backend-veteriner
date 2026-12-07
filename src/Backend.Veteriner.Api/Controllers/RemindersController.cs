@@ -82,7 +82,7 @@ public sealed class RemindersController : ControllerBase
         return result.ToActionResult(this);
     }
 
-    /// <summary>Kliniğin otomatik hatırlatıcı kuralları (TIER-003). Paketten bağımsız okunur; açmak paket ister.</summary>
+    /// <summary>Kliniğin otomatik hatırlatıcı kuralları (TIER-003). Paketten bağımsız okunur; ticari ileti kuralını (NoReturn) açmak paket ister.</summary>
     [HttpGet("clinics/{clinicId:guid}/rules")]
     [Authorize(Policy = PermissionCatalog.Reminders.Read)]
     [ProducesResponseType(typeof(ClinicReminderRulesDto), StatusCodes.Status200OK)]

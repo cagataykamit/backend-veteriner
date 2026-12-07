@@ -36,8 +36,9 @@ public sealed class VaccinationScheduleEndpointTests : IClassFixture<CustomWebAp
 
     private static DateOnly Today => OperationDayBounds.ToLocalDate(DateTime.UtcNow);
 
+    /// <summary>2026-12-06 kullanıcı kararı (ADR-035): aşı sihirbazı Temel dahil tüm paketlerde açık.</summary>
     [Fact]
-    public async Task Basic_Should_Read_Schedule_But_Reject_Writing_And_Plan()
+    public async Task Basic_Should_Write_Schedule_And_Get_Plan()
     {
         var ctx = await SeedAsync(SubscriptionPlanCode.Basic);
         var client = ClientFor(ctx);
@@ -47,14 +48,10 @@ public sealed class VaccinationScheduleEndpointTests : IClassFixture<CustomWebAp
         (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").GetArrayLength().Should().Be(0);
 
         var create = await client.PostAsJsonAsync("/api/v1/vaccination-schedule/items", ItemBody(ctx));
-        create.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var problem = await create.Content.ReadFromJsonAsync<JsonElement>();
-        problem.GetProperty("code").GetString().Should().Be("Subscriptions.FeatureNotInPlan");
-        problem.GetProperty("feature").GetString().Should().Be("VaccinationWizard");
-        problem.GetProperty("requiredPlanCode").GetString().Should().Be("Pro");
+        create.StatusCode.Should().Be(HttpStatusCode.OK, await create.Content.ReadAsStringAsync());
 
-        (await client.GetAsync($"/api/v1/vaccination-schedule/pets/{ctx.PetId}/plan")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await client.PostAsync("/api/v1/vaccination-schedule/starter-template", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.GetAsync($"/api/v1/vaccination-schedule/pets/{ctx.PetId}/plan")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.PostAsync("/api/v1/vaccination-schedule/starter-template", null)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

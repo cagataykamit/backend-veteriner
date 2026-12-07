@@ -86,20 +86,72 @@ public sealed class ClinicReminderRulesEndpointTests : IClassFixture<CustomWebAp
         rules["NoReturn"].GetProperty("days").GetInt32().Should().Be(180);
         rules["FollowUp"].GetProperty("sendingAvailable").GetBoolean().Should().BeTrue();
         rules["NoReturn"].GetProperty("sendingAvailable").GetBoolean().Should().BeFalse("kliniğin ticari ileti kapısı varsayılan kapalı (ADR-046)");
+        rules["FollowUp"].GetProperty("requiredPlanFeature").ValueKind.Should().Be(JsonValueKind.Null);
+        rules["Debt"].GetProperty("requiredPlanFeature").ValueKind.Should().Be(JsonValueKind.Null);
+        rules["NoReturn"].GetProperty("requiredPlanFeature").GetString().Should().Be("AutomatedReminders");
     }
 
+    /// <summary>2026-12-06 (ADR-035): kontrol ve borç hatırlatıcısı Temel'de de açılır.</summary>
     [Fact]
-    public async Task Put_Should_Reject_Enabling_On_Basic_With_RequiredPlan()
+    public async Task Put_Should_Enable_FollowUp_And_Debt_On_Basic()
     {
         var (token, clinicId) = await SeedAsync(SubscriptionPlanCode.Basic);
 
-        var response = await SendAsync(HttpMethod.Put, Url(clinicId), token, new { rules = new[] { new { ruleType = "Debt", isEnabled = true, days = 30 } } });
+        var response = await SendAsync(HttpMethod.Put, Url(clinicId), token, new
+        {
+            rules = new[] { new { ruleType = "FollowUp", isEnabled = true, days = 3 }, new { ruleType = "Debt", isEnabled = true, days = 30 } },
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var rules = RulesOf(await response.Content.ReadFromJsonAsync<JsonElement>());
+        rules["FollowUp"].GetProperty("isEnabled").GetBoolean().Should().BeTrue();
+        rules["Debt"].GetProperty("isEnabled").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Put_Should_Reject_Enabling_NoReturn_On_Basic_With_RequiredPlan_And_Save_Nothing()
+    {
+        var (token, clinicId) = await SeedAsync(SubscriptionPlanCode.Basic);
+
+        var response = await SendAsync(HttpMethod.Put, Url(clinicId), token, new
+        {
+            rules = new[] { new { ruleType = "Debt", isEnabled = true, days = 30 }, new { ruleType = "NoReturn", isEnabled = true, days = 180 } },
+        });
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
         json.GetProperty("code").GetString().Should().Be("Subscriptions.FeatureNotInPlan");
         json.GetProperty("requiredPlanCode").GetString().Should().Be("Pro");
         json.GetProperty("feature").GetString().Should().Be("AutomatedReminders");
+        var read = RulesOf(await (await SendAsync(HttpMethod.Get, Url(clinicId), token)).Content.ReadFromJsonAsync<JsonElement>());
+        read["Debt"].GetProperty("isEnabled").GetBoolean().Should().BeFalse();
+    }
+
+    /// <summary>Paket düşünce açık kalan NoReturn kaydetmeyi engellemez: liste olduğu gibi gönderilir, kapatmak da serbesttir.</summary>
+    [Fact]
+    public async Task Put_After_Downgrade_Should_Accept_Already_Enabled_NoReturn_And_Allow_Closing_It()
+    {
+        var (token, clinicId) = await SeedAsync(SubscriptionPlanCode.Pro);
+        (await SendAsync(HttpMethod.Put, Url(clinicId), token, new { rules = new[] { new { ruleType = "NoReturn", isEnabled = true, days = 180 } } }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantId = await db.Clinics.Where(c => c.Id == clinicId).Select(c => c.TenantId).SingleAsync();
+            (await db.TenantSubscriptions.SingleAsync(s => s.TenantId == tenantId)).ApplyScheduledDowngrade(SubscriptionPlanCode.Basic, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
+        var keep = await SendAsync(HttpMethod.Put, Url(clinicId), token, new
+        {
+            rules = new[] { new { ruleType = "FollowUp", isEnabled = true, days = 5 }, new { ruleType = "NoReturn", isEnabled = true, days = 200 } },
+        });
+        keep.StatusCode.Should().Be(HttpStatusCode.OK, await keep.Content.ReadAsStringAsync());
+
+        var close = await SendAsync(HttpMethod.Put, Url(clinicId), token, new { rules = new[] { new { ruleType = "NoReturn", isEnabled = false, days = 200 } } });
+        close.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SendAsync(HttpMethod.Put, Url(clinicId), token, new { rules = new[] { new { ruleType = "NoReturn", isEnabled = true, days = 200 } } }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden, "kapalıdan açığa geçiş paket ister");
     }
 
     [Fact]
