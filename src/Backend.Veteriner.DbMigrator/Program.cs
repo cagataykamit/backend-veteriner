@@ -740,6 +740,8 @@ static void PrintHelp()
           seed-demo-clinic --tenant <guid> [--ai-credits 2000] [--portal-email <adres>] — Tanıtım kliniği: kiracının kliniğini
                                             kurgusal veriyle her ekranı dolu olacak biçimde doldurur (DemoClinicSeeder; tekrar çalıştırılabilir:
                                             örnek veriyi silip bugüne göre yeniden üretir). Paketi Kurumsal yapar, yapay zekâyı açar, iç hesap işaretler.
+                                            Takvim: ±14 gün, iki tanıtım hekimi (yoksa giriş yapılamayan hesap açılır). Gelişler yalnız klinik
+                                            açıkken yazılır; gece sıfırlaması (öneri 00:05) günü planlı randevularla başlatır.
                                             --portal-email: portal vitrini — verilen e-postanın portal hesabını (yoksa parolasız açar, ikinci
                                             hesap açmaz) örnek müşteri Ayşe Yılmaz'a (Karamel, Pamuk) bağlar; giriş e-posta koduyla ya da
                                             "Parolamı unuttum" ile, sözleşmeler ilk girişte kabul edilir. Yalnız iç hesap işaretli kiracıda

@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using Backend.Veteriner.Application.Appointments.IntegrationEvents;
+using Backend.Veteriner.Application.Clients.IntegrationEvents;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Payments.IntegrationEvents;
+using Backend.Veteriner.Application.Pets.IntegrationEvents;
 using Backend.Veteriner.Application.Tenants.ExampleClinic;
 using Backend.Veteriner.Domain.Administrations;
 using Backend.Veteriner.Domain.Ai;
@@ -44,8 +46,8 @@ namespace Backend.Veteriner.Infrastructure.Persistence.Seeding;
 /// (DbMigrator <c>seed-demo-clinic</c>). Gerçek kişi verisi yoktur. Tekrar çalıştırılabilir: önce Örnek Klinik verisi ve ona
 /// bağlı her kayıt temizlenir (<see cref="IExampleClinicCleaner"/>), sonra bugüne göre yeniden üretilir
 /// (<see cref="IExampleClinicLoader"/>) ve Örnek Klinik'in kapsamadığı ekranlar (yatış, reçete, lab/görüntü eklentileri,
-/// kontrollü ilaç defteri, satış, bugünkü gelişler, online talep, hatırlatma günlüğü, portal vitrini) eklenir. Klinik düzeyindeki
-/// ayarlar (paket, yapay zekâ, e-belge mükellef ayarı, web sitesi) yoksa kurulur, varsa korunur.
+/// kontrollü ilaç defteri, satış, randevu takvimi, bugünkü gelişler, online talep, hatırlatma günlüğü, portal vitrini) eklenir.
+/// Klinik düzeyindeki ayarlar (paket, yapay zekâ, e-belge mükellef ayarı, web sitesi, tanıtım hekimleri) yoksa kurulur, varsa korunur.
 /// <para>Tek işlemde çalışır; dosya içeriği diske işlem dışında yazılır (geri alınırsa sahipsiz dosyayı bakım işi siler).</para>
 /// </summary>
 public sealed partial class DemoClinicSeeder
@@ -67,6 +69,9 @@ public sealed partial class DemoClinicSeeder
     private readonly IPaymentIntegrationEventOutbox _paymentEvents;
     private readonly IAppointmentIntegrationEventOutbox _appointmentEvents;
     private readonly IAppointmentProjectionSnapshotFactory _appointmentSnapshots;
+    private readonly IClientIntegrationEventOutbox _clientEvents;
+    private readonly IPetIntegrationEventOutbox _petEvents;
+    private readonly IPasswordHasher _passwordHasher;
     private readonly ILogger<DemoClinicSeeder> _logger;
 
     public DemoClinicSeeder(
@@ -78,6 +83,9 @@ public sealed partial class DemoClinicSeeder
         IPaymentIntegrationEventOutbox paymentEvents,
         IAppointmentIntegrationEventOutbox appointmentEvents,
         IAppointmentProjectionSnapshotFactory appointmentSnapshots,
+        IClientIntegrationEventOutbox clientEvents,
+        IPetIntegrationEventOutbox petEvents,
+        IPasswordHasher passwordHasher,
         ILogger<DemoClinicSeeder> logger)
     {
         _db = db;
@@ -88,6 +96,9 @@ public sealed partial class DemoClinicSeeder
         _paymentEvents = paymentEvents;
         _appointmentEvents = appointmentEvents;
         _appointmentSnapshots = appointmentSnapshots;
+        _clientEvents = clientEvents;
+        _petEvents = petEvents;
+        _passwordHasher = passwordHasher;
         _logger = logger;
     }
 
@@ -139,8 +150,13 @@ public sealed partial class DemoClinicSeeder
         report.Add($"Örnek klinik: {loaded.Clients} müşteri, {loaded.Pets} hasta, {loaded.Appointments} randevu, {loaded.Examinations} muayene, {loaded.Payments} ödeme.");
 
         var ctx = await ContextAsync(tenant, clinic, userId, ct);
+        var patients = await WriteCalendarPatientsAsync(ctx, ct);
+        ctx = patients.Ctx;
+        report.Add(patients.Line);
         report.Add(await EnsureInternalAsync(tenant, ct));
         report.Add(await EnsureClinicProfileAsync(ctx, ct));
+        var veterinarians = await EnsureDemoVeterinariansAsync(ctx, ct);
+        report.Add(veterinarians.Line);
         report.Add(await EnsurePremiumPlanAsync(ctx, ct));
         report.Add(await EnsureAiAsync(ctx, aiCredits, ct));
         report.Add(await EnsureEDocumentSetupAsync(ctx, ct));
@@ -152,6 +168,7 @@ public sealed partial class DemoClinicSeeder
         report.Add(await WriteVaccineAdministrationsAsync(ctx, ct));
         report.Add(await WriteSaleAsync(ctx, ct));
         report.Add(await WriteExpensesAsync(ctx, ct));
+        report.Add(await WriteCalendarAsync(ctx, veterinarians.VeterinarianIds, ct));
         report.Add(await WriteTodayVisitsAsync(ctx, ct));
         report.Add(await WriteAppointmentRequestsAsync(ctx, ct));
         report.Add(await WriteReminderLogsAsync(ctx, ct));
@@ -847,20 +864,36 @@ public sealed partial class DemoClinicSeeder
         return $"Gider: {written} örnek gider (kira, maaş, malzeme; geçen ay ve bu ay).";
     }
 
-    /// <summary>Bugün ekranı: erken gelen randevulu hasta bekliyor, randevusuz acil hasta muayenede.</summary>
+    /// <summary>Gelişler en erken açılıştan bu kadar sonra yazılır (acil hasta açılıştan önce gelmiş görünmesin).</summary>
+    private static readonly TimeSpan TodayVisitsAfterOpening = TimeSpan.FromMinutes(30);
+
+    /// <summary>Erken gelen hasta randevusuna en çok bu kadar kala gelmiş olur.</summary>
+    private static readonly TimeSpan EarlyArrivalWindow = TimeSpan.FromMinutes(45);
+
+    /// <summary>
+    /// Bugün ekranı: erken gelen randevulu hasta bekliyor, randevusuz acil hasta muayenede. Gelişler şu anki saate göre kurulur;
+    /// bu yüzden yalnız klinik açıkken (açılıştan 30 dk sonra – kapanış) yazılır. Gece ya da kapalı günde çalışan sıfırlama açık
+    /// geliş bırakmaz: aksi halde "Klinikte" paneli gün boyu "Bekliyor 9 sa" gibi bayat süreler gösterir; gün planlı
+    /// randevularla başlar, gelişler sunumda "Geldi" ile kaydedilir.
+    /// </summary>
     private async Task<string> WriteTodayVisitsAsync(Ctx ctx, CancellationToken ct)
     {
-        var dayEnd = OperationDayBounds.ForLocalDate(ctx.Today).DayStartUtc.AddDays(1);
+        var hours = ExampleClinicDataGenerator.OpenHours(await ClinicWeekAsync(ctx, ct), ctx.Today);
+        var nowLocal = TimeOnly.FromDateTime(OperationDayBounds.ToLocal(ctx.NowUtc));
+        if (hours is null || nowLocal < hours.OpensAt!.Value.Add(TodayVisitsAfterOpening) || nowLocal >= hours.ClosesAt!.Value)
+            return "Bugün: klinik şu an kapalı; açık geliş yazılmadı (Klinikte paneli boş, gün planlı randevularla başlar).";
+
         // Acil hasta zaten muayenede; bir hastanın aynı anda tek açık gelişi olur (UX_Visits_TenantId_PetId_Active).
         var walkInPetId = ctx.Pet("Rocky").Id;
+        var arrivalLimit = ctx.NowUtc.Add(EarlyArrivalWindow);
         var upcoming = await _db.Appointments
-            .Where(a => a.ClinicId == ctx.Clinic.Id && a.Status == AppointmentStatus.Scheduled && a.ScheduledAtUtc > ctx.NowUtc && a.ScheduledAtUtc < dayEnd
+            .Where(a => a.ClinicId == ctx.Clinic.Id && a.Status == AppointmentStatus.Scheduled && a.ScheduledAtUtc > ctx.NowUtc && a.ScheduledAtUtc <= arrivalLimit
                 && a.PetId != walkInPetId)
             .OrderBy(a => a.ScheduledAtUtc).FirstOrDefaultAsync(ct);
         var count = 0;
         if (upcoming is not null && ctx.Pets.Any(p => p.Id == upcoming.PetId))
         {
-            _db.Visits.Add(new Visit(ctx.TenantId, ctx.Clinic.Id, upcoming.PetId, upcoming.Id, ctx.UserId, ctx.UserId,
+            _db.Visits.Add(new Visit(ctx.TenantId, ctx.Clinic.Id, upcoming.PetId, upcoming.Id, upcoming.VeterinarianUserId ?? ctx.UserId, ctx.UserId,
                 ctx.NowUtc.AddMinutes(-12), arrivalReason: "Randevusundan erken geldi."));
             count++;
         }
