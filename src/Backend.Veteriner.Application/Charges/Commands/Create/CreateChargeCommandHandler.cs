@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Charges.Specs;
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Examinations.Specs;
 using Backend.Veteriner.Application.Pets.Specs;
 using Backend.Veteriner.Application.Tenants.Specs;
@@ -168,6 +169,7 @@ public sealed class CreateChargeCommandHandler : IRequestHandler<CreateChargeCom
             petId = pet.Id;
         }
 
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var created = Charge.Create(
             tenantId,
             clinicId,
@@ -179,9 +181,10 @@ public sealed class CreateChargeCommandHandler : IRequestHandler<CreateChargeCom
             request.Quantity,
             request.UnitPrice,
             userId,
-            _timeProvider.GetUtcNow().UtcDateTime,
+            utcNow,
             request.RequestId,
-            request.Tax?.ToDomain());
+            request.Tax?.ToDomain(),
+            request.DueDate is { } dueDate ? new ChargeDueDate(dueDate, OperationDayBounds.ToLocalDate(utcNow)) : null);
         if (!created.IsSuccess)
             return Result<ChargeCreateResultDto>.Failure(created.Error);
 

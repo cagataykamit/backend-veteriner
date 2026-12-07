@@ -27,5 +27,6 @@ internal static class ChargeMappings
             c.LineKind,
             c.VatRate,
             c.IsImported,
-            c.EDocumentId);
+            c.EDocumentId,
+            c.DueDate);
 }
