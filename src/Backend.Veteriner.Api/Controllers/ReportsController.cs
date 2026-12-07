@@ -16,6 +16,7 @@ using Backend.Veteriner.Application.Reports.OutstandingBalances;
 using Backend.Veteriner.Application.Reports.OutstandingBalances.Contracts.Dtos;
 using Backend.Veteriner.Application.Reports.OutstandingBalances.Queries.ExportOutstandingBalancesReport;
 using Backend.Veteriner.Application.Reports.OutstandingBalances.Queries.GetOutstandingBalancesReport;
+using Backend.Veteriner.Application.Reports.OverdueCharges;
 using Backend.Veteriner.Application.Reports.Registers;
 using Backend.Veteriner.Application.Reports.Registers.ControlledSubstances;
 using Backend.Veteriner.Application.Reports.Registers.Examinations;
@@ -639,6 +640,92 @@ public sealed class ReportsController : ControllerBase
 
         var v = result.Value!;
         return File(v.Content, ReportFileContentTypes.Pdf, v.FileDownloadName);
+    }
+
+    /// <summary>
+    /// Vadesi geçen borçlar (M7, sayfalı): müşteri bazlı, anlık durum (tarih parametresi yok). En eski vadeye göre sıralı; yetki ve
+    /// klinik kapsamı borç raporuyla aynıdır.
+    /// </summary>
+    [HttpGet("overdue-charges")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [ProducesResponseType(typeof(OverdueChargesReportResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetOverdueChargesReport(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] int? minDaysOverdue = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = OverdueChargesReportConstants.DefaultPageSize,
+        CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new GetOverdueChargesReportQuery(clinicId, minDaysOverdue, search, page, pageSize), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Vadesi geçen borçlar CSV (UTF-8 BOM, <c>;</c>). Filtre ve sıralama JSON ile aynı; sayfa yok.</summary>
+    [HttpGet("overdue-charges/export")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportOverdueChargesReport(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] int? minDaysOverdue = null,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+        => ExportOverdueChargesAsync(clinicId, minDaysOverdue, search, RegisterExportFormat.Csv, ReportFileContentTypes.CsvUtf8, ct);
+
+    /// <summary>Vadesi geçen borçlar Excel. Filtreler CSV ile aynı; sayfa yok.</summary>
+    [HttpGet("overdue-charges/export-xlsx")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportOverdueChargesReportXlsx(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] int? minDaysOverdue = null,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+        => ExportOverdueChargesAsync(clinicId, minDaysOverdue, search, RegisterExportFormat.Xlsx, ReportFileContentTypes.Xlsx, ct);
+
+    /// <summary>Vadesi geçen borçlar PDF (REPORT-007). Filtreler CSV ile aynı; sayfa yok.</summary>
+    [HttpGet("overdue-charges/export-pdf")]
+    [Authorize(Policy = AuthorizationPolicyNames.FinanceReports)]
+    [Authorize(Policy = PermissionCatalog.Charges.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportOverdueChargesReportPdf(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] int? minDaysOverdue = null,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+        => ExportOverdueChargesAsync(clinicId, minDaysOverdue, search, RegisterExportFormat.Pdf, ReportFileContentTypes.Pdf, ct);
+
+    private async Task<IActionResult> ExportOverdueChargesAsync(
+        Guid? clinicId,
+        int? minDaysOverdue,
+        string? search,
+        RegisterExportFormat format,
+        string contentType,
+        CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new ExportOverdueChargesReportQuery(clinicId, minDaysOverdue, search, format), ct);
+        if (!result.IsSuccess)
+            return result.ToActionResult(this);
+
+        var v = result.Value!;
+        return File(v.Content, contentType, v.FileDownloadName);
     }
 
     /// <summary>

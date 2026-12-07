@@ -64,6 +64,7 @@ using Backend.Veteriner.Application.Dashboard.ReadModels;
 using Backend.Veteriner.Infrastructure.Persistence.Repositories.Reports;
 using Backend.Veteriner.Application.Reports.Appointments;
 using Backend.Veteriner.Application.Reports.OutstandingBalances;
+using Backend.Veteriner.Application.Reports.OverdueCharges;
 using Backend.Veteriner.Application.Reports.DailyTransactions;
 using Backend.Veteriner.Application.Reports.Performance.Breakdowns;
 using Backend.Veteriner.Application.Reports.Registers;
@@ -224,6 +225,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentPetCountReader, PaymentPetCountReader>();
         services.AddScoped<IAppointmentsReportStatusBreakdownReader, AppointmentsReportStatusBreakdownReader>();
         services.AddScoped<IOutstandingBalancesReportReader, OutstandingBalancesReportReader>();
+        services.AddScoped<IOverdueChargesReportReader, OverdueChargesReportReader>();
         services.AddScoped<DailyTransactionsReader>();
         services.AddScoped<IDailyTransactionsReader>(sp => sp.GetRequiredService<DailyTransactionsReader>());
         services.AddScoped<ICashEventsReader>(sp => sp.GetRequiredService<DailyTransactionsReader>());
