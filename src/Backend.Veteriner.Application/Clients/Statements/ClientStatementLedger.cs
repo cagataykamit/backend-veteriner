@@ -13,7 +13,8 @@ internal sealed record ClientStatementEntry(
     string Description,
     string? PetName,
     decimal Amount,
-    bool IsImported);
+    bool IsImported,
+    DateOnly? DueDate = null);
 
 /// <summary>Açılış, dönem satırları (yürüyen bakiyeli) ve kapanış.</summary>
 internal sealed record ClientStatementLedgerResult(
@@ -46,7 +47,7 @@ internal static class ClientStatementLedger
         {
             entries.Add(new ClientStatementEntry(
                 charge.Id, ClientStatementLineKind.Charge, charge.CreatedAtUtc, charge.Description,
-                charge.PetId is { } petId ? petNames.GetValueOrDefault(petId) : null, charge.Amount, charge.IsImported));
+                charge.PetId is { } petId ? petNames.GetValueOrDefault(petId) : null, charge.Amount, charge.IsImported, charge.DueDate));
         }
 
         foreach (var payment in payments.Where(p => !p.IsVoided && IsStatementCurrency(p.Currency)))
@@ -100,7 +101,7 @@ internal static class ClientStatementLedger
             var isDebit = IsDebit(entry.Kind);
             lines.Add(new ClientStatementLineDto(
                 entry.ReferenceId, entry.Kind, entry.OccurredAtUtc, entry.Description, entry.PetName,
-                isDebit ? entry.Amount : 0m, isDebit ? 0m : entry.Amount, balance, entry.IsImported));
+                isDebit ? entry.Amount : 0m, isDebit ? 0m : entry.Amount, balance, entry.IsImported, entry.DueDate));
         }
 
         return new ClientStatementLedgerResult(opening, lines.Sum(l => l.Debit), lines.Sum(l => l.Credit), balance, lines);

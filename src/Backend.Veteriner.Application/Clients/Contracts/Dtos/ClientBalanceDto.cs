@@ -6,6 +6,7 @@ namespace Backend.Veteriner.Application.Clients.Contracts.Dtos;
 /// GET /clients/{id}/balance. Ücret toplamı, tahsis edilen ve açık kalan ayrıdır; bağlanmamış (eski) ödemeler
 /// <see cref="UnallocatedPayments"/> altında ayrı satırdır ve açık tutardan düşülmez. Yalnızca TRY.
 /// <see cref="CreditBalance"/>: açık müşteri kredilerinin kalanı (FIN-005 K9); açık tutardan düşülmez, net alanı yoktur.
+/// <see cref="OverdueAmount"/> ve <see cref="OldestOverdueDueDate"/>: vadesi geçmiş açık ücretler (M7, <see cref="Domain.Charges.Charge.OverdueOn"/>).
 /// </summary>
 public sealed record ClientBalanceDto(
     Guid ClientId,
@@ -19,7 +20,9 @@ public sealed record ClientBalanceDto(
     IReadOnlyList<ClientBalancePetDto> Pets,
     ClientBalanceUnallocatedPaymentsDto UnallocatedPayments,
     decimal CreditBalance = 0m,
-    int OpenCreditCount = 0);
+    int OpenCreditCount = 0,
+    decimal OverdueAmount = 0m,
+    DateOnly? OldestOverdueDueDate = null);
 
 public sealed record ClientBalancePetDto(
     Guid? PetId,
@@ -42,7 +45,8 @@ public sealed record ClientBalanceChargeDto(
     decimal AllocatedAmount,
     decimal OutstandingAmount,
     DateTime CreatedAtUtc,
-    bool IsImported = false);
+    bool IsImported = false,
+    DateOnly? DueDate = null);
 
 public sealed record ClientBalanceUnallocatedPaymentsDto(
     decimal TotalAmount,

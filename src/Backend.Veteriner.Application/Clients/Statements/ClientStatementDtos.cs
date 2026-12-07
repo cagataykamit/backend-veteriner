@@ -43,6 +43,7 @@ public sealed record ClientStatementDto(
 /// <param name="Credit">Alacak tutarı (tahsilat, kredi); diğerlerinde 0.</param>
 /// <param name="Balance">Bu satırdan sonraki yürüyen bakiye.</param>
 /// <param name="IsImported">Eski programdan devreden ücret ya da alacak.</param>
+/// <param name="DueDate">Ücretin ödeme vadesi (M7); diğer türlerde ve vadesiz ücrette null.</param>
 public sealed record ClientStatementLineDto(
     Guid ReferenceId,
     ClientStatementLineKind Kind,
@@ -52,7 +53,8 @@ public sealed record ClientStatementLineDto(
     decimal Debit,
     decimal Credit,
     decimal Balance,
-    bool IsImported);
+    bool IsImported,
+    DateOnly? DueDate = null);
 
 /// <summary>Eski programdan aktarılan hesap hareketleri (ADR-048 T4): yalnız bilgi, bakiyeye katılmaz. Tüm dönemlerin özeti.</summary>
 public sealed record ClientStatementLegacyEntriesDto(

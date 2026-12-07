@@ -163,6 +163,8 @@ internal static class ClientStatementPdfWriter
         foreach (var line in statement.Lines)
         {
             var description = line.PetName is { Length: > 0 } pet ? $"{line.Description} · {pet}" : line.Description;
+            if (line.DueDate is { } due)
+                description += $" · Vade {Day(due)}";
             AddRow(
                 table,
                 Day(OperationDayBounds.ToLocalDate(line.OccurredAtUtc)),
