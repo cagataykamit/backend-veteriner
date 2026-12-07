@@ -46,4 +46,12 @@ public sealed class LogoutCommandHandlerTests
         _repo.Verify(r => r.RevokeAsync(It.IsAny<RefreshToken>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
         _repo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public void AuditTarget_Should_Not_Contain_Raw_Token()
+    {
+        IAuditableRequest auditable = new LogoutCommand("raw-refresh-token");
+
+        auditable.AuditTarget.Should().NotContain("raw-refresh-token");
+    }
 }

@@ -7,5 +7,6 @@ public sealed record LogoutCommand(string RefreshToken)
     : IRequest<Unit>, IAuditableRequest
 {
     string IAuditableRequest.AuditAction => "Session.Logout";
-    string IAuditableRequest.AuditTarget => $"RefreshToken={RefreshToken}";
+    // Jeton denetim kaydına yazılmaz (gövdede de maskelenir); parola sıfırlama komutlarıyla aynı biçim.
+    string IAuditableRequest.AuditTarget => "RefreshToken=***";
 }
