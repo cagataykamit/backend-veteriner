@@ -1,6 +1,8 @@
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.OwnerPortal.MarketingOptOut;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Domain.Appointments;
+using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.OwnerPortal;
 using Backend.Veteriner.Domain.Reminders;
@@ -111,8 +113,8 @@ public sealed partial class ReminderProcessorService
     }
 
     /// <summary>
-    /// Ödenmemiş ücretin üzerinden N gün geçen müşteri; müşteri başına yalnız en eski ücret aday olur, hatırlatma o ücret ödenene kadar
-    /// yinelenmez. Bağlanmamış ödemesi ya da açık kredisi olan müşteri (mutabakat kliniktedir) ve ücreti vefat eden hayvana ait kayıt dışlanır.
+    /// Ödenmemiş ücreti gecikmiş müşteri: vadeli ücret vadesi geçince (<see cref="Charge.OverdueOn"/>, M7), vadesiz ücret oluşturmadan N gün
+    /// sonra aday olur. Müşteri başına yalnız en eski aday ücrete ileti gider ve o ücret ödenene kadar (vade uzatılsa da) yinelenmez. Bağlanmamış ödemesi ya da açık kredisi olan müşteri (mutabakat kliniktedir) ve ücreti vefat eden hayvana ait kayıt dışlanır.
     /// İçe aktarılan devir bakiyesi, partinin hatırlatmaları serbest bırakılana kadar aday olmaz (ADR-019 K3, ADR-048 T3).
     /// </summary>
     private async Task ProcessDebtRuleAsync(
@@ -129,17 +131,22 @@ public sealed partial class ReminderProcessorService
         var clinicId = rule.ClinicId;
         var dueCutoffUtc = nowUtc.AddDays(-rule.Days);
         var floorUtc = enabledAtUtc.AddDays(-rule.Days);
+        var today = OperationDayBounds.ToLocalDate(nowUtc);
+        var enabledOn = OperationDayBounds.ToLocalDate(enabledAtUtc);
         var eligiblePetIds = ReminderCandidates.EligiblePetIds(_db, tenantId);
         var acceptingClientIds = _db.Clients.Where(c => c.TenantId == tenantId).Where(Client.AcceptsReminders).Select(c => c.Id);
 
-        var inWindow = _db.Charges.Where(c => c.TenantId == tenantId
+        var open = _db.Charges.Where(c => c.TenantId == tenantId
             && c.ClinicId == clinicId
             && c.VoidedAtUtc == null
             && c.Amount > c.AllocatedAmount
-            && c.CreatedAtUtc <= dueCutoffUtc
-            && c.CreatedAtUtc >= floorUtc
             && (c.ImportBatchId == null
                 || _db.ImportBatches.Any(b => b.Id == c.ImportBatchId && b.RemindersReleasedAtUtc != null)));
+
+        // Vadesiz ücret oluşturmadan N gün sonra, vadeli ücret vadesi geçince (vadesi kural açılmadan önce olan birikmiş sayılır).
+        var inWindow = open
+            .Where(c => c.DueDate == null && c.CreatedAtUtc <= dueCutoffUtc && c.CreatedAtUtc >= floorUtc)
+            .Concat(open.Where(Charge.OverdueOn(today)).Where(c => c.DueDate >= enabledOn));
 
         var candidates = await inWindow
             .AsNoTracking()
@@ -162,7 +169,7 @@ public sealed partial class ReminderProcessorService
                     && l.SourceEntityType == ReminderSourceEntityType.Charge
                     && l.SourceEntityId == c.Id))
             .OrderBy(c => c.CreatedAtUtc)
-            .Select(c => new { c.Id, c.ClientId, c.CreatedAtUtc })
+            .Select(c => new { c.Id, c.ClientId, c.CreatedAtUtc, c.DueDate })
             .Take(batchSize)
             .ToListAsync(ct);
 
@@ -175,6 +182,10 @@ public sealed partial class ReminderProcessorService
                 .FirstOrDefaultAsync(ct);
             var recipientName = string.IsNullOrWhiteSpace(client?.FullName) ? "Müşterimiz" : client!.FullName.Trim();
             var clinicName = await LoadClinicNameAsync(tenantId, clinicId, ct);
+            var (scheduledForUtc, reminderDueAtUtc) = candidate.DueDate is { } due
+                ? OperationDayBounds.ForLocalDate(due)
+                : (candidate.CreatedAtUtc, candidate.CreatedAtUtc.AddDays(rule.Days));
+            var dueText = candidate.DueDate is { } dueDate ? $" {dueDate:dd.MM.yyyy} vadeli" : string.Empty;
             var log = new ReminderDispatchLog(
                 tenantId,
                 clinicId,
@@ -183,8 +194,8 @@ public sealed partial class ReminderProcessorService
                 candidate.Id,
                 client?.Email?.Trim().ToLowerInvariant() ?? string.Empty,
                 recipientName,
-                candidate.CreatedAtUtc,
-                candidate.CreatedAtUtc.AddDays(rule.Days),
+                scheduledForUtc,
+                reminderDueAtUtc,
                 ReminderDispatchStatus.Pending,
                 $"debt:{candidate.Id:D}",
                 nowUtc);
@@ -192,7 +203,7 @@ public sealed partial class ReminderProcessorService
             await EnqueueAutomatedEmailAsync(
                 log,
                 "Ödeme hatırlatması",
-                $"Sayın {recipientName},\n{clinicName} kliniğindeki hesabınızda ödenmemiş bakiye görünüyor. Ayrıntı için kliniğinizle görüşebilirsiniz. Ödemenizi yaptıysanız bu iletiyi dikkate almayın.{OptOutFooter}",
+                $"Sayın {recipientName},\n{clinicName} kliniğindeki hesabınızda{dueText} ödenmemiş bakiye görünüyor. Ayrıntı için kliniğinizle görüşebilirsiniz. Ödemenizi yaptıysanız bu iletiyi dikkate almayın.{OptOutFooter}",
                 dailyBudget,
                 ct);
         }

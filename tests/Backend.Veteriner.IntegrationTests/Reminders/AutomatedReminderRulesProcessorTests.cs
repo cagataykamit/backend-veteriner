@@ -1,4 +1,5 @@
 using Backend.IntegrationTests.Infrastructure;
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.OwnerPortal.MarketingOptOut;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Domain.Appointments;
@@ -236,6 +237,50 @@ public sealed class AutomatedReminderRulesProcessorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Debt_With_Due_Date_Should_Wait_For_Due_Date_Instead_Of_N_Days_And_Mention_It()
+    {
+        var s = await SeedAsync();
+        var today = OperationDayBounds.ToLocalDate(DateTime.UtcNow);
+        var charge = await AddChargeAsync(s, DateTime.UtcNow.AddDays(-40));
+        await SetDueDateAsync(s, charge, today);
+        await EnableRuleAsync(s, ClinicReminderRuleType.Debt, 30, DateTime.UtcNow.AddDays(-5));
+
+        await s.Service.ProcessOnceAsync(CancellationToken.None);
+        _email.Enqueued.Should().BeEmpty("vade günü gecikme sayılmaz; vadeli ücrette N gün kuralı uygulanmaz");
+
+        var dueDate = today.AddDays(-1);
+        await SetDueDateAsync(s, charge, dueDate);
+        await s.Service.ProcessOnceAsync(CancellationToken.None);
+        await s.Service.ProcessOnceAsync(CancellationToken.None);
+
+        var sent = _email.Enqueued.Should().ContainSingle().Subject;
+        sent.Body.Should().Contain($"{dueDate:dd.MM.yyyy} vadeli ödenmemiş bakiye").And.NotContain("1500").And.NotContain("1.500");
+        var log = await s.Db.ReminderDispatchLogs.AsNoTracking().SingleAsync();
+        log.SourceEntityId.Should().Be(charge.Id);
+        log.ScheduledForUtc.Should().Be(OperationDayBounds.ForLocalDate(dueDate).DayStartUtc);
+    }
+
+    [Fact]
+    public async Task Debt_With_Due_Date_Should_Go_Before_N_Days_And_Skip_Due_Dates_Before_Rule_Enabled()
+    {
+        var s = await SeedAsync();
+        var today = OperationDayBounds.ToLocalDate(DateTime.UtcNow);
+        var backlog = await AddChargeAsync(s, DateTime.UtcNow.AddDays(-20));
+        await SetDueDateAsync(s, backlog, today.AddDays(-10));
+        await EnableRuleAsync(s, ClinicReminderRuleType.Debt, 30, DateTime.UtcNow.AddDays(-5));
+
+        await s.Service.ProcessOnceAsync(CancellationToken.None);
+        _email.Enqueued.Should().BeEmpty("vadesi kural açılmadan önce geçen borç birikmiş sayılır");
+
+        var recent = await AddChargeAsync(s, DateTime.UtcNow.AddDays(-3));
+        await SetDueDateAsync(s, recent, today.AddDays(-1));
+        await s.Service.ProcessOnceAsync(CancellationToken.None);
+
+        _email.Enqueued.Should().ContainSingle("vadeli ücret, N gün dolmadan vadesi geçince aday olur");
+        (await s.Db.ReminderDispatchLogs.AsNoTracking().SingleAsync()).SourceEntityId.Should().Be(recent.Id);
+    }
+
+    [Fact]
     public async Task Debt_Should_Not_Message_Backlog_When_Rule_Just_Enabled()
     {
         var s = await SeedAsync();
@@ -384,6 +429,13 @@ public sealed class AutomatedReminderRulesProcessorTests : IAsyncLifetime
 
         _email.Enqueued.Should().BeEmpty();
     }
+    /// <summary>Geçmiş vade domain'de verilemez (M7 K2); gecikmiş borç kurmak için sütun doğrudan yazılır.</summary>
+    private static async Task SetDueDateAsync(Seeded s, Charge charge, DateOnly dueDate)
+    {
+        s.Db.Entry(charge).Property(c => c.DueDate).CurrentValue = dueDate;
+        await s.Db.SaveChangesAsync();
+    }
+
     private async Task<AppDbContext> CreateDbContextAsync()
     {
         var commandDbName = IntegrationTestDatabaseNames.WithRunId($"{CommandDatabasePrefix}{Guid.NewGuid():N}");
