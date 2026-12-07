@@ -15,6 +15,7 @@ public sealed record CreateChargeLineDto(string? Description, decimal Quantity, 
 /// POST /api/v1/charges/batch (ADR-056 K2, süreç denetimi 30): aynı müşteri, hasta, geliş ve muayene için birden çok ücret satırı tek istekte.
 /// Her satır <see cref="CreateChargeCommand"/> ile yazılır (ücret kuralları tek yerde); satırlar tek transaction'dadır, biri geçersizse
 /// hiçbiri kalmaz. <see cref="RequestId"/> zorunludur: satırın ücret requestId'si ondan ve satır sırasından türetilir, tekrar aynı ücretleri döndürür.
+/// <see cref="DueDate"/> (M7) tüm satırlara yazılır.
 /// </summary>
 public sealed record CreateChargesCommand(
     Guid? ClinicId,
@@ -23,7 +24,8 @@ public sealed record CreateChargesCommand(
     Guid? VisitId,
     Guid? ExaminationId,
     IReadOnlyList<CreateChargeLineDto> Lines,
-    Guid RequestId)
+    Guid RequestId,
+    DateOnly? DueDate = null)
     : IRequest<Result<ChargeBatchCreateResultDto>>, ITransactionalRollbackOnFailureRequest, IAuditableRequest
 {
     public const int MaxLines = 50;
@@ -73,7 +75,8 @@ public sealed class CreateChargesCommandHandler : IRequestHandler<CreateChargesC
                     line.Quantity,
                     line.UnitPrice,
                     DerivedRequestId.For(request.RequestId, i),
-                    line.Tax),
+                    line.Tax,
+                    request.DueDate),
                 ct);
             if (!result.IsSuccess)
             {

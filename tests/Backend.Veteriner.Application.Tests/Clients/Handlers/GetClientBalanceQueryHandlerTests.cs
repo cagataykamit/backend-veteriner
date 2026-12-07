@@ -50,7 +50,7 @@ public sealed class GetClientBalanceQueryHandlerTests
 
     private GetClientBalanceQueryHandler CreateHandler()
         => new(_tenant.Object, _clinic.Object, _scopeResolver.Object, _clients.Object, _charges.Object,
-            _payments.Object, _pets.Object, _visits.Object, _credits.Object);
+            _payments.Object, _pets.Object, _visits.Object, _credits.Object, TimeProvider.System);
 
     private void SetupCharges(params Charge[] charges)
         => _charges.Setup(r => r.ListAsync(It.IsAny<ChargesForClientBalanceSpec>(), It.IsAny<CancellationToken>()))

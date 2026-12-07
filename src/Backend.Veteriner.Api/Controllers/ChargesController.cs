@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Charges.Commands.Create;
 using Backend.Veteriner.Application.Charges.Commands.CreateBatch;
 using Backend.Veteriner.Application.Charges.Commands.Correct;
+using Backend.Veteriner.Application.Charges.Commands.SetDueDate;
 using Backend.Veteriner.Application.Charges.Commands.Void;
 using Backend.Veteriner.Application.Charges.Contracts.Dtos;
 using Backend.Veteriner.Application.Charges.Queries.GetAllocations;
@@ -63,8 +64,30 @@ public sealed class ChargesController : ControllerBase
                 body.VisitId,
                 body.ExaminationId,
                 (body.Lines ?? []).Select(l => new CreateChargeLineDto(l.Description, l.Quantity, l.UnitPrice, l.Tax)).ToList(),
-                body.RequestId),
+                body.RequestId,
+                body.DueDate),
             ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>
+    /// Aynı müşterinin ücretlerine vade verir, değiştirir ya da kaldırır (<c>dueDate: null</c>; M7). Vade bugünden önce ve bir yıldan
+    /// sonra olamaz; ödenmiş ücrete vade verilmez. Biri reddedilirse hiçbiri kaydedilmez.
+    /// </summary>
+    [HttpPut("due-date")]
+    [Authorize(Policy = PermissionCatalog.Charges.Create)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(ChargesDueDateResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SetDueDate([FromBody] SetChargesDueDateBody body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new SetChargesDueDateCommand(body.ChargeIds ?? [], body.DueDate), ct);
         return result.ToActionResult(this);
     }
 
@@ -95,7 +118,8 @@ public sealed class ChargesController : ControllerBase
                 body.Quantity,
                 body.UnitPrice,
                 body.RequestId,
-                body.Tax),
+                body.Tax,
+                body.DueDate),
             ct);
         if (!result.IsSuccess)
             return result.ToActionResult(this);

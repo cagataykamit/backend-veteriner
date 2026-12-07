@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.Clients.Contracts.Dtos;
 using Backend.Veteriner.Application.Clients.Specs;
 using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Payments.Specs;
 using Backend.Veteriner.Application.Pets.Specs;
 using Backend.Veteriner.Application.Visits.Specs;
@@ -32,6 +33,7 @@ public sealed class GetClientBalanceQueryHandler
 
     private readonly IReadRepository<Visit> _visits;
     private readonly IReadRepository<ClientCredit> _credits;
+    private readonly TimeProvider _timeProvider;
 
     public GetClientBalanceQueryHandler(
         ITenantContext tenantContext,
@@ -42,9 +44,11 @@ public sealed class GetClientBalanceQueryHandler
         IReadRepository<Payment> payments,
         IReadRepository<Pet> pets,
         IReadRepository<Visit> visits,
-        IReadRepository<ClientCredit> credits)
+        IReadRepository<ClientCredit> credits,
+        TimeProvider timeProvider)
     {
         _credits = credits;
+        _timeProvider = timeProvider;
         _tenantContext = tenantContext;
         _clinicContext = clinicContext;
         _clinicScopeResolver = clinicScopeResolver;
@@ -95,10 +99,15 @@ public sealed class GetClientBalanceQueryHandler
             ? new Dictionary<Guid, DateTime>()
             : (await _visits.ListAsync(new VisitsByIdsSpec(tenantId, visitIds), ct)).ToDictionary(v => v.Id, v => v.ArrivedAtUtc);
 
+        var today = OperationDayBounds.ToLocalDate(_timeProvider.GetUtcNow().UtcDateTime);
+        var overdue = open.Where(c => c.IsOverdueOn(today)).ToList();
+
         return Result<ClientBalanceDto>.Success(Build(client, singleClinicId, charges, open, unallocated, petNames, visitArrivals) with
         {
             CreditBalance = credits.Sum(c => c.RemainingAmount),
             OpenCreditCount = credits.Count,
+            OverdueAmount = overdue.Sum(c => c.OutstandingAmount),
+            OldestOverdueDueDate = overdue.Min(c => c.DueDate),
         });
     }
 
@@ -127,7 +136,7 @@ public sealed class GetClientBalanceQueryHandler
                             .OrderBy(c => c.CreatedAtUtc).ThenBy(c => c.Id)
                             .Select(c => new ClientBalanceChargeDto(
                                 c.Id, c.ClinicId, c.ExaminationId, c.Description,
-                                c.Amount, c.AllocatedAmount, c.OutstandingAmount, c.CreatedAtUtc, c.IsImported))
+                                c.Amount, c.AllocatedAmount, c.OutstandingAmount, c.CreatedAtUtc, c.IsImported, c.DueDate))
                             .ToList()))
                     .OrderBy(v => v.VisitId is null)
                     .ThenByDescending(v => v.VisitArrivedAtUtc)

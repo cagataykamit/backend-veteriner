@@ -19,6 +19,9 @@ public sealed class CreateChargeBody
 
     /// <summary>Satır türü ve KDV oranı (ADR-036); verilmezse hizmet + klinik varsayılanı KDV.</summary>
     public ChargeTaxDto? Tax { get; init; }
+
+    /// <summary>Ödeme vadesi (M7, <c>yyyy-MM-dd</c>); verilmezse vadesiz.</summary>
+    public DateOnly? DueDate { get; init; }
 }
 
 /// <summary>PUT /charges/{id} gövdesi. Açıklama, miktar ve birim fiyat düzeltilir; tutar yeniden hesaplanır. <see cref="Reason"/> zorunludur (5-500 karakter).</summary>
@@ -49,6 +52,16 @@ public sealed class CreateChargesBody
     public Guid? ExaminationId { get; init; }
     public Guid RequestId { get; init; }
     public IReadOnlyList<CreateChargeLineBody>? Lines { get; init; }
+
+    /// <summary>Ödeme vadesi (M7); tüm satırlara yazılır.</summary>
+    public DateOnly? DueDate { get; init; }
+}
+
+/// <summary>PUT /charges/due-date gövdesi (M7). <see cref="DueDate"/> null ise vade kaldırılır.</summary>
+public sealed class SetChargesDueDateBody
+{
+    public IReadOnlyList<Guid>? ChargeIds { get; init; }
+    public DateOnly? DueDate { get; init; }
 }
 
 /// <summary>Çok kalemli ücretin satırı.</summary>

@@ -82,6 +82,13 @@ public sealed class ChargeConfiguration : IEntityTypeConfiguration<Charge>
             .HasFilter("[RequestId] IS NOT NULL")
             .HasDatabaseName(RequestIdIndexName);
 
+        // Borç vadesi (M7): vadesi geçen borçlar raporu ve borç hatırlatıcısı yalnız vadeli, iptal edilmemiş ücretleri okur.
+        b.Property(x => x.DueDate);
+        b.HasIndex(x => new { x.TenantId, x.DueDate })
+            .IncludeProperties(x => new { x.ClinicId, x.ClientId, x.Amount, x.AllocatedAmount })
+            .HasFilter("[DueDate] IS NOT NULL AND [VoidedAtUtc] IS NULL")
+            .HasDatabaseName("IX_Charges_TenantId_DueDate");
+
         // Devir bakiyesi (ADR-048 T3): ciro/gün sonu dışlaması ve parti geri alması bu indeksten okur.
         b.Property(x => x.ImportBatchId);
         b.Ignore(x => x.IsImported);

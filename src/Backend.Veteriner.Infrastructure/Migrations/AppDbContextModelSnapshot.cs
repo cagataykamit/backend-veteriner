@@ -2339,6 +2339,9 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid?>("EDocumentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2404,6 +2407,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                         .HasFilter("[ImportBatchId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "ClientId");
+
+                    b.HasIndex("TenantId", "DueDate")
+                        .HasDatabaseName("IX_Charges_TenantId_DueDate")
+                        .HasFilter("[DueDate] IS NOT NULL AND [VoidedAtUtc] IS NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "DueDate"), new[] { "ClinicId", "ClientId", "Amount", "AllocatedAmount" });
 
                     b.HasIndex("TenantId", "EDocumentId");
 

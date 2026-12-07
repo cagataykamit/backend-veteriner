@@ -90,14 +90,14 @@ public sealed class RegisterReportRunner
 
     /// <summary>
     /// Hazır satırlardan seçilen biçimde dosya üretir (dosya adı: önek + İstanbul tarihi). <paramref name="from"/>/<paramref name="to"/>
-    /// yalnız PDF başlığındaki dönem içindir.
+    /// yalnız PDF başlığındaki dönem içindir; anlık durum raporunda ikisi de null (dönem satırı yazılmaz).
     /// </summary>
     public static RegisterExportResult BuildFile<TRow>(
         RegisterExportSpec<TRow> spec,
         IReadOnlyList<TRow> rows,
         RegisterExportFormat format,
-        DateOnly from,
-        DateOnly to,
+        DateOnly? from,
+        DateOnly? to,
         DateTime utcNow)
     {
         var stamp = FileDateStamp(utcNow);
@@ -107,7 +107,10 @@ public sealed class RegisterReportRunner
             RegisterExportFormat.Xlsx => new RegisterExportResult(
                 RegisterXlsxWriter.WriteWorkbook(spec.SheetName, spec.Columns, rows), $"{spec.FileBaseName}-{stamp}.xlsx"),
             _ => new RegisterExportResult(
-                ReportPdfWriter.Write(new ReportPdfHeader(spec.Title, ReportPdfHeader.PeriodText(from, to), utcNow), spec.Columns, rows),
+                ReportPdfWriter.Write(
+                    new ReportPdfHeader(spec.Title, from is { } f && to is { } t ? ReportPdfHeader.PeriodText(f, t) : null, utcNow),
+                    spec.Columns,
+                    rows),
                 $"{spec.FileBaseName}-{stamp}.pdf"),
         };
     }

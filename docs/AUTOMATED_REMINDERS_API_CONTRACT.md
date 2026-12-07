@@ -13,7 +13,7 @@ Klinik başına üç kural. Paket: `FollowUp` ve `Debt` tüm paketlerde; ticari 
 | `ruleType` | Ne zaman | N anlamı | Varsayılan N | Sınır | Kategori |
 |---|---|---|---|---|---|
 | `FollowUp` | Tedavideki kontrol tarihi (`Treatment.FollowUpDateUtc`) önümüzdeki N gün içinde | Kaç gün önce | 3 | 1–30 | Hatırlatma |
-| `Debt` | Ödenmemiş en eski ücretin üzerinden N gün geçti | Kaç gün sonra | 30 | 1–365 | Hatırlatma |
+| `Debt` | Vadeli ücretin vadesi geçti; vadesiz ücretin üzerinden N gün geçti (M7, `CHARGE_DUE_DATE_API_CONTRACT.md` §5) | Vadesiz ücrette kaç gün sonra | 30 | 1–365 | Hatırlatma |
 | `NoReturn` | Hayvanın son gelişinin üzerinden N gün geçti, planlı randevusu yok | Kaç gün sonra | 180 | 30–730 | **Ticari ileti** |
 
 Kuralların ve sınırların tek yeri `ClinicReminderRuleDefinition`; kategori tek yeri `OwnerNotificationChannelPolicy` (`FollowUpReminder`, `DebtReminder`, `NoReturnReminder`). Bu türler `GET /portal-notification-rules` matrisinde de görünür; push ve WhatsApp `Disabled`.
@@ -92,9 +92,9 @@ Mevcut `ReminderProcessorService` turuna eklendi (`ReminderProcessorService.Auto
 | Dışlama | `Client.AcceptsReminders` ve `Pet.ReceivesCare` (mevcut tek kural). Dışlanan kayıt günlüğe yazılmaz. Hatırlatma tercihi KVKK Ret ile ve portaldan kapanır |
 | Tekrar engeli | `ReminderDispatchLog` benzersiz anahtarı: `followup:{treatmentId}:{yyyyMMdd}` (kontrol tarihi değişince yeni ileti), `debt:{chargeId}`, `noreturn:{petId}:{yyyyMMdd}` |
 | `FollowUp` | Hayvanın gelecekte planlı randevusu varsa gitmez (randevu hatırlatması yeter) |
-| `Debt` | Müşteri başına yalnız en eski ödenmemiş ücret aday olur; o ödenene kadar yinelenmez. Bağlanmamış ödemesi ya da açık kredisi olan müşteriye ve ücreti vefat eden hayvana ait kayda gitmez |
+| `Debt` | Aday ücret: vadeli ise vadesi geçmiş, vadesiz ise N günü dolmuş açık ücret (M7). Müşteri başına yalnız en eski oluşturulan aday ücrete gider; o ödenene kadar (vade uzatılsa da) yinelenmez. Vadeli ücret iletisinde vade tarihi yazılır. Bağlanmamış ödemesi ya da açık kredisi olan müşteriye ve ücreti vefat eden hayvana ait kayda gitmez |
 | `NoReturn` | Son geliş kiracı genelindedir (başka şubeye gelen dönmüş sayılır); planlı randevusu olana gitmez |
-| Birikmiş kayıt | `EnabledAtUtc`'den önce vadesi dolan `Debt` ve `NoReturn` kaydına ileti gitmez |
+| Birikmiş kayıt | `EnabledAtUtc`'den önce vadesi dolan `Debt` ve `NoReturn` kaydına ileti gitmez (vadeli ücrette vadesi kuralın açıldığı günden önce olan) |
 | Metin | Asgari veri: teşhis, tedavi adı ve **tutar yazılmaz**; sonunda "almak istemiyorsanız kliniğinize bildirebilirsiniz" notu |
 | Deneme | Pakete göre davranır; `TRIAL_LIMITS` K2 günlük 20 e-posta bütçesini randevu ve aşıyla paylaşır |
 | E-posta yok | Günlüğe `Skipped` yazılır |
