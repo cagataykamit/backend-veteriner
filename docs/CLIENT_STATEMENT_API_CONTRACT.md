@@ -97,3 +97,7 @@ Yanıt **200** `{ "sentAtUtc": "…", "maskedEmail": "a***@example.com" }`. Dene
 
 - Application: `ClientStatementLedgerTests` (yürüyen bakiye dört türle, açılış ve dönem dışı, iptal ve TRY dışı dışlama, aynı anda sıra, hasta adı ve devir işareti, PDF üretimi ve eski program notu, bakiye metni).
 - Entegrasyon (LocalDB): `ClientStatementIntegrationTests` (yürüyen bakiye ve bakiye ucuyla eşitlik, ileri tarihli `from` ile açılış, `from` > `to` 400, PDF, ekli e-postanın outbox yükü, e-postasız müşteri 400, WhatsApp bakiye özeti, `Payments.Read` olmadan 403, başka kiracı 404); `OutboxProcessorIntegrationTests.ProcessBatch_Should_Pass_Attachments_To_Immediate_Sender`.
+
+## Borç vadesi (M7, 2026-12-08)
+
+`ClientStatementLineDto` → `dueDate` (yalnız ücret satırında, vadesizse null). PDF'te ücret açıklamasının sonuna `· Vade gg.aa.yyyy` eklenir. Bakiye kuralı değişmez. Ayrıntı: `CHARGE_DUE_DATE_API_CONTRACT.md` §3.

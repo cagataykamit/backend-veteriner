@@ -122,3 +122,7 @@ Kurallar:
 - Hesap `Charge` sayaçlarından yapılır. Tek `Charges` sorgusu satırlardaki müşteri kümesiyle (`ClientId IN …`, en çok 500 satır) çekilir; ziyaret toplamı aynı satırlardan `VisitId` ile ayrılır (N+1 yok).
 - `paymentIndicator` hâlâ "ödeme kaydı var/yok" bilgisidir ve bu alanlardan türetilmez.
 - Müşteri listesinde (`GET /clients`) borç alanı veya "borcu olanlar" filtresi **bu sözleşmede yoktur** (kullanıcı kararı).
+
+## Borç vadesi (M7, 2026-12-08)
+
+`ClientBalanceDto` → `overdueAmount` (vadesi geçmiş açık ücretlerin toplamı) ve `oldestOverdueDueDate` (`yyyy-MM-dd` | null); `ClientBalanceChargeDto` → `dueDate`. Vadesi geçmiş kuralı tek yerde `Charge.OverdueOn`. Ayrıntı: `CHARGE_DUE_DATE_API_CONTRACT.md` §3.

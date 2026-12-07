@@ -36,12 +36,12 @@ Var olan ücretlere vade verir, değiştirir ya da kaldırır (ameliyat ve yatı
 
 - `dueDate: null` vadeyi kaldırır.
 - `chargeIds` 1–100, tekrarsız (`Validation.FluentValidation`, 400). Tümü **aynı müşterinin** olmalı (`Charges.DueDateClientMismatch`, 400).
-- Ücret yok, başka kiracının, iptal edilmiş ya da erişilemeyen klinikte → `Charges.NotFound` (404). Aktif klinik bağlamı varsa yalnız o kliniğin ücretleri.
-- Vade verirken (null değil) açık tutarı 0 olan ücret → `Charges.DueDateNotOpen` (400); sınır dışı tarih → `Charges.DueDateInvalid` (400). Kaldırmada ikisi de aranmaz.
+- Ücret yok, başka kiracının ya da iptal edilmiş → `Charges.NotFound` (404). Aktif klinik bağlamı varsa başka klinikteki ücret de `Charges.NotFound`; kullanıcıya atanmamış klinikteki ücret `Clinics.AccessDenied` (403; düzeltme ucuyla aynı).
+- Vade verirken (null değil) açık tutarı 0 olan ücret → `Charges.DueDateNotOpen` (409, durum çakışması); iptal edilmiş ücret → `Charges.AlreadyVoided` (409); sınır dışı tarih → `Charges.DueDateInvalid` (400). Kaldırmada ikisi de aranmaz. Birden çok ücrette mesaj `"2. ücret (açıklama): …"` biçimindedir.
 - Biri reddedilirse hiçbiri kaydedilmez. Aynı vade yeniden gönderilirse değişiklik sayılmaz (hata yok).
 - Eşzamanlı tahsisle çakışma `Charges.ConcurrencyConflict` (409).
 - Salt okunur kiracı ve pasif kiracı kuralları ücret yazmayla aynıdır.
-- Yanıt **200** `{ "charges": [ChargeDto…] }` (istek sırasıyla). Denetim `Charge.SetDueDate`, hedef `ClientId=…;Charges=n`.
+- Yanıt **200** `{ "charges": [ChargeDto…] }` (istek sırasıyla). Denetim `Charge.SetDueDate`, hedef `Charges=n;DueDate=yyyy-MM-dd|-`.
 
 ## 3) Müşteri bakiyesi ve ekstre
 
@@ -93,8 +93,8 @@ Kural ekranındaki N açıklaması: "Vadesi girilmemiş borçta, ücretten kaç 
 
 | Kod | HTTP |
 |---|---|
-| `Charges.DueDateInvalid`, `Charges.DueDateNotOpen`, `Charges.DueDateClientMismatch` | 400 |
-| `Charges.ConcurrencyConflict` | 409 |
+| `Charges.DueDateInvalid`, `Charges.DueDateClientMismatch` | 400 |
+| `Charges.DueDateNotOpen`, `Charges.AlreadyVoided`, `Charges.ConcurrencyConflict` | 409 |
 | `OverdueCharges.MinDaysOverdueInvalid`, `OverdueCharges.ClinicContextMismatch`, `OverdueCharges.ReportExportTooManyRows` | 400 |
 | `Charges.NotFound`, `Clinics.NotFound` | 404 |
 | `Clinics.AccessDenied`, `Context.ClinicConflict` | 403 |
