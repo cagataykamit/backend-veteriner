@@ -17,6 +17,10 @@ public static class EDocumentAmounts
         return decimal.Round(grossAmount / divisor, 2, MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>Satır matrahı üzerinden KDV ya da stopaj tutarı (oran yüzde), 2 ondalık.</summary>
+    public static decimal TaxAmount(decimal netLineAmount, decimal ratePercent)
+        => decimal.Round(netLineAmount * ratePercent / 100m, 2, MidpointRounding.AwayFromZero);
+
     /// <summary>Satır tutarının miktara bölümü; en çok <see cref="UnitPriceDecimals"/> ondalık.</summary>
     public static decimal NetUnitPrice(decimal netLineAmount, decimal quantity)
     {

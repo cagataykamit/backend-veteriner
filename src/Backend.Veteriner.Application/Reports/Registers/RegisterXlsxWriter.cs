@@ -15,6 +15,17 @@ internal static class RegisterXlsxWriter
     public static byte[] WriteWorkbook<TRow>(string sheetName, IReadOnlyList<RegisterColumn<TRow>> columns, IEnumerable<TRow> rows)
     {
         using var wb = new XLWorkbook();
+        AddSheet(wb, sheetName, columns, rows);
+        return Save(wb);
+    }
+
+    /// <summary>
+    /// Çalışma kitabına bir sayfa ekler (çok sayfalı dosya, ör. muhasebeci dökümü). <paramref name="preamble"/> tablonun üstündeki bilgi
+    /// satırlarıdır (ilki kalın, ardından bir boş satır); sütun genişliğine katılmaz, sabit satırlar başlığa kadar uzar.
+    /// </summary>
+    public static void AddSheet<TRow>(
+        XLWorkbook wb, string sheetName, IReadOnlyList<RegisterColumn<TRow>> columns, IEnumerable<TRow> rows, IReadOnlyList<string>? preamble = null)
+    {
         var ws = wb.Worksheets.Add(sheetName);
 
         var headerRows = WriteHeader(ws, columns);
@@ -31,8 +42,6 @@ internal static class RegisterXlsxWriter
         if (rowIdx > headerRows + 1)
             ws.Range(headerRows, 1, lastRow, columns.Count).SetAutoFilter();
 
-        ws.SheetView.FreezeRows(headerRows);
-
         for (var col = 1; col <= columns.Count; col++)
         {
             ws.Column(col).AdjustToContents(headerRows, lastRow);
@@ -40,6 +49,22 @@ internal static class RegisterXlsxWriter
                 ws.Column(col).Width = MaxColumnWidth;
         }
 
+        var offset = 0;
+        if (preamble is { Count: > 0 })
+        {
+            // Tablo (birleşik başlık ve filtre dahil) aşağı kayar.
+            offset = preamble.Count + 1;
+            ws.Row(1).InsertRowsAbove(offset);
+            for (var i = 0; i < preamble.Count; i++)
+                ws.Cell(i + 1, 1).Value = preamble[i];
+            ws.Cell(1, 1).Style.Font.Bold = true;
+        }
+
+        ws.SheetView.FreezeRows(offset + headerRows);
+    }
+
+    public static byte[] Save(XLWorkbook wb)
+    {
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();

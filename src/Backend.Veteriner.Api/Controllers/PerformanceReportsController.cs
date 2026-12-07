@@ -3,6 +3,7 @@ using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Reports.AccountantPackage;
 using Backend.Veteriner.Application.Reports.IncomeExpense;
 using Backend.Veteriner.Application.Reports.Performance;
 using Backend.Veteriner.Application.Reports.Performance.Breakdowns;
@@ -116,6 +117,19 @@ public sealed class PerformanceReportsController : ControllerBase
     public Task<IActionResult> ExportIncomeExpensePdf(
         [FromQuery] DateOnly from, [FromQuery] DateOnly to, [FromQuery] Guid? clinicId = null, CancellationToken ct = default)
         => SendExportAsync(new ExportIncomeExpenseReportQuery(from, to, clinicId, RegisterExportFormat.Pdf), ReportFileContentTypes.Pdf, ct);
+
+    /// <summary>
+    /// Muhasebeci dökümü (M6; <c>docs/ACCOUNTANT_PACKAGE_API_CONTRACT.md</c>): tek klinik, dönemin e-belgeleri, tahsilatları, giderleri ve
+    /// kasa/banka hareketleri tek Excel'de (özet + bölüm sayfaları). Her pakette. Bölüm, okuma izni yoksa dosyaya girmez.
+    /// </summary>
+    [HttpGet("accountant-package/export-xlsx")]
+    [Authorize(Policy = PermissionCatalog.Expenses.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportAccountantPackageXlsx(
+        [FromQuery] DateOnly from, [FromQuery] DateOnly to, [FromQuery] Guid? clinicId = null, CancellationToken ct = default)
+        => SendExportAsync(new ExportAccountantPackageQuery(from, to, clinicId), ReportFileContentTypes.Xlsx, ct);
 
     /// <summary>
     /// Patron ekranı (TIER-007; <c>docs/CLINICS_OVERVIEW_API_CONTRACT.md</c>): erişilebilen tüm aktif şubeler, şube başına ve toplam, önceki dönemle.

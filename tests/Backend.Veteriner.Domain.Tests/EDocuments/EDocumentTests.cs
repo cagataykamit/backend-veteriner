@@ -35,6 +35,14 @@ public sealed class EDocumentTests
     public void NetLineAmount_Should_Remove_Vat_And_Withholding(decimal gross, decimal vat, double? withholding, decimal expected)
         => EDocumentAmounts.NetLineAmount(gross, vat, (decimal?)withholding).Should().Be(expected);
 
+    [Theory]
+    [InlineData(1000, 20, 200)]
+    [InlineData(833.33, 20, 166.67)]
+    [InlineData(100, 0, 0)]
+    [InlineData(10.05, 10, 1.01)]
+    public void TaxAmount_Should_Apply_Rate_To_Net_With_Two_Decimals(decimal net, decimal rate, decimal expected)
+        => EDocumentAmounts.TaxAmount(net, rate).Should().Be(expected);
+
     [Fact]
     public void NetUnitPrice_Should_Divide_By_Quantity_With_Six_Decimals()
         => EDocumentAmounts.NetUnitPrice(1000m, 3m).Should().Be(333.333333m);
