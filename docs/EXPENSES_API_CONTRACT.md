@@ -22,13 +22,14 @@ koordinatör kararı 2026-12-03: **gider kaydı her pakette açık**; çoklu kas
 | Kart, havale gider (M3, 2026-12-03) | Tahsilatla aynı kural (`CASH_REGISTERS_API_CONTRACT.md` §4): Profesyonel ve üstünde hesaptan çıkış yazılır; kart POS'tan, havale bankadan. `cashRegisterId` verilmezse türün varsayılan hesabı, o da yoksa çıkış yazılmaz. Temel'de çıkış yazılmaz; hesap verilirse 403. Uymayan hesap 400 `CashRegisters.MethodMismatch`, olmayan hesap 404. Bağlı çıkış nakitteki gibi yalnız giderle iptal edilir. |
 | Düzeltme | Kayıt ezilmez: gerekçeli iptal (5–500 karakter) ve yeni kayıt. İptal edilen gider listede varsayılan gizli, toplama ve rapora girmez; kaydı kalır. |
 | Bağlı kasa çıkışı | Yalnız giderle birlikte iptal edilir. `POST /cash-movements/{id}/void` ile denenirse 409 `CashMovements.LinkedToExpense`. Gider iptali çıkışı aynı gerekçe, kullanıcı ve zamanla iptal eder. |
+| Tedarikçiye ödeme (M5, 2026-12-08) | `supplierId` verilirse gider tedarikçiye ödemedir ve tedarikçi borcunu en eski alıştan kapatır (`SUPPLIERS_API_CONTRACT.md`). Kısmi ödeme serbest; ödemeyi yapan kliniğin borcundan fazlası 409 `Suppliers.PaymentExceedsOutstanding`; pasif tedarikçi 409 `Suppliers.Inactive`; başka kiracının tedarikçisi 404 `Suppliers.NotFound`. Hesap çıkışı yukarıdaki kuralla aynı. İptal edilen ödeme borcu geri açar. |
 | Belge eki | `StoredFileOwnerType.Expense` (3). JPEG, PNG, WebP, PDF; kayıt başına dosya sınırı ve boyut dosya katmanıyla aynı. İptal edilmiş gidere eklenmez (409 `Expenses.AlreadyVoided`); iptal edilen giderin belgesi silinmez. |
 
 ## 2) Uçlar
 
 | Uç | İzin | Açıklama |
 |---|---|---|
-| `GET /api/v1/expenses?from&to&clinicId?&categoryId?&method?&includeVoided=false&page=1&pageSize=50` | `Expenses.Read` | Tek klinik, en çok 366 gün. Gün, sonra kayıt zamanı azalan. `ExpenseListDto`. |
+| `GET /api/v1/expenses?from&to&clinicId?&categoryId?&method?&supplierId?&includeVoided=false&page=1&pageSize=50` | `Expenses.Read` | Tek klinik, en çok 366 gün. `supplierId` (M5) o tedarikçiye ödemeler. Gün, sonra kayıt zamanı azalan. `ExpenseListDto`. |
 | `GET /api/v1/expenses/{id}` | `Expenses.Read` | `ExpenseDto`. Başka kiracı/klinik ya da atanmamış klinik 404. |
 | `POST /api/v1/expenses` | `Expenses.Create` | Gövde §3. 200 `ExpenseDto`. |
 | `POST /api/v1/expenses/{id}/void` | `Expenses.Void` | `{ "reason": "…" }`. 204. Zaten iptal 409 `Expenses.AlreadyVoided`; eşzamanlı değişiklik 409 `Expenses.ConcurrencyConflict`. |
@@ -54,7 +55,8 @@ Klinik: `clinicId` ya da aktif klinik bağlamı (gün sonu raporlarıyla aynı �
   "method": "Cash | Card | Transfer",
   "cashRegisterId": "guid | null (nakitte kasa; kartta POS, havalede banka — M3)",
   "description": "Aralık kirası | null",
-  "documentNumber": "F-102 | null"
+  "documentNumber": "F-102 | null",
+  "supplierId": "guid | null (M5: tedarikçiye ödeme)"
 }
 ```
 
@@ -72,7 +74,8 @@ Hatalar: 400 `Expenses.Validation` (tutar, tarih, tür boş, uzunluk, pasif tür
   "cashRegisterId": "guid | null", "cashRegisterName": "Ana kasa | null", "cashMovementId": "guid | null",
   "fileCount": 1,
   "createdByUserId": "guid", "createdByName": "…", "createdAtUtc": "…",
-  "isVoided": false, "voidedAtUtc": null, "voidedByName": null, "voidReason": null
+  "isVoided": false, "voidedAtUtc": null, "voidedByName": null, "voidReason": null,
+  "supplierId": "guid | null", "supplierName": "Anadolu Ecza | null"
 }
 ```
 
@@ -143,7 +146,7 @@ kasa çıkışı ayrıca denetim kaydı yazmaz (aynı komutun parçası).
 1. Gider ve gider türü ekleme/düzenleme her pakette (koordinatör kararı, 2026-12-03); Ana kasa dışında kasa seçmek
    (`CashManagement`) Profesyonel'de kalır.
 2. Gelir-gider raporu yönetim raporudur, resmî kâr-zarar değildir (M12 dışı).
-3. Tedarikçi ve vade (M5, M7) bu dilimde yok.
+3. Tedarikçi cari (M5) `SUPPLIERS_API_CONTRACT.md`: tedarikçiye ödeme `supplierId` ile gider kaydıdır; yeni izin ve paket kilidi yok.
 
 ## 10) Testler
 

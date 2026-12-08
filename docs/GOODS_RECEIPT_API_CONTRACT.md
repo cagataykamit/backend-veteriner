@@ -2,7 +2,7 @@
 
 Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `ux/HEDEF-IS-AKISLARI-2026-10.md` bölüm 1.7, `decisions/ADR-015` (parti/lot), `docs/BATCH_STOCK_API_CONTRACT.md` (parti kuralları, `acknowledgeExpired`), `docs/STOCK_MOVEMENT_SAFETY_API_CONTRACT.md` (`requestId`, eşzamanlılık). Uçlar `api/v1` altında; hata zarfı standart `ProblemDetails` + `extensions.code`.
 
-> **Durum:** Sözleşme. Kapsam: tek faturadan/irsaliyeden gelen N ürünün **tek işlemde (hepsi ya da hiçbiri)** stoğa girişi. **Kapsam dışı:** sipariş / alış faturası / iade / tedarikçi ödemesi, fatura belgesinden otomatik satır önerisi, belge (fatura ↔ girişler) varlığı ve raporu.
+> **Durum:** Sözleşme. Kapsam: tek faturadan/irsaliyeden gelen N ürünün **tek işlemde (hepsi ya da hiçbiri)** stoğa girişi. **Kapsam dışı:** sipariş / iade / tedarikçi ödemesi (ödeme gider kaydıdır, `SUPPLIERS_API_CONTRACT.md`), fatura belgesinden otomatik satır önerisi, belge (fatura ↔ girişler) varlığı ve raporu.
 
 ## 1) Kavramlar ve kararlar
 
@@ -35,6 +35,9 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `ux/HEDEF-IS-AKISLARI
   "transportMethod": "string?",
   "coldChainMonitor": "string?",
   "notes": "string?",
+  "supplierId": "guid? (M5: tedarikçi cariye borç)",
+  "payableAmount": "number? (M5; verilmezse Σ miktar × birim maliyet)",
+  "dueDate": "yyyy-MM-dd? (M5: borcun vadesi)",
   "lines": [
     {
       "productId": "guid",
@@ -54,6 +57,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu `ux/HEDEF-IS-AKISLARI
 | `requestId` | **zorunlu** (boş guid olamaz): `GoodsReceipts.RequestIdRequired` (400, doğrulama) |
 | başlık alanları | sınırlar `BATCH_STOCK_API_CONTRACT.md` bölüm 4 ile aynıdır (`supplierName` ≤ 200, `invoiceNumber` ≤ 100, `transportMethod`/`coldChainMonitor` ≤ 200); `dispatchedDate`, `receivedDate`'ten sonra olamaz (`StockBatches.Validation`) |
 | `notes` | ≤ 4000; her satırın hareketine `notes` olarak yazılır. Hareketin `reason` değeri `Mal kabul`'dür |
+| `supplierId`, `payableAmount`, `dueDate` (M5) | opsiyonel. `supplierId` verilirse aynı işlemde tedarikçiye alış (borç) yazılır; `payableAmount` ≥ 0, verilmezse satırların miktar × birim maliyet toplamı, 0 ise borç yazılmaz. `payableAmount`/`dueDate` tedarikçisiz verilemez (400). Borç yazmak ayrıca `Expenses.Create` ister (yoksa 403 `GoodsReceipts.SupplierAccountForbidden`); pasif tedarikçi 409 `Suppliers.Inactive`. Ayrıntı `SUPPLIERS_API_CONTRACT.md` §7 |
 | `lines` | zorunlu, 1–100 satır |
 | `lines[].productId` | zorunlu |
 | `lines[].quantity` | > 0, ≤ `StockMovement.MaxQuantity` |
@@ -67,7 +71,8 @@ Yanıt: **201** (yeni kayıt) veya **200** (aynı `requestId` ile tekrar):
 {
   "created": true,
   "clinicId": "guid",
-  "lines": [ "StockMovementDto (istek sırasıyla; batchId dolu)" ]
+  "lines": [ "StockMovementDto (istek sırasıyla; batchId dolu)" ],
+  "supplierBillId": "guid | null (M5: yazılan alış; tekrarda aynı alış)"
 }
 ```
 

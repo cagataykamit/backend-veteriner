@@ -34,6 +34,7 @@ yazılır (gelir-gider raporundaki gizli tahsilatla aynı yaklaşım). Varsayıl
 | e-Belgeler | `EDocuments.Read` | `EDocument` (aşağıda). Matrah/KDV `EDocumentAmounts`. |
 | Tahsilatlar | `Payments.Read` + para yetkisi (`FinanceReportAccess.CanSeeCollections`) | Kasa özetinin olay kaynağı `ICashEventsReader` ve `CashSummaryBuilder` (gün sonu kasa özetiyle aynı net). |
 | Giderler | `Expenses.Read` | Gider listesi (`ExpensesFilteredSpec`, `ExpenseNames`); iptal edilenler hariç (gelir-gider raporuyla aynı). |
+| Tedarikçiler (M5) | `Expenses.Read` | Tedarikçi cari (`SupplierLedger`). Dönemde hareketi ya da bakiyesi olan tedarikçi yoksa sayfa ve Özet bölümü hiç eklenmez. |
 | Kasa ve Banka | `CashRegisters.Read` | Kasa hareketleri raporu (`CashRegisterReportLoader`), klinikteki tüm hesaplar; sütunlar o raporun Excel'iyle aynı. |
 
 ### Özet
@@ -46,6 +47,7 @@ mizan) yerine geçmez." Tablo sütunları: **Bölüm, Kalem, Adet, Tutar**.
 | e-Belgeler | Türe göre geçerli belge adedi ve toplamı (e-Fatura, e-Arşiv, e-SMM); KDV oranına göre matrah ve KDV; stopaj (varsa); iptal edilen / reddedilen belge adedi ve toplamı. |
 | Tahsilatlar | Yönteme göre net tahsilat (Nakit, Kart, Havale; tahsilat adediyle); tahsilat, iptal, kredi iadesi, net tahsilat. |
 | Giderler | Türe göre gider (tutar azalan); yönteme göre gider; toplam gider. |
+| Tedarikçiler | Devreden borç, dönem alışı, dönem ödemesi (giderlerde de var), dönem sonu borç. |
 | Kasa ve Banka | Hesap başına devreden, tahsilat (net), dönem sonu bakiye; giriş, çıkış ve aktarım satırları yalnız o hesapta hareket varsa yazılır. |
 
 ### e-Belgeler
@@ -70,6 +72,11 @@ mizan) yerine geçmez." Tablo sütunları: **Bölüm, Kalem, Adet, Tutar**.
 ### Giderler
 
 - Sütunlar: Tarih, Tür, Açıklama, Belge No, Ödeme Yöntemi, Hesap, Tutar, Belge Eki (adet), Kaydeden. Gün, sonra kayıt zamanı artan.
+
+### Tedarikçiler
+
+- Sütunlar: Tedarikçi, VKN / TCKN (e-belge sayfasındaki gibi maskeli), Devreden Borç, Dönem Alışı, Dönem Ödemesi, Dönem Sonu Borç. Ada göre.
+  Bakiye kuralı `SUPPLIERS_API_CONTRACT.md` §1; ödemeler Giderler sayfasında da yer alır (ayrı gider değildir).
 
 ### Kasa ve Banka
 
