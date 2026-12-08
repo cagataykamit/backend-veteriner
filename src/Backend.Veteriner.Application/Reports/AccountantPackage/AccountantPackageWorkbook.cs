@@ -201,7 +201,7 @@ internal static class AccountantPackageWorkbook
             RegisterXlsxWriter.AddSheet(wb, CollectionsSheet, CollectionColumns, collections.Rows);
         if (data.Expenses is { } expenses)
             RegisterXlsxWriter.AddSheet(wb, ExpensesSheet, ExpenseColumns, expenses);
-        if (data.Suppliers is { } suppliers)
+        if (data.Suppliers is { Count: > 0 } suppliers)
             RegisterXlsxWriter.AddSheet(wb, SuppliersSheet, SupplierColumns, suppliers);
         if (data.Cash is { } cash)
         {
@@ -310,6 +310,10 @@ internal static class AccountantPackageWorkbook
             rows.Add(new(section, NoPermission, null, null));
             return;
         }
+
+        // Tedarikçi cari kullanmayan klinikte bölüm yazılmaz (sayfa da eklenmez).
+        if (suppliers.Count == 0)
+            return;
 
         rows.Add(new(section, "Devreden borç", null, suppliers.Sum(s => s.OpeningBalance)));
         rows.Add(new(section, "Dönem alışı", suppliers.Sum(s => s.PurchaseCount), suppliers.Sum(s => s.PurchaseAmount)));
