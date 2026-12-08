@@ -27,7 +27,8 @@ public sealed record CreateExpenseBody(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] PaymentMethod Method,
     Guid? CashRegisterId,
     string? Description,
-    string? DocumentNumber);
+    string? DocumentNumber,
+    Guid? SupplierId = null);
 
 public sealed record VoidExpenseBody(string? Reason);
 
@@ -64,6 +65,7 @@ public sealed class ExpensesController : ControllerBase
         [FromQuery] Guid? categoryId = null,
         [FromQuery] PaymentMethod? method = null,
         [FromQuery] bool includeVoided = false,
+        [FromQuery] Guid? supplierId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = RegisterReportConstants.DefaultPageSize,
         CancellationToken ct = default)
@@ -71,7 +73,7 @@ public sealed class ExpensesController : ControllerBase
         if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
             return problem!;
 
-        var query = new GetExpensesQuery(from, to, clinicId, categoryId, method, includeVoided, page, pageSize);
+        var query = new GetExpensesQuery(from, to, clinicId, categoryId, method, includeVoided, page, pageSize, supplierId);
         return (await _mediator.Send(query, ct)).ToActionResult(this);
     }
 
@@ -100,7 +102,8 @@ public sealed class ExpensesController : ControllerBase
             return problem!;
 
         var command = new CreateExpenseCommand(
-            body.ClinicId, body.ExpenseDate, body.CategoryId, body.Amount, body.Method, body.CashRegisterId, body.Description, body.DocumentNumber);
+            body.ClinicId, body.ExpenseDate, body.CategoryId, body.Amount, body.Method, body.CashRegisterId, body.Description, body.DocumentNumber,
+            body.SupplierId);
         return (await _mediator.Send(command, ct)).ToActionResult(this);
     }
 

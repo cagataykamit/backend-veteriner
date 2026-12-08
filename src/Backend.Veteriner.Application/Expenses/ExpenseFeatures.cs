@@ -8,6 +8,7 @@ using Backend.Veteriner.Application.Common.Finance;
 using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Files.Specs;
 using Backend.Veteriner.Application.Reports.Registers;
+using Backend.Veteriner.Application.Suppliers;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Application.Users.Common;
 using Backend.Veteriner.Domain.CashRegisters;
@@ -15,6 +16,7 @@ using Backend.Veteriner.Domain.Expenses;
 using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Payments;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Suppliers;
 using Backend.Veteriner.Domain.Tenants;
 using Backend.Veteriner.Domain.Users;
 using FluentValidation;
@@ -45,7 +47,9 @@ public sealed record ExpenseDto(
     bool IsVoided,
     DateTime? VoidedAtUtc,
     string? VoidedByName,
-    string? VoidReason);
+    string? VoidReason,
+    Guid? SupplierId = null,
+    string? SupplierName = null);
 
 /// <summary>Sayfalı gider listesi; <c>TotalAmount</c> filtreye uyan tüm (iptal edilmemiş) giderlerin toplamı, sayfadan bağımsız.</summary>
 public sealed record ExpenseListDto(
@@ -65,7 +69,8 @@ public sealed record GetExpensesQuery(
     PaymentMethod? Method,
     bool IncludeVoided,
     int Page,
-    int PageSize)
+    int PageSize,
+    Guid? SupplierId = null)
     : IRequest<Result<ExpenseListDto>>;
 
 /// <summary>GET /api/v1/expenses/{id}.</summary>
@@ -74,7 +79,8 @@ public sealed record GetExpenseByIdQuery(Guid Id) : IRequest<Result<ExpenseDto>>
 /// <summary>
 /// POST /api/v1/expenses. Hesap çıkışı aynı işlemde yazılır: nakitte kasa (verilmezse Ana kasa); Profesyonel ve üstünde kartta POS,
 /// havalede banka hesabı (verilmezse varsayılan; M3). Ana kasa dışındaki
-/// kasa kasa yönetimi paketini ister (gider kaydının kendisi her pakette açık).
+/// kasa kasa yönetimi paketini ister (gider kaydının kendisi her pakette açık). <c>SupplierId</c> verilirse gider tedarikçiye ödemedir
+/// (M5): tutar kliniğin o tedarikçiye bugünkü borcunu aşamaz (kısmi ödeme serbest).
 /// </summary>
 public sealed record CreateExpenseCommand(
     Guid? ClinicId,
@@ -84,11 +90,12 @@ public sealed record CreateExpenseCommand(
     PaymentMethod Method,
     Guid? CashRegisterId,
     string? Description,
-    string? DocumentNumber)
+    string? DocumentNumber,
+    Guid? SupplierId = null)
     : IRequest<Result<ExpenseDto>>, ITransactionalRollbackOnFailureRequest, IAuditableRequest
 {
     public string AuditAction => "Expense.Create";
-    public string? AuditTarget => $"CategoryId={CategoryId}";
+    public string? AuditTarget => SupplierId is { } supplierId ? $"CategoryId={CategoryId};SupplierId={supplierId}" : $"CategoryId={CategoryId}";
 }
 
 /// <summary>POST /api/v1/expenses/{id}/void. Giderin hesap çıkışı da aynı gerekçeyle iptal edilir.</summary>
@@ -130,6 +137,8 @@ public sealed class ExpensesFilteredSpec : Specification<Expense>
         Query.Where(e => e.TenantId == f.TenantId && e.ClinicId == f.ClinicId && e.ExpenseDate >= f.From && e.ExpenseDate <= f.To);
         if (f.CategoryId is { } categoryId)
             Query.Where(e => e.CategoryId == categoryId);
+        if (f.SupplierId is { } supplierId)
+            Query.Where(e => e.SupplierId == supplierId);
         if (f.Method is { } method)
             Query.Where(e => e.Method == method);
         if (!f.IncludeVoided)
@@ -150,6 +159,8 @@ public sealed class ExpenseFilteredAmountsSpec : Specification<Expense, decimal>
                          && e.VoidedAtUtc == null);
         if (f.CategoryId is { } categoryId)
             Query.Where(e => e.CategoryId == categoryId);
+        if (f.SupplierId is { } supplierId)
+            Query.Where(e => e.SupplierId == supplierId);
         if (f.Method is { } method)
             Query.Where(e => e.Method == method);
         Query.Select(e => e.Amount);
@@ -157,7 +168,8 @@ public sealed class ExpenseFilteredAmountsSpec : Specification<Expense, decimal>
 }
 
 public sealed record ExpenseListFilter(
-    Guid TenantId, Guid ClinicId, DateOnly From, DateOnly To, Guid? CategoryId, PaymentMethod? Method, bool IncludeVoided);
+    Guid TenantId, Guid ClinicId, DateOnly From, DateOnly To, Guid? CategoryId, PaymentMethod? Method, bool IncludeVoided,
+    Guid? SupplierId = null);
 
 public sealed class ExpenseByIdSpec : Specification<Expense>
 {
@@ -202,23 +214,26 @@ internal sealed class ExpenseNames
     private readonly IReadOnlyDictionary<Guid, (Guid MovementId, Guid RegisterId, string RegisterName)> _cash;
     private readonly IReadOnlyDictionary<Guid, string?> _users;
     private readonly IReadOnlyDictionary<Guid, int> _fileCounts;
+    private readonly IReadOnlyDictionary<Guid, string> _suppliers;
 
     private ExpenseNames(
         IReadOnlyDictionary<Guid, string> categories,
         IReadOnlyDictionary<Guid, (Guid, Guid, string)> cash,
         IReadOnlyDictionary<Guid, string?> users,
-        IReadOnlyDictionary<Guid, int> fileCounts)
+        IReadOnlyDictionary<Guid, int> fileCounts,
+        IReadOnlyDictionary<Guid, string> suppliers)
     {
         _categories = categories;
         _cash = cash;
         _users = users;
         _fileCounts = fileCounts;
+        _suppliers = suppliers;
     }
 
     public static async Task<ExpenseNames> LoadAsync(ExpenseReaders readers, Guid tenantId, IReadOnlyCollection<Expense> expenses, CancellationToken ct)
     {
         if (expenses.Count == 0)
-            return new ExpenseNames(new Dictionary<Guid, string>(), new Dictionary<Guid, (Guid, Guid, string)>(), new Dictionary<Guid, string?>(), new Dictionary<Guid, int>());
+            return new ExpenseNames(new Dictionary<Guid, string>(), new Dictionary<Guid, (Guid, Guid, string)>(), new Dictionary<Guid, string?>(), new Dictionary<Guid, int>(), new Dictionary<Guid, string>());
 
         var expenseIds = expenses.Select(e => e.Id).ToArray();
         var categoryIds = expenses.Select(e => e.CategoryId).Distinct().ToArray();
@@ -244,7 +259,12 @@ internal sealed class ExpenseNames
         var fileCounts = (await readers.Files.ListAsync(new StoredFileReadyOwnerIdsSpec(tenantId, StoredFileOwnerType.Expense, expenseIds), ct))
             .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
 
-        return new ExpenseNames(categories, cash, users, fileCounts);
+        var supplierIds = expenses.Where(e => e.SupplierId.HasValue).Select(e => e.SupplierId!.Value).Distinct().ToArray();
+        var suppliers = supplierIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : (await readers.Suppliers.ListAsync(new SuppliersByIdsSpec(tenantId, supplierIds), ct)).ToDictionary(s => s.Id, s => s.Name);
+
+        return new ExpenseNames(categories, cash, users, fileCounts, suppliers);
     }
 
     private string? User(Guid? id) => id is { } v ? _users.GetValueOrDefault(v) : null;
@@ -256,7 +276,8 @@ internal sealed class ExpenseNames
             e.Id, e.ClinicId, e.ExpenseDate, e.CategoryId, _categories.GetValueOrDefault(e.CategoryId), e.Amount, e.Currency, e.Method,
             e.Description, e.DocumentNumber, cash?.RegisterId, cash?.RegisterName, cash?.MovementId, _fileCounts.GetValueOrDefault(e.Id),
             e.CreatedByUserId, User(e.CreatedByUserId), e.CreatedAtUtc,
-            e.IsVoided, e.VoidedAtUtc, User(e.VoidedByUserId), e.VoidReason);
+            e.IsVoided, e.VoidedAtUtc, User(e.VoidedByUserId), e.VoidReason,
+            e.SupplierId, e.SupplierId is { } supplierId ? _suppliers.GetValueOrDefault(supplierId) : null);
     }
 }
 
@@ -266,13 +287,15 @@ public sealed class ExpenseReaders(
     IReadRepository<CashMovement> movements,
     IReadRepository<CashRegister> registers,
     IReadRepository<User> users,
-    IReadRepository<StoredFile> files)
+    IReadRepository<StoredFile> files,
+    IReadRepository<Supplier> suppliers)
 {
     public IReadRepository<CashMovementCategory> Categories { get; } = categories;
     public IReadRepository<CashMovement> Movements { get; } = movements;
     public IReadRepository<CashRegister> Registers { get; } = registers;
     public IReadRepository<User> Users { get; } = users;
     public IReadRepository<StoredFile> Files { get; } = files;
+    public IReadRepository<Supplier> Suppliers { get; } = suppliers;
 }
 
 public sealed class GetExpensesQueryHandler(
@@ -292,7 +315,8 @@ public sealed class GetExpensesQueryHandler(
         var tenantId = scope.Value!.TenantId;
 
         var filter = new ExpenseListFilter(
-            tenantId, scope.Value.ClinicId!.Value, request.From, request.To, request.CategoryId, request.Method, request.IncludeVoided);
+            tenantId, scope.Value.ClinicId!.Value, request.From, request.To, request.CategoryId, request.Method, request.IncludeVoided,
+            request.SupplierId);
         var pageSize = Math.Clamp(request.PageSize, 1, RegisterReportConstants.MaxPageSize);
         var total = await expenses.CountAsync(new ExpensesFilteredSpec(filter), ct);
         var rows = await expenses.ListAsync(new ExpensesFilteredSpec(filter, (request.Page - 1) * pageSize, pageSize), ct);
@@ -339,6 +363,7 @@ public sealed class CreateExpenseCommandHandler(
     IRepository<CashRegister> registers,
     ITransactionLock locks,
     ExpenseReaders readers,
+    SupplierReaders supplierReaders,
     TimeProvider timeProvider)
     : IRequestHandler<CreateExpenseCommand, Result<ExpenseDto>>
 {
@@ -361,13 +386,37 @@ public sealed class CreateExpenseCommandHandler(
         if (!category.IsActive)
             return Result<ExpenseDto>.Failure(Expense.ValidationCode, "Pasif gider türü seçilemez.");
 
+        Supplier? supplier = null;
+        if (request.SupplierId is { } supplierId)
+        {
+            var found = await SupplierRules.FindAsync(readers.Suppliers, tenantId, supplierId, ct);
+            if (!found.IsSuccess)
+                return Result<ExpenseDto>.Failure(found.Error);
+            supplier = found.Value;
+        }
+
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var created = Expense.Create(
             tenantId, clinicId, request.ExpenseDate, OperationDayBounds.ToLocalDate(nowUtc), request.CategoryId, request.Amount, request.Method,
-            request.Description, request.DocumentNumber, userId, nowUtc);
+            request.Description, request.DocumentNumber, userId, nowUtc, supplier);
         if (!created.IsSuccess)
             return Result<ExpenseDto>.Failure(created.Error);
         var expense = created.Value!;
+
+        if (supplier is not null)
+        {
+            // Ödeme kliniğin tedarikçiye bugünkü borcunu aşamaz; aynı tedarikçinin eşzamanlı ödemeleri sıraya girer.
+            await SupplierRules.LockAsync(locks, tenantId, supplier.Id, ct);
+            var owed = await SupplierRules.ClinicBalanceAsync(supplierReaders.Bills, expenses, tenantId, supplier.Id, clinicId, ct);
+            if (expense.Amount > owed)
+            {
+                return Result<ExpenseDto>.Failure(
+                    "Suppliers.PaymentExceedsOutstanding",
+                    owed > 0m
+                        ? $"Ödeme tedarikçiye olan borçtan ({owed.ToString("N2", RegisterDisplay.Turkish)} TL) fazla olamaz."
+                        : "Bu tedarikçiye kayıtlı borç yok; önce alışı (mal kabul ya da alış faturası) girin.");
+            }
+        }
 
         var register = await ResolveRegisterAsync(tenantId, clinicId, expense.Method, request.CashRegisterId, nowUtc, ct);
         if (!register.IsSuccess)
