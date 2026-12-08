@@ -11,6 +11,7 @@ using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Expenses;
+using Backend.Veteriner.Domain.Suppliers;
 using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Hospitalizations;
 using Backend.Veteriner.Domain.Imaging;
@@ -672,10 +673,45 @@ public static class DataExportTables
                 DataExportColumn<Expense>.Code("Yontem", "Ödeme yöntemi.", x => x.Method),
                 DataExportColumn<Expense>.Text("Aciklama", "Açıklama.", x => x.Description),
                 DataExportColumn<Expense>.Text("BelgeNo", "Fatura, fiş ya da makbuz numarası.", x => x.DocumentNumber),
+                DataExportColumn<Expense>.Id("TedarikciId", "Tedarikçiye ödemede tedarikçi (tedarikciler.csv Id).", x => x.SupplierId),
                 DataExportColumn<Expense>.Id("KaydedenId", UserRef, x => x.CreatedByUserId),
                 DataExportColumn<Expense>.Instant("Olusturma", "Kayıt zamanı.", x => x.CreatedAtUtc),
                 DataExportColumn<Expense>.Instant("Iptal", "İptal zamanı.", x => x.VoidedAtUtc),
                 DataExportColumn<Expense>.Text("IptalNedeni", "İptal gerekçesi.", x => x.VoidReason),
+            ]),
+
+        new DataExportTable<Supplier>("tedarikciler.csv", "Kliniğin mal ya da hizmet aldığı firmalar (tedarikçi cari)",
+            (db, t) => db.Suppliers.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<Supplier>.Id("Id", "Tedarikçi kimliği.", x => x.Id),
+                DataExportColumn<Supplier>.Text("Ad", "Firma adı.", x => x.Name),
+                DataExportColumn<Supplier>.Text("VergiNo", "VKN ya da TCKN.", x => x.TaxIdentity),
+                DataExportColumn<Supplier>.Text("Telefon", "Telefon.", x => x.Phone),
+                DataExportColumn<Supplier>.Text("Eposta", "E-posta.", x => x.Email),
+                DataExportColumn<Supplier>.Text("Adres", "Adres.", x => x.Address),
+                DataExportColumn<Supplier>.Text("Not", "Not.", x => x.Notes),
+                DataExportColumn<Supplier>.Boolean("Etkin", "Tedarikçi etkin mi.", x => x.IsActive),
+                DataExportColumn<Supplier>.Id("KaydedenId", UserRef, x => x.CreatedByUserId),
+                DataExportColumn<Supplier>.Instant("Olusturma", "Kayıt zamanı.", x => x.CreatedAtUtc),
+            ]),
+
+        new DataExportTable<SupplierBill>("tedarikci_alislari.csv", "Tedarikçiye borç yazan alışlar (mal kabul ya da alış faturası)",
+            (db, t) => db.SupplierBills.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<SupplierBill>.Id("Id", "Alış kimliği.", x => x.Id),
+                DataExportColumn<SupplierBill>.Id("KlinikId", ClinicRef, x => x.ClinicId),
+                DataExportColumn<SupplierBill>.Id("TedarikciId", "Tedarikçi (tedarikciler.csv Id).", x => x.SupplierId),
+                DataExportColumn<SupplierBill>.Date("Tarih", "Alışın günü.", x => x.BillDate),
+                DataExportColumn<SupplierBill>.Date("Vade", "Ödeme vadesi.", x => x.DueDate),
+                DataExportColumn<SupplierBill>.Number("Tutar", "Tutar.", x => x.Amount),
+                DataExportColumn<SupplierBill>.Text("ParaBirimi", Currency, x => x.Currency),
+                DataExportColumn<SupplierBill>.Text("BelgeNo", "Fatura ya da irsaliye numarası.", x => x.DocumentNumber),
+                DataExportColumn<SupplierBill>.Text("Aciklama", "Açıklama.", x => x.Description),
+                DataExportColumn<SupplierBill>.Code("Kaynak", "Alışın kaynağı (elle, mal kabul).", x => x.Source),
+                DataExportColumn<SupplierBill>.Id("KaydedenId", UserRef, x => x.CreatedByUserId),
+                DataExportColumn<SupplierBill>.Instant("Olusturma", "Kayıt zamanı.", x => x.CreatedAtUtc),
+                DataExportColumn<SupplierBill>.Instant("Iptal", "İptal zamanı.", x => x.VoidedAtUtc),
+                DataExportColumn<SupplierBill>.Text("IptalNedeni", "İptal gerekçesi.", x => x.VoidReason),
             ]),
 
         new DataExportTable<CashCount>("kasa_sayimlari.csv", "Günlük kasa sayımları",

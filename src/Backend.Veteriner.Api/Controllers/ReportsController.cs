@@ -17,6 +17,7 @@ using Backend.Veteriner.Application.Reports.OutstandingBalances.Contracts.Dtos;
 using Backend.Veteriner.Application.Reports.OutstandingBalances.Queries.ExportOutstandingBalancesReport;
 using Backend.Veteriner.Application.Reports.OutstandingBalances.Queries.GetOutstandingBalancesReport;
 using Backend.Veteriner.Application.Reports.OverdueCharges;
+using Backend.Veteriner.Application.Reports.SupplierPayables;
 using Backend.Veteriner.Application.Reports.Registers;
 using Backend.Veteriner.Application.Reports.Registers.ControlledSubstances;
 using Backend.Veteriner.Application.Reports.Registers.Examinations;
@@ -721,6 +722,88 @@ public sealed class ReportsController : ControllerBase
             return problem!;
 
         var result = await _mediator.Send(new ExportOverdueChargesReportQuery(clinicId, minDaysOverdue, search, format), ct);
+        if (!result.IsSuccess)
+            return result.ToActionResult(this);
+
+        var v = result.Value!;
+        return File(v.Content, contentType, v.FileDownloadName);
+    }
+
+    /// <summary>
+    /// Tedarikçi borçları (M5, sayfalı): borcu olan tedarikçiler, anlık durum. Vadesi geçen en eski vadeye göre sıralı; kapsam tedarikçi
+    /// listesiyle aynıdır. <c>onlyOverdue</c> yalnız vadesi geçen borcu olanlar.
+    /// </summary>
+    [HttpGet("supplier-payables")]
+    [Authorize(Policy = PermissionCatalog.Expenses.Read)]
+    [ProducesResponseType(typeof(SupplierPayablesReportResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetSupplierPayablesReport(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool onlyOverdue = false,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = RegisterReportConstants.DefaultPageSize,
+        CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new GetSupplierPayablesReportQuery(clinicId, search, onlyOverdue, page, pageSize), ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Tedarikçi borçları CSV (UTF-8 BOM, <c>;</c>). Filtre ve sıralama JSON ile aynı; sayfa yok.</summary>
+    [HttpGet("supplier-payables/export")]
+    [Authorize(Policy = PermissionCatalog.Expenses.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportSupplierPayablesReport(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool onlyOverdue = false,
+        CancellationToken ct = default)
+        => ExportSupplierPayablesAsync(clinicId, search, onlyOverdue, RegisterExportFormat.Csv, ReportFileContentTypes.CsvUtf8, ct);
+
+    /// <summary>Tedarikçi borçları Excel. Filtreler CSV ile aynı; sayfa yok.</summary>
+    [HttpGet("supplier-payables/export-xlsx")]
+    [Authorize(Policy = PermissionCatalog.Expenses.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportSupplierPayablesReportXlsx(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool onlyOverdue = false,
+        CancellationToken ct = default)
+        => ExportSupplierPayablesAsync(clinicId, search, onlyOverdue, RegisterExportFormat.Xlsx, ReportFileContentTypes.Xlsx, ct);
+
+    /// <summary>Tedarikçi borçları PDF (REPORT-007). Filtreler CSV ile aynı; sayfa yok.</summary>
+    [HttpGet("supplier-payables/export-pdf")]
+    [Authorize(Policy = PermissionCatalog.Expenses.Read)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public Task<IActionResult> ExportSupplierPayablesReportPdf(
+        [FromQuery] Guid? clinicId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool onlyOverdue = false,
+        CancellationToken ct = default)
+        => ExportSupplierPayablesAsync(clinicId, search, onlyOverdue, RegisterExportFormat.Pdf, ReportFileContentTypes.Pdf, ct);
+
+    private async Task<IActionResult> ExportSupplierPayablesAsync(
+        Guid? clinicId,
+        string? search,
+        bool onlyOverdue,
+        RegisterExportFormat format,
+        string contentType,
+        CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new ExportSupplierPayablesReportQuery(clinicId, search, onlyOverdue, format), ct);
         if (!result.IsSuccess)
             return result.ToActionResult(this);
 
