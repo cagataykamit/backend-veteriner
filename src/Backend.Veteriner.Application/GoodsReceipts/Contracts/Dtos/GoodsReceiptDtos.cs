@@ -11,5 +11,12 @@ public sealed record GoodsReceiptLineDto(
     decimal? UnitCost = null,
     bool? AcknowledgeExpired = null);
 
-/// <summary>Yazma sonucu: <see cref="Created"/> false ise aynı requestId ile önceden kaydedilen satırlar döner. <see cref="Lines"/> istek sırasındadır.</summary>
-public sealed record GoodsReceiptCreateResult(bool Created, Guid ClinicId, IReadOnlyList<StockMovementDto> Lines);
+/// <summary>
+/// Yazma sonucu: <see cref="Created"/> false ise aynı requestId ile önceden kaydedilen satırlar döner. <see cref="Lines"/> istek sırasındadır.
+/// <see cref="SupplierBillId"/> tedarikçiye yazılan alış (M5); tedarikçi seçilmediyse ya da tutar 0 ise null.
+/// </summary>
+public sealed record GoodsReceiptCreateResult(
+    bool Created,
+    Guid ClinicId,
+    IReadOnlyList<StockMovementDto> Lines,
+    Guid? SupplierBillId = null);

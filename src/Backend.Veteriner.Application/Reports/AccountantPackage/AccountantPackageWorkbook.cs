@@ -89,6 +89,17 @@ internal sealed record AccountantCollections(CashSummaryReportDto Summary, IRead
 /// <summary>Kasa hareketleri raporu ve hesap başına toplamlar.</summary>
 internal sealed record AccountantCash(CashRegisterReportDto Report, IReadOnlyList<AccountantAccountTotals> Accounts);
 
+/// <summary>Tedarikçiler sayfası satırı (M5): devreden borç, dönem alışı ve ödemesi, dönem sonu borcu (artı borcumuz).</summary>
+internal sealed record AccountantSupplierRow(
+    string Name,
+    string? TaxIdentity,
+    decimal OpeningBalance,
+    decimal PurchaseAmount,
+    int PurchaseCount,
+    decimal PaymentAmount,
+    int PaymentCount,
+    decimal ClosingBalance);
+
 /// <summary>Dökümün verisi; bir bölüm <c>null</c> ise kullanıcının o bölümü okuma izni yoktur (sayfa eklenmez).</summary>
 internal sealed record AccountantPackageData(
     string ClinicName,
@@ -98,7 +109,8 @@ internal sealed record AccountantPackageData(
     IReadOnlyList<AccountantEDocumentRow>? EDocuments,
     AccountantCollections? Collections,
     IReadOnlyList<ExpenseDto>? Expenses,
-    AccountantCash? Cash);
+    AccountantCash? Cash,
+    IReadOnlyList<AccountantSupplierRow>? Suppliers = null);
 
 /// <summary>
 /// Muhasebeci dökümü (M6) çalışma kitabı: Özet + bölüm sayfaları. Sütunların tek tanımı burada; kasa sayfası kasa hareketleri raporunun
@@ -111,6 +123,7 @@ internal static class AccountantPackageWorkbook
     public const string CollectionsSheet = "Tahsilatlar";
     public const string ExpensesSheet = "Giderler";
     public const string CashSheet = "Kasa ve Banka";
+    public const string SuppliersSheet = "Tedarikçiler";
 
     public const string NoPermission = "Yetkiniz olmadığı için dökümde yok";
 
@@ -166,6 +179,16 @@ internal static class AccountantPackageWorkbook
         RegisterColumn<ExpenseDto>.Text(null, "Kaydeden", r => r.CreatedByName),
     ];
 
+    private static readonly IReadOnlyList<RegisterColumn<AccountantSupplierRow>> SupplierColumns =
+    [
+        RegisterColumn<AccountantSupplierRow>.Text(null, "Tedarikçi", r => r.Name),
+        RegisterColumn<AccountantSupplierRow>.Text(null, "VKN / TCKN", r => r.TaxIdentity),
+        RegisterColumn<AccountantSupplierRow>.Money(null, "Devreden Borç", r => r.OpeningBalance),
+        RegisterColumn<AccountantSupplierRow>.Money(null, "Dönem Alışı", r => r.PurchaseAmount),
+        RegisterColumn<AccountantSupplierRow>.Money(null, "Dönem Ödemesi", r => r.PaymentAmount),
+        RegisterColumn<AccountantSupplierRow>.Money(null, "Dönem Sonu Borç", r => r.ClosingBalance),
+    ];
+
     public static string FileName(DateOnly from, DateOnly to) => $"muhasebeci-dokumu-{from:yyyyMMdd}-{to:yyyyMMdd}.xlsx";
 
     public static byte[] Write(AccountantPackageData data)
@@ -178,6 +201,8 @@ internal static class AccountantPackageWorkbook
             RegisterXlsxWriter.AddSheet(wb, CollectionsSheet, CollectionColumns, collections.Rows);
         if (data.Expenses is { } expenses)
             RegisterXlsxWriter.AddSheet(wb, ExpensesSheet, ExpenseColumns, expenses);
+        if (data.Suppliers is { Count: > 0 } suppliers)
+            RegisterXlsxWriter.AddSheet(wb, SuppliersSheet, SupplierColumns, suppliers);
         if (data.Cash is { } cash)
         {
             RegisterXlsxWriter.AddSheet(
@@ -203,6 +228,7 @@ internal static class AccountantPackageWorkbook
         AddEDocuments(rows, data.EDocuments);
         AddCollections(rows, data.Collections?.Summary);
         AddExpenses(rows, data.Expenses, data.From, data.To);
+        AddSuppliers(rows, data.Suppliers);
         AddCash(rows, data.Cash?.Accounts);
         return rows;
     }
@@ -274,6 +300,25 @@ internal static class AccountantPackageWorkbook
         rows.AddRange(period.ByMethod.Select(m =>
             new AccountantSummaryRow(section, $"{PaymentMethodTurkishDisplay.ToLabel(m.Method)} ile ödenen", m.Count, m.Amount)));
         rows.Add(new(section, "Toplam gider", period.ExpenseCount, period.ExpenseAmount));
+    }
+
+    private static void AddSuppliers(List<AccountantSummaryRow> rows, IReadOnlyList<AccountantSupplierRow>? suppliers)
+    {
+        const string section = "Tedarikçiler";
+        if (suppliers is null)
+        {
+            rows.Add(new(section, NoPermission, null, null));
+            return;
+        }
+
+        // Tedarikçi cari kullanmayan klinikte bölüm yazılmaz (sayfa da eklenmez).
+        if (suppliers.Count == 0)
+            return;
+
+        rows.Add(new(section, "Devreden borç", null, suppliers.Sum(s => s.OpeningBalance)));
+        rows.Add(new(section, "Dönem alışı", suppliers.Sum(s => s.PurchaseCount), suppliers.Sum(s => s.PurchaseAmount)));
+        rows.Add(new(section, "Dönem ödemesi (giderlerde de var)", suppliers.Sum(s => s.PaymentCount), suppliers.Sum(s => s.PaymentAmount)));
+        rows.Add(new(section, "Dönem sonu borç", null, suppliers.Sum(s => s.ClosingBalance)));
     }
 
     private static void AddCash(List<AccountantSummaryRow> rows, IReadOnlyList<AccountantAccountTotals>? accounts)

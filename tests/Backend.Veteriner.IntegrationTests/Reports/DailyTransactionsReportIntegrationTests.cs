@@ -408,6 +408,7 @@ public sealed partial class DailyTransactionsReportIntegrationTests : IClassFixt
         public Guid TenantId { get; }
         public Guid ClinicId { get; }
         public Guid UserId { get; }
+        public Guid ProductId => _productId;
 
         public static async Task<(Guid UserId, string Email)> SeedUserAsync(
             AppDbContext db, IPasswordHasher hasher, Guid tenantId, Guid clinicId)

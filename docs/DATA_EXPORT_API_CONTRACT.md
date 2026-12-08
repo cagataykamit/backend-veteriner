@@ -153,7 +153,9 @@ dosyanın sütun açıklamaları. CRLF, UTF-8 BOM'lu.
 | `kasalar.csv` | Kasalar (TIER-008) ve banka/POS hesapları (M3): klinik, kod, ad, Ana kasa mı, tür (`Tur`: Cash, Bank, Pos), türünün varsayılanı mı (`Varsayilan`), etkin | — |
 | `kasa_hareket_turleri.csv` | Kasa giriş/çıkışının gelir/gider türleri | — |
 | `kasa_hareketleri.csv` | Kasa giriş/çıkışları ve kasalar arası aktarım bacakları: kasa, tür, gün, tutar, gelir/gider türü, açıklama, aktarım bağı ve karşı kasa, nakit giderde gider (`GiderId`, 2026-12-03), kaydeden, iptal | Değişiklik sayacı |
-| `giderler.csv` | Giderler (M1, 2026-12-03): klinik, gün, gelir/gider türü, tutar, ödeme yöntemi, açıklama, belge no, kaydeden, iptal | Değişiklik sayacı |
+| `giderler.csv` | Giderler (M1, 2026-12-03): klinik, gün, gelir/gider türü, tutar, ödeme yöntemi, açıklama, belge no, tedarikçi (M5), kaydeden, iptal | Değişiklik sayacı |
+| `tedarikciler.csv` | Tedarikçiler (M5, 2026-12-08): ad, VKN/TCKN, telefon, e-posta, adres, not, etkin, kaydeden | Ad karşılaştırma anahtarı, güncelleme zamanı |
+| `tedarikci_alislari.csv` | Tedarikçi alışları (borç; M5): klinik, tedarikçi, gün, vade, tutar, belge no, açıklama, kaynak (elle, mal kabul), kaydeden, iptal | Değişiklik sayacı, mal kabul istek anahtarı |
 | `kasa_sayimlari.csv` | Günlük kasa sayımları: kasa, gün, açılış, beklenen, sayılan, fark, açıklama, düzeltme bağı, kaydeden, iptal | Değişiklik sayacı |
 | `urunler.csv` | Ürünler: ad, kategori, tür, SKU, barkod, birim, fiyat, kontrollü madde sınıfı, form, üretici, KDV oranı (`KdvOrani`) ve alış fiyatı (`AlisFiyati`) (2026-11-12) | — |
 | `stok_durumu.csv` | Klinik bazında eldeki miktar ve asgari stok | — |

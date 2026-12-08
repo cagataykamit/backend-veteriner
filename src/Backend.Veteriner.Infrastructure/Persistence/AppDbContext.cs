@@ -6,6 +6,7 @@ using Backend.Veteriner.Domain.AppointmentRequests;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Expenses;
+using Backend.Veteriner.Domain.Suppliers;
 using Backend.Veteriner.Domain.Visits;
 using Backend.Veteriner.Domain.Auth;
 using Backend.Veteriner.Domain.Authorization;
@@ -175,6 +176,8 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<CashMovement> CashMovements => Set<CashMovement>();
     public DbSet<CashMovementCategory> CashMovementCategories => Set<CashMovementCategory>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<SupplierBill> SupplierBills => Set<SupplierBill>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<DeviceBridge> DeviceBridges => Set<DeviceBridge>();
     public DbSet<DeviceResult> DeviceResults => Set<DeviceResult>();

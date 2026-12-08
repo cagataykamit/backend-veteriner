@@ -9,6 +9,7 @@ using Backend.Veteriner.Application.Reports.Access;
 using Backend.Veteriner.Application.Reports.DailyTransactions;
 using Backend.Veteriner.Application.Reports.DailyTransactions.Queries;
 using Backend.Veteriner.Application.Reports.Registers;
+using Backend.Veteriner.Application.Suppliers;
 using Backend.Veteriner.Application.Tenants;
 using Backend.Veteriner.Domain.CashRegisters;
 using Backend.Veteriner.Domain.Clinics;
@@ -52,13 +53,15 @@ public sealed class AccountantPackageReaders(
     IReadRepository<EDocument> documents,
     IReadRepository<Clinic> clinics,
     IReadRepository<Expense> expenses,
-    ExpenseReaders expenseReaders)
+    ExpenseReaders expenseReaders,
+    SupplierReaders supplierReaders)
 {
     public ICashEventsReader CashEvents { get; } = cashEvents;
     public IReadRepository<EDocument> Documents { get; } = documents;
     public IReadRepository<Clinic> Clinics { get; } = clinics;
     public IReadRepository<Expense> Expenses { get; } = expenses;
     public ExpenseReaders ExpenseReaders { get; } = expenseReaders;
+    public SupplierReaders SupplierReaders { get; } = supplierReaders;
 }
 
 public sealed class ExportAccountantPackageQueryHandler(
@@ -116,6 +119,10 @@ public sealed class ExportAccountantPackageQueryHandler(
             expenses = loaded.Value;
         }
 
+        IReadOnlyList<AccountantSupplierRow>? suppliers = null;
+        if (permissions.HasPermission(PermissionCatalog.Expenses.Read))
+            suppliers = await LoadSuppliersAsync(tenantId, clinicId, request.From, request.To, ct);
+
         AccountantCash? cash = null;
         if (permissions.HasPermission(PermissionCatalog.CashRegisters.Read))
         {
@@ -127,7 +134,7 @@ public sealed class ExportAccountantPackageQueryHandler(
 
         var clinic = await readers.Clinics.FirstOrDefaultAsync(new ClinicByIdSpec(tenantId, clinicId), ct);
         var data = new AccountantPackageData(
-            clinic?.Name ?? string.Empty, request.From, request.To, timeProvider.GetUtcNow().UtcDateTime, documents, collections, expenses, cash);
+            clinic?.Name ?? string.Empty, request.From, request.To, timeProvider.GetUtcNow().UtcDateTime, documents, collections, expenses, cash, suppliers);
         return Result<RegisterExportResult>.Success(
             new RegisterExportResult(AccountantPackageWorkbook.Write(data), AccountantPackageWorkbook.FileName(request.From, request.To)));
     }
@@ -165,6 +172,31 @@ public sealed class ExportAccountantPackageQueryHandler(
         var rows = await readers.Expenses.ListAsync(new ExpensesFilteredSpec(expenseFilter), ct);
         var names = await ExpenseNames.LoadAsync(readers.ExpenseReaders, tenantId, rows, ct);
         return Result<IReadOnlyList<ExpenseDto>>.Success(rows.AsEnumerable().Reverse().Select(names.ToDto).ToList());
+    }
+
+    /// <summary>
+    /// Kliniğin tedarikçi hareketleri (M5): tedarikçi başına devreden borç, dönem alışı, dönem ödemesi ve dönem sonu borcu (tedarikçi
+    /// ekstresiyle aynı hesap). Dönemde hareketi olmayan ve borcu sıfır olan tedarikçi yazılmaz.
+    /// </summary>
+    private async Task<IReadOnlyList<AccountantSupplierRow>> LoadSuppliersAsync(Guid tenantId, Guid clinicId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var r = readers.SupplierReaders;
+        var entries = await SupplierRules.LoadEntriesAsync(r.Bills, r.Expenses, tenantId, null, clinicId, null, ct);
+        if (entries.Count == 0)
+            return [];
+
+        var ids = entries.Select(e => e.SupplierId).Distinct().ToArray();
+        var suppliers = (await r.Suppliers.ListAsync(new SuppliersByIdsSpec(tenantId, ids), ct)).ToDictionary(s => s.Id);
+        return entries
+            .GroupBy(e => e.SupplierId)
+            .Select(g => (Supplier: suppliers.GetValueOrDefault(g.Key), Ledger: SupplierLedger.Build(g.ToList(), from, to)))
+            .Where(x => x.Ledger.Lines.Count > 0 || x.Ledger.ClosingBalance != 0m)
+            .Select(x => new AccountantSupplierRow(
+                x.Supplier?.Name ?? "Bilinmiyor", TurkishTaxIdentity.Mask(x.Supplier?.TaxIdentity), x.Ledger.OpeningBalance, x.Ledger.PurchaseTotal,
+                x.Ledger.Lines.Count(l => l.Kind == SupplierStatementLineKind.Purchase), x.Ledger.PaymentTotal,
+                x.Ledger.Lines.Count(l => l.Kind == SupplierStatementLineKind.Payment), x.Ledger.ClosingBalance))
+            .OrderBy(x => x.Name, StringComparer.Create(RegisterDisplay.Turkish, ignoreCase: true))
+            .ToList();
     }
 
     /// <summary>Kasa hareketleri raporu (tüm hesaplar) ve hesap başına devreden/dönem toplamları (kasa raporuyla aynı hesap).</summary>

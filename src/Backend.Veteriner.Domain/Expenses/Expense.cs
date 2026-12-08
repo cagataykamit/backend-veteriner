@@ -1,6 +1,7 @@
 using Backend.Veteriner.Domain.CashCounts;
 using Backend.Veteriner.Domain.Payments;
 using Backend.Veteriner.Domain.Shared;
+using Backend.Veteriner.Domain.Suppliers;
 
 namespace Backend.Veteriner.Domain.Expenses;
 
@@ -9,6 +10,7 @@ namespace Backend.Veteriner.Domain.Expenses;
 /// Giderin hesap çıkışı (nakitte kasa; Profesyonel ve üstünde kartta POS, havalede banka hesabı, M3) aynı işlemde ayrı bir
 /// <see cref="CashRegisters.CashMovement"/> olarak yazılır ve gidere bağlıdır.
 /// Tutar sonradan değişmez; düzeltme gerekçeli iptal ve yeni kayıttır. İptal edilen gider hiç olmamış sayılır, kaydı kalır.
+/// Tedarikçi seçilen gider tedarikçiye ödemedir (M5): tedarikçinin borcunu kapatır; iptali borcu geri açar.
 /// </summary>
 public sealed class Expense : ITenantOwned, IClinicScoped
 {
@@ -36,6 +38,9 @@ public sealed class Expense : ITenantOwned, IClinicScoped
     /// <summary>Fatura, fiş ya da makbuz numarası.</summary>
     public string? DocumentNumber { get; private set; }
 
+    /// <summary>Ödenen tedarikçi (M5); doluysa gider tedarikçi borcunu kapatır. Kayıttan sonra değişmez.</summary>
+    public Guid? SupplierId { get; private set; }
+
     public Guid CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
@@ -50,6 +55,7 @@ public sealed class Expense : ITenantOwned, IClinicScoped
     private Expense() { }
 
     /// <param name="today">İstanbul'a göre bugün; ileri tarihli gider girilemez.</param>
+    /// <param name="supplier">Tedarikçiye ödemede tedarikçi (aynı kiracı, aktif); borç tutarı sınırı uygulama katmanındadır.</param>
     public static Result<Expense> Create(
         Guid tenantId,
         Guid clinicId,
@@ -61,7 +67,8 @@ public sealed class Expense : ITenantOwned, IClinicScoped
         string? description,
         string? documentNumber,
         Guid createdByUserId,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        Supplier? supplier = null)
     {
         if (tenantId == Guid.Empty || clinicId == Guid.Empty)
             return Invalid("Kiracı ve klinik belirlenmelidir.");
@@ -84,6 +91,15 @@ public sealed class Expense : ITenantOwned, IClinicScoped
         if (document?.Length > MaxDocumentNumberLength)
             return Invalid($"Belge numarası en fazla {MaxDocumentNumberLength} karakter olabilir.");
 
+        if (supplier is not null)
+        {
+            if (supplier.TenantId != tenantId)
+                return Invalid("Tedarikçi bu işletmeye ait değil.");
+            var active = supplier.EnsureActive();
+            if (!active.IsSuccess)
+                return Result<Expense>.Failure(active.Error);
+        }
+
         return Result<Expense>.Success(new Expense
         {
             TenantId = tenantId,
@@ -94,6 +110,7 @@ public sealed class Expense : ITenantOwned, IClinicScoped
             Method = method,
             Description = text,
             DocumentNumber = document,
+            SupplierId = supplier?.Id,
             CreatedByUserId = createdByUserId,
             CreatedAtUtc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc),
         });
