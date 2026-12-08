@@ -327,8 +327,10 @@ public static class ResultExtensions
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
 
-        // Kasa (TIER-008): pasif kasaya yeni hareket girilmez; Ana kasa pasife alınamaz. Tanımın durumu ile çakışma.
-        if (normalized is "cashregisters.inactive" or "cashregisters.mainregisterlocked")
+        // Kasa (TIER-008): pasif kasaya yeni hareket girilmez; Ana kasa pasife alınamaz. Tedarikçi (M5): pasif tedarikçiye hareket, ödemesi
+        // olan alışın iptali. Tanımın durumu ile çakışma.
+        if (normalized is "cashregisters.inactive" or "cashregisters.mainregisterlocked"
+            or "suppliers.inactive" or "supplierbills.voidblockedbypayments")
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }

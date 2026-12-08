@@ -142,15 +142,17 @@ public sealed class ClientStatementReader
                 legacy.Count == 0 ? null : legacy.Max(e => e.OccurredOn)));
 
         return Result<ClientStatementDocument>.Success(
-            new ClientStatementDocument(statement, await IssuerAsync(tenantId, clinicId, ct), client));
+            new ClientStatementDocument(statement, await IssuerAsync(_clinics, _tenants, tenantId, clinicId, ct), client));
     }
 
-    private async Task<ClientStatementIssuer> IssuerAsync(Guid tenantId, Guid? clinicId, CancellationToken ct)
+    /// <summary>Belgeyi düzenleyen; müşteri ve tedarikçi ekstresi (M5) aynı kuralı kullanır.</summary>
+    internal static async Task<ClientStatementIssuer> IssuerAsync(
+        IReadRepository<Clinic> clinics, IReadRepository<Tenant> tenants, Guid tenantId, Guid? clinicId, CancellationToken ct)
     {
-        if (clinicId is { } id && await _clinics.FirstOrDefaultAsync(new ClinicByIdSpec(tenantId, id), ct) is { } clinic)
+        if (clinicId is { } id && await clinics.FirstOrDefaultAsync(new ClinicByIdSpec(tenantId, id), ct) is { } clinic)
             return new ClientStatementIssuer(clinic.Name, clinic.Phone, clinic.Address);
 
-        var tenant = await _tenants.FirstOrDefaultAsync(new TenantByIdSpec(tenantId), ct);
+        var tenant = await tenants.FirstOrDefaultAsync(new TenantByIdSpec(tenantId), ct);
         return new ClientStatementIssuer(tenant?.Name ?? "Kliniğiniz", null, null);
     }
 

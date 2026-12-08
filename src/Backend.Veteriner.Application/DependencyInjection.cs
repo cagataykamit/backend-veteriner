@@ -242,6 +242,8 @@ public static class DependencyInjection
         services.AddScoped<IStoredFileOwnerAccess, LabResultFileOwnerAccess>();
         services.AddScoped<IStoredFileOwnerAccess, ExpenseFileOwnerAccess>();
         services.AddScoped<ExpenseReaders>();
+        services.AddScoped<Suppliers.SupplierReaders>();
+        services.AddScoped<Suppliers.SupplierStatementReader>();
         services.AddScoped<IncomeExpenseLoader>();
         services.AddScoped<Reports.AccountantPackage.AccountantPackageReaders>();
         services.AddScoped<StoredFileContentReader>();
