@@ -470,6 +470,12 @@ public static class ResultExtensions
             return (StatusCodes.Status401Unauthorized, "https://httpstatuses.io/401");
         }
 
+        // Ücretli abonelik henüz açılmadı (BillingOptions.PaymentsEnabled kapalı): istek geçerli, dönemin durumu izin vermiyor.
+        if (normalized is "billing.paymentsdisabled")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
         if (normalized.Contains("stripewebhooknotconfigured")
             || normalized.Contains("iyzicowebhooknotconfigured")
             || normalized.Contains("iyzicoconfigurationincomplete")

@@ -171,6 +171,18 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         if (!fits.IsSuccess)
             return Result<SubscriptionCheckoutSessionDto>.Failure(fits.Error);
 
+        var appliesWithoutPayment = (sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly)
+            || (freePlanChange && !prepaysAfterFreePeriod);
+
+        // Ücretli abonelik henüz açılmadıysa (BillingOptions.PaymentsEnabled) ödeme gerektiren her yol burada durur; zamanlanmış
+        // plan değişikliği iptal edilmeden önce, böylece reddedilen istek hiçbir şeyi değiştirmez.
+        if (!appliesWithoutPayment && !_billingOptions.Value.PaymentsEnabled)
+        {
+            return Result<SubscriptionCheckoutSessionDto>.Failure(
+                "Billing.PaymentsDisabled",
+                "Ücretli abonelik yakında açılacak. Şimdilik ödeme alınmıyor.");
+        }
+
         var openPlanChange = await _planChangesRead.FirstOrDefaultAsync(new OpenScheduledPlanChangeByTenantSpec(request.TenantId), ct);
         if (openPlanChange is not null)
         {
@@ -185,7 +197,7 @@ public sealed class StartSubscriptionCheckoutCommandHandler
         // (Trial_*) ve TenantSubscription.ChangePlanDuringTrial.
         // Süresi dolmuş trial (effective ReadOnly) bu yola girmez; yenileme checkout'u ödeme ile devam eder.
         // Kurucu klinik ücretsiz döneminde (ödeme alınmamışsa) yükseltme de ödemesizdir (aynı yol).
-        if ((sub.Status == TenantSubscriptionStatus.Trialing && !isExpiredReadOnly) || (freePlanChange && !prepaysAfterFreePeriod))
+        if (appliesWithoutPayment)
         {
             return await ApplyTrialPlanChangeAsync(request.TenantId, sub, targetPlanCode, now, ct);
         }
