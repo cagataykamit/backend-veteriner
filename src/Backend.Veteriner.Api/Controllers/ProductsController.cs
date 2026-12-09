@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Products.Commands.Activate;
+using Backend.Veteriner.Application.Products.Commands.ApplyBulkPrice;
 using Backend.Veteriner.Application.Products.Commands.Create;
 using Backend.Veteriner.Application.Products.Commands.Deactivate;
 using Backend.Veteriner.Application.Products.Commands.LinkLicensedProduct;
@@ -18,6 +19,7 @@ using Backend.Veteriner.Application.StockMovements.Contracts.Dtos;
 using Backend.Veteriner.Application.StockMovements.Queries.GetByProductId;
 using Backend.Veteriner.Application.Products.Queries.GetById;
 using Backend.Veteriner.Application.Products.Queries.GetList;
+using Backend.Veteriner.Application.Products.Queries.PreviewBulkPrice;
 using Backend.Veteriner.Domain.Products;
 using Backend.Veteriner.Domain.Shared;
 using Mediator;
@@ -162,6 +164,37 @@ public sealed class ProductsController : ControllerBase
                 id = result.Value!.Id
             },
             result.Value);
+    }
+
+    /// <summary>Toplu fiyat önizlemesi; hiçbir şey yazılmaz (docs/PRODUCT_BULK_PRICE_API_CONTRACT.md §3).</summary>
+    [HttpPost("bulk-price/preview")]
+    [Authorize(Policy = PermissionCatalog.Products.Update)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(BulkPricePreviewDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> PreviewBulkPrice([FromBody] PreviewBulkPriceQuery query, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(query, ct);
+        return result.ToActionResult(this);
+    }
+
+    /// <summary>Önizlemede seçili kalan ürünlerin satış fiyatını tek işlemde günceller (docs/PRODUCT_BULK_PRICE_API_CONTRACT.md §4).</summary>
+    [HttpPost("bulk-price/apply")]
+    [Authorize(Policy = PermissionCatalog.Products.Update)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(BulkPriceApplyResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ApplyBulkPrice([FromBody] ApplyBulkPriceCommand cmd, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(cmd, ct);
+        return result.ToActionResult(this);
     }
 
     [HttpPut("{id:guid}")]
