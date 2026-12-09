@@ -74,7 +74,7 @@ Yetki yok (`AllowAnonymous`), hız sınırı yok (statik okuma; genel sınır ge
 
 ## 7) Ödeme şalteri `Billing:PaymentsEnabled` (2026-12-09)
 
-Ücretli abonelik açılana kadar (şirket ve iyzico hesabı yok) fiyat ve ödeme tek ayarla kapatılır; açılınca kod değişmeden bugünkü akış döner. Kodda varsayılan `true`; canlıda `appsettings.Production.json` `Billing:PaymentsEnabled = false` (ortam değişkeni: `Billing__PaymentsEnabled`).
+Ücretli abonelik açılana kadar (şirket ve iyzico hesabı yok) fiyat ve ödeme tek ayarla kapatılır; açılınca kod değişmeden bugünkü akış döner. Kodda varsayılan `true`. Canlıda sunucunun ortam dosyasında `Billing__PaymentsEnabled=false` (`appsettings.Production.json` yayın paketine girmez; canlı ayarlar ortam değişkenindendir). Açmak için satırı silip API'yi yeniden başlatmak yeter.
 
 | Yer | Şalter kapalıyken |
 |---|---|
