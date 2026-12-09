@@ -1,8 +1,10 @@
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Options;
 using Backend.Veteriner.Application.Tenants.Queries.GetAccessState;
 using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Domain.Tenants;
 using AwesomeAssertions;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace Backend.Veteriner.Application.Tests.Tenants.Handlers;
@@ -15,14 +17,15 @@ public sealed class GetTenantAccessStateQueryHandlerTests
     private readonly Mock<IReadRepository<Tenant>> _tenants = new();
     private readonly Mock<IReadRepository<TenantSubscription>> _subscriptions = new();
 
-    private GetTenantAccessStateQueryHandler CreateHandler()
+    private GetTenantAccessStateQueryHandler CreateHandler(BillingOptions? billing = null)
         => new(
             _tenantContext.Object,
             _client.Object,
             _userTenants.Object,
             _tenants.Object,
             _subscriptions.Object,
-            TimeProvider.System);
+            TimeProvider.System,
+            Options.Create(billing ?? new BillingOptions()));
 
     private static void SetTenantId(Tenant t, Guid id)
         => typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(t, id);
@@ -57,6 +60,7 @@ public sealed class GetTenantAccessStateQueryHandlerTests
         result.Value!.TenantId.Should().Be(tid);
         result.Value.IsReadOnly.Should().BeFalse();
         result.Value.ReasonCode.Should().BeNull();
+        result.Value.PaymentsEnabled.Should().BeTrue("şalter varsayılanı açık");
     }
 
     [Fact]
@@ -82,11 +86,13 @@ public sealed class GetTenantAccessStateQueryHandlerTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(sub);
 
-        var result = await CreateHandler().Handle(new GetTenantAccessStateQuery(tid), CancellationToken.None);
+        var result = await CreateHandler(new BillingOptions { PaymentsEnabled = false })
+            .Handle(new GetTenantAccessStateQuery(tid), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.IsReadOnly.Should().BeTrue();
         result.Value.ReasonCode.Should().Be("Subscriptions.TenantReadOnly");
+        result.Value.PaymentsEnabled.Should().BeFalse("salt okunur bant ödeme yerine yakında metnini bu alandan seçer");
     }
 
     [Fact]

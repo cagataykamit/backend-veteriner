@@ -1,9 +1,11 @@
 using Backend.Veteriner.Application.Common.Abstractions;
+using Backend.Veteriner.Application.Common.Options;
 using Backend.Veteriner.Application.Tenants.Contracts.Dtos;
 using Backend.Veteriner.Application.Tenants.Specs;
 using Backend.Veteriner.Domain.Shared;
 using Backend.Veteriner.Domain.Tenants;
 using Mediator;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Veteriner.Application.Tenants.Queries.GetAccessState;
 
@@ -19,6 +21,7 @@ public sealed class GetTenantAccessStateQueryHandler
     private readonly IReadRepository<Tenant> _tenants;
     private readonly IReadRepository<TenantSubscription> _subscriptions;
     private readonly TimeProvider _timeProvider;
+    private readonly IOptions<BillingOptions> _billingOptions;
 
     public GetTenantAccessStateQueryHandler(
         ITenantContext tenantContext,
@@ -26,7 +29,8 @@ public sealed class GetTenantAccessStateQueryHandler
         IUserTenantRepository userTenants,
         IReadRepository<Tenant> tenants,
         IReadRepository<TenantSubscription> subscriptions,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IOptions<BillingOptions> billingOptions)
     {
         _tenantContext = tenantContext;
         _clientContext = clientContext;
@@ -34,6 +38,7 @@ public sealed class GetTenantAccessStateQueryHandler
         _tenants = tenants;
         _subscriptions = subscriptions;
         _timeProvider = timeProvider;
+        _billingOptions = billingOptions;
     }
 
     public async ValueTask<Result<TenantAccessStateDto>> Handle(
@@ -80,7 +85,10 @@ public sealed class GetTenantAccessStateQueryHandler
                 tenant.Id,
                 IsReadOnly: true,
                 ReasonCode: "Tenants.TenantInactive",
-                Message: "Kiracı hesabı pasif; yazma işlemleri kapalı."));
+                Message: "Kiracı hesabı pasif; yazma işlemleri kapalı.")
+            {
+                PaymentsEnabled = _billingOptions.Value.PaymentsEnabled,
+            });
         }
 
         var sub = await _subscriptions.FirstOrDefaultAsync(
@@ -93,6 +101,6 @@ public sealed class GetTenantAccessStateQueryHandler
         }
 
         var dto = TenantAccessStateHelper.BuildForActiveTenant(tenant.Id, sub, _timeProvider.GetUtcNow().UtcDateTime);
-        return Result<TenantAccessStateDto>.Success(dto);
+        return Result<TenantAccessStateDto>.Success(dto with { PaymentsEnabled = _billingOptions.Value.PaymentsEnabled });
     }
 }
