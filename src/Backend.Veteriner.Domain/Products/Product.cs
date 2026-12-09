@@ -231,6 +231,16 @@ public sealed class Product : AggregateRoot, ITenantOwned
         UpdatedAtUtc = utcNow;
     }
 
+    /// <summary>Yalnız satış fiyatını değiştirir (toplu fiyat güncellemesi); oluşmuş ücret, satış ve reçete satırları etkilenmez.</summary>
+    public void ChangeUnitPrice(decimal unitPrice, DateTime utcNow)
+    {
+        if (unitPrice < 0)
+            throw new ArgumentOutOfRangeException(nameof(unitPrice), "Birim fiyat negatif olamaz.");
+
+        UnitPrice = unitPrice;
+        UpdatedAtUtc = utcNow;
+    }
+
     public void Activate(DateTime utcNow)
     {
         IsActive = true;

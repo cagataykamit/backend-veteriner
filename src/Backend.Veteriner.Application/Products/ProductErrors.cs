@@ -8,6 +8,12 @@ internal static class ProductErrors
 {
     public const string DuplicateBarcodeCode = "Products.DuplicateBarcode";
 
+    /// <summary>400: toplu fiyat filtresi sınırdan fazla ürün getiriyor (PRODUCT_BULK_PRICE_API_CONTRACT.md §5).</summary>
+    public const string BulkPriceTooManyProductsCode = "Products.BulkPriceTooManyProducts";
+
+    /// <summary>409: önizlemeden sonra fiyatı değişmiş ya da bulunamayan ürün var; önizleme yenilenmeli.</summary>
+    public const string BulkPriceConcurrencyConflictCode = "Products.BulkPriceConcurrencyConflict";
+
     /// <summary>409: barkod bu kiracıda başka bir üründe (pasif dahil) kayıtlı.</summary>
     public static Error DuplicateBarcode(string? otherProductName)
         => new(
