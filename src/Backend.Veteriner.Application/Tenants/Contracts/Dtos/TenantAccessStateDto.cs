@@ -13,6 +13,12 @@ public sealed record TenantAccessStateDto(
 {
     public string? PlanCode { get; init; }
     public IReadOnlyList<TenantPlanFeatureDto> PlanFeatures { get; init; } = [];
+
+    /// <summary>
+    /// Ücretli abonelik açık mı (<c>Billing:PaymentsEnabled</c>). Kapalıyken panelin paket kilidi, deneme sınırı ve salt okunur
+    /// bandı ödemeye değil "yakında / bize yazın"a yönlendirir.
+    /// </summary>
+    public bool PaymentsEnabled { get; init; } = true;
 }
 
 /// <summary>Kilitli özellikte panelin "üst pakete geç" ekranı <see cref="RequiredPlanCode"/> paketini gösterir.</summary>

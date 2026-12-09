@@ -40,6 +40,7 @@ public sealed class PublicSubscriptionPlansIntegrationTests : IClassFixture<Cust
         json.GetProperty("currency").GetString().Should().Be("TRY");
         json.GetProperty("vatIncluded").GetBoolean().Should().BeFalse();
         json.GetProperty("yearlyBilledMonths").GetInt32().Should().Be(SubscriptionPricing.YearlyBilledMonths);
+        json.GetProperty("paymentsEnabled").GetBoolean().Should().BeTrue("test ortamında ödeme şalteri açık");
 
         var billing = _factory.Services.GetRequiredService<IOptions<BillingOptions>>().Value;
         var plans = json.GetProperty("plans").EnumerateArray().ToList();

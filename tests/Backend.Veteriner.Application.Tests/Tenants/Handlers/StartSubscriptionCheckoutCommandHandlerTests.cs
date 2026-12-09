@@ -545,6 +545,47 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_Should_Reject_Paid_Checkout_Without_Side_Effects_When_Payments_Disabled()
+    {
+        var tid = Guid.NewGuid();
+        var tenant = CreateTenant(tid);
+        var sub = CreateExpiredReadOnlyPaidSubscription(tid, SubscriptionPlanCode.Premium);
+        SetupCheckoutInfrastructure(tid, tenant, sub);
+        SetupManualCheckoutProvider(30_000L);
+        var billing = new BillingOptions
+        {
+            PaymentsEnabled = false,
+            DefaultCheckoutProvider = "Manual",
+            PlanPricesMinor = CreateBillingOptions().PlanPricesMinor,
+        };
+
+        var result = await CreateHandler(billing).Handle(new StartSubscriptionCheckoutCommand(tid, "Premium"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Code.Should().Be("Billing.PaymentsDisabled");
+        _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
+        _planChangesWrite.Verify(x => x.UpdateAsync(It.IsAny<ScheduledSubscriptionPlanChange>(), It.IsAny<CancellationToken>()), Times.Never);
+        _resolver.Verify(x => x.Resolve(It.IsAny<BillingProvider>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_Should_Still_Apply_Trial_Plan_Change_When_Payments_Disabled()
+    {
+        var tid = Guid.NewGuid();
+        var tenant = CreateTenant(tid);
+        var sub = TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, DateTime.UtcNow.AddDays(-3), 14);
+        SetupCheckoutInfrastructure(tid, tenant, sub);
+
+        var result = await CreateHandler(new BillingOptions { PaymentsEnabled = false, DefaultCheckoutProvider = "Manual" })
+            .Handle(new StartSubscriptionCheckoutCommand(tid, "Pro"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TrialPlanChangeApplied.Should().BeTrue("deneme vaadi ödeme şalterinden bağımsız");
+        sub.PlanCode.Should().Be(SubscriptionPlanCode.Pro);
+        _checkoutSessionsWrite.Verify(x => x.AddAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_Should_ReturnSuccess_When_ExpiredReadOnly_RequestsLowerPlan()
     {
         var tid = Guid.NewGuid();

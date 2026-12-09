@@ -41,8 +41,9 @@ public sealed class GetPublicSubscriptionPlansQueryHandler
                     apiCode,
                     p.Name,
                     p.MaxUsers,
-                    SubscriptionPlanPrices.PeriodPriceMinorOrNull(options, p.Code, BillingPeriodKind.Monthly),
-                    SubscriptionPlanPrices.PeriodPriceMinorOrNull(options, p.Code, BillingPeriodKind.Yearly),
+                    // Ücretli abonelik açılmadıysa fiyat yayımlanmaz (BillingOptions.PaymentsEnabled).
+                    options.PaymentsEnabled ? SubscriptionPlanPrices.PeriodPriceMinorOrNull(options, p.Code, BillingPeriodKind.Monthly) : null,
+                    options.PaymentsEnabled ? SubscriptionPlanPrices.PeriodPriceMinorOrNull(options, p.Code, BillingPeriodKind.Yearly) : null,
                     ai.MonthlyCreditsFor(apiCode));
             })
             .ToList();
@@ -51,6 +52,7 @@ public sealed class GetPublicSubscriptionPlansQueryHandler
             SubscriptionPlanPrices.Currency(options),
             SubscriptionPlanPrices.VatIncluded,
             SubscriptionPricing.YearlyBilledMonths,
+            options.PaymentsEnabled,
             plans));
     }
 }

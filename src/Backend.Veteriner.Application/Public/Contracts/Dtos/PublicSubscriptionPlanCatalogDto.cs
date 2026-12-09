@@ -2,12 +2,14 @@ namespace Backend.Veteriner.Application.Public.Contracts.Dtos;
 
 /// <summary>
 /// Tanıtım sitesi paketler sayfası (WEB-007): plan kataloğu ve liste fiyatları. Tutarlar kuruş, KDV hariç
-/// (<see cref="VatIncluded"/>); yıllık tutar <see cref="YearlyBilledMonths"/> aylık ücrettir.
+/// (<see cref="VatIncluded"/>); yıllık tutar <see cref="YearlyBilledMonths"/> aylık ücrettir. <see cref="PaymentsEnabled"/> <c>false</c> ise
+/// ücretli abonelik henüz açılmamıştır: fiyat alanları <c>null</c> döner, site "fiyatlar yakında" gösterir.
 /// </summary>
 public sealed record PublicSubscriptionPlanCatalogDto(
     string Currency,
     bool VatIncluded,
     int YearlyBilledMonths,
+    bool PaymentsEnabled,
     IReadOnlyList<PublicSubscriptionPlanDto> Plans);
 
 /// <summary>

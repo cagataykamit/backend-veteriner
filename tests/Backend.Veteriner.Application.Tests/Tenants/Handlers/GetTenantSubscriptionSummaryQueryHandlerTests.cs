@@ -166,6 +166,34 @@ public sealed class GetTenantSubscriptionSummaryQueryHandlerTests
         plans["Pro"].MonthlyPriceMinor.Should().Be(249_000);
         plans["Premium"].MonthlyPriceMinor.Should().BeNull("fiyatı yapılandırılmamış plan fiyatsız döner");
         plans["Premium"].YearlyPriceMinor.Should().BeNull();
+        result.Value.PaymentsEnabled.Should().BeTrue("şalter varsayılanı açık");
+    }
+
+    [Fact]
+    public async Task Handle_Should_Hide_Prices_When_Payments_Disabled()
+    {
+        var tid = Guid.NewGuid();
+        var tenant = new Tenant("Acme", DateTime.UtcNow);
+        typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, tid);
+        _tenantContext.SetupGet(x => x.TenantId).Returns(tid);
+        _permissions.Setup(x => x.HasPermission(PermissionCatalog.Subscriptions.Read)).Returns(true);
+        _tenants.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        _subscriptions.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, DateTime.UtcNow, 14));
+        var billing = new BillingOptions
+        {
+            PaymentsEnabled = false,
+            PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 149_000, ["Pro"] = 249_000, ["Premium"] = 399_000 },
+        };
+
+        var result = await CreateHandler(billing).Handle(new GetTenantSubscriptionSummaryQuery(tid), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.PaymentsEnabled.Should().BeFalse();
+        result.Value.AvailablePlans.Should().HaveCount(SubscriptionPlanCatalog.All.Count, "paketler görünür, yalnız fiyat gizli");
+        result.Value.AvailablePlans.Should().OnlyContain(p => p.MonthlyPriceMinor == null && p.YearlyPriceMinor == null
+            && p.DiscountedMonthlyPriceMinor == null && p.DiscountedYearlyPriceMinor == null);
     }
 
     [Fact]

@@ -32,6 +32,23 @@ public sealed class GetPublicSubscriptionPlansQueryHandlerTests
             SubscriptionPlanCatalog.All.Select(p => (SubscriptionPlanCatalog.ToApiCode(p.Code), p.MaxUsers)));
         result.Plans.Select(p => p.MonthlyPriceMinor).Should().Equal(149_000L, 249_000L, 399_000L);
         result.Plans.Select(p => p.YearlyPriceMinor).Should().Equal(1_490_000L, 2_490_000L, 3_990_000L);
+        result.PaymentsEnabled.Should().BeTrue("şalter varsayılanı açık");
+    }
+
+    [Fact]
+    public async Task Should_Hide_Prices_But_Keep_Plans_When_Payments_Disabled()
+    {
+        var options = new BillingOptions
+        {
+            PaymentsEnabled = false,
+            PlanPricesMinor = new Dictionary<string, long> { ["Basic"] = 149_000, ["Pro"] = 249_000, ["Premium"] = 399_000 },
+        };
+
+        var result = await HandleAsync(options);
+
+        result.PaymentsEnabled.Should().BeFalse();
+        result.Plans.Select(p => p.PlanCode).Should().Equal(SubscriptionPlanCatalog.All.Select(p => SubscriptionPlanCatalog.ToApiCode(p.Code)));
+        result.Plans.Should().OnlyContain(p => p.MonthlyPriceMinor == null && p.YearlyPriceMinor == null);
     }
 
     [Fact]

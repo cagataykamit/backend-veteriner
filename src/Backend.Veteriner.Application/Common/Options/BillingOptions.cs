@@ -2,6 +2,13 @@ namespace Backend.Veteriner.Application.Common.Options;
 
 public sealed class BillingOptions
 {
+    /// <summary>
+    /// Ücretli abonelik yayında mı (ödeme/fiyat şalteri). Kapalıyken herkese açık katalog ve panel özeti fiyat vermez, ücretli
+    /// checkout başlamaz (<c>Billing.PaymentsDisabled</c>); deneme ve kurucu klinik ücretsiz dönemindeki ödemesiz paket değişikliği
+    /// sürer. Fiyat yapılandırması (kilit, oranlama) değişmez; açılınca kod değişmeden bugünkü akış döner.
+    /// </summary>
+    public bool PaymentsEnabled { get; init; } = true;
+
     /// <summary>Manual, Stripe veya Iyzico (büyük/küçük harf duyarsız).</summary>
     public string DefaultCheckoutProvider { get; init; } = "Manual";
 

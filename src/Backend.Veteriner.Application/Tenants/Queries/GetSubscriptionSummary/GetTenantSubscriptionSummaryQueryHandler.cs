@@ -146,11 +146,13 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
             return breakdown.CodeDiscountMinor > 0 ? breakdown.NetAmountMinor : null;
         }
 
+        var paymentsEnabled = _billingOptions.Value.PaymentsEnabled;
         var available = SubscriptionPlanCatalog.All
             .Select(p =>
             {
-                var monthly = SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Monthly, utcNow);
-                var yearly = SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Yearly, utcNow);
+                // Ücretli abonelik açılmadıysa fiyat gösterilmez (BillingOptions.PaymentsEnabled); panel "yakında" kartını gösterir.
+                var monthly = paymentsEnabled ? SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Monthly, utcNow) : null;
+                var yearly = paymentsEnabled ? SubscriptionPlanPrices.PeriodPriceMinorOrNull(_billingOptions.Value, sub, p.Code, BillingPeriodKind.Yearly, utcNow) : null;
                 return new SubscriptionPlanOptionDto(
                     SubscriptionPlanCatalog.ToApiCode(p.Code),
                     p.Name,
@@ -219,7 +221,8 @@ public sealed class GetTenantSubscriptionSummaryQueryHandler
             rejectedDto,
             sub.IsInComplimentaryPeriod(utcNow) ? sub.ComplimentaryUntilUtc : null,
             sub.HasActivePriceLock(utcNow) ? sub.PriceLockUntilUtc : null,
-            sub.IsInComplimentaryPeriod(utcNow) && sub.HasPaidAfterComplimentary ? sub.ActivatedAtUtc : null);
+            sub.IsInComplimentaryPeriod(utcNow) && sub.HasPaidAfterComplimentary ? sub.ActivatedAtUtc : null,
+            paymentsEnabled);
 
         _logger.LogInformation(
             "Tenant subscription summary generated. TenantId={TenantId} QuerySteps={QuerySteps} SlowestStep={SlowestStep} SlowestStepMs={SlowestStepMs} TotalElapsedMs={TotalElapsedMs}",
