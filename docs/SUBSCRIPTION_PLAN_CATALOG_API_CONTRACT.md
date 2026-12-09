@@ -15,7 +15,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `WEB-007`, AD
 | Yıllık | `SubscriptionPricing.PeriodPriceMinor` = aylık × `SubscriptionPricing.YearlyBilledMonths` (10). İkinci bir yıllık sayı tutulmaz. |
 | Kullanıcı sınırı | `SubscriptionPlanCatalog.MaxUsers` (Basic 3, Pro 5, Premium 15). |
 | Klinik sınırı | Backend'de yok; uç döndürmez. |
-| Ödemenin açılması | Fiyat ödemeyi **açmaz**. iyzico ancak anahtarlar ve `Billing:Iyzico:PlanPricesTry` tüm planlar için dolu olduğunda etkindir (`IyzicoCheckoutPrerequisites`); canlıda `PlanPricesTry` `0` kaldığı sürece ücretli checkout başlamaz (`Billing.IyzicoConfigurationIncomplete`, 503). |
+| Ödemenin açılması | Önce şalter: `Billing:PaymentsEnabled` `false` ise fiyat yayımlanmaz ve ücretli checkout başlamaz (§7). Şalter açıkken de fiyat ödemeyi **açmaz**. iyzico ancak anahtarlar ve `Billing:Iyzico:PlanPricesTry` tüm planlar için dolu olduğunda etkindir (`IyzicoCheckoutPrerequisites`); canlıda `PlanPricesTry` `0` kaldığı sürece ücretli checkout başlamaz (`Billing.IyzicoConfigurationIncomplete`, 503). |
 
 Fiyat değişince yalnız `appsettings.json` `Billing:PlanPricesMinor` (ya da ortam değişkeni) değişir; site, panel ve checkout yeniden başlatmadan sonra yeni değeri okur.
 
@@ -30,6 +30,7 @@ Yetki yok (`AllowAnonymous`), hız sınırı yok (statik okuma; genel sınır ge
   "currency": "TRY",
   "vatIncluded": false,
   "yearlyBilledMonths": 10,
+  "paymentsEnabled": true,
   "plans": [
     { "planCode": "Basic", "name": "Basic", "maxUsers": 3, "monthlyPriceMinor": 89000, "yearlyPriceMinor": 890000, "monthlyAiCredits": 0 },
     { "planCode": "Pro", "name": "Pro", "maxUsers": 5, "monthlyPriceMinor": 179000, "yearlyPriceMinor": 1790000, "monthlyAiCredits": 500 },
@@ -43,6 +44,7 @@ Yetki yok (`AllowAnonymous`), hız sınırı yok (statik okuma; genel sınır ge
 | `currency` | `Billing:PlanPriceCurrency` (boşsa `TRY`). |
 | `vatIncluded` | Her zaman `false`: tutarlar KDV hariçtir, ödemeye KDV eklenmez. |
 | `yearlyBilledMonths` | Yıllık ödemede ücretlendirilen ay sayısı (12 − bu = hediye ay). |
+| `paymentsEnabled` | `Billing:PaymentsEnabled`. `false`: ücretli abonelik henüz açılmadı; tüm fiyat alanları `null`, site "fiyatlar yakında" gösterir (§7). |
 | `plans[]` | Katalog sırası (Basic, Pro, Premium). |
 | `planCode` | API kodu (`owner-signup` `planCode`, checkout `targetPlanCode` ile aynı). |
 | `name` | Katalog adı (`subscription-summary` `planName` ile aynı). Tanıtım sitesi görünen paket adını kendi metninden alır (Temel/Profesyonel/Kurumsal). |
@@ -69,3 +71,17 @@ Yetki yok (`AllowAnonymous`), hız sınırı yok (statik okuma; genel sınır ge
 
 - Stripe akışı kendi fiyat kimliğinin tutarını çeker (BILL-001 öncesinden); Stripe açılırsa fiyat orada ayrıca eşlenmelidir.
 - Plan adı backend'de İngilizce kod adıdır (Basic/Pro/Premium); site ve panel Türkçe adları kendi metninden gösterir.
+
+## 7) Ödeme şalteri `Billing:PaymentsEnabled` (2026-12-09)
+
+Ücretli abonelik açılana kadar (şirket ve iyzico hesabı yok) fiyat ve ödeme tek ayarla kapatılır; açılınca kod değişmeden bugünkü akış döner. Kodda varsayılan `true`; canlıda `appsettings.Production.json` `Billing:PaymentsEnabled = false` (ortam değişkeni: `Billing__PaymentsEnabled`).
+
+| Yer | Şalter kapalıyken |
+|---|---|
+| `GET /api/v1/public/subscription-plans` | `paymentsEnabled: false`; `monthlyPriceMinor` ve `yearlyPriceMinor` her pakette `null`. Paket kodu, adı, kullanıcı sınırı ve yapay zekâ kredisi döner. |
+| `GET /api/v1/tenants/{tenantId}/subscription-summary` | Yeni alan `paymentsEnabled` (geriye uyumlu, varsayılan `true`); `availablePlans[]` fiyat ve indirimli fiyat alanları `null`. |
+| `POST /api/v1/tenants/{tenantId}/subscription-checkout` | Ödeme gerektiren her istek **409** `Billing.PaymentsDisabled` ("Ücretli abonelik yakında açılacak. Şimdilik ödeme alınmıyor."). Red, zamanlanmış plan değişikliği iptal edilmeden ve oturum açılmadan döner; hiçbir şey değişmez. |
+| Deneme ve kurucu klinik ücretsiz dönemi | Değişmez: ödemesiz paket değişikliği (`trialPlanChangeApplied`) şaltere bakmaz. |
+| Fiyat yapılandırması | Değişmez: `SubscriptionPlanPrices` (kilit, oranlama) aynı okur; şalter yalnız yayımlamayı ve ücretli checkout'u keser. Daha önce açılmış ve ödenmiş oturumun mutabakatı sürer. |
+
+Testler: `GetPublicSubscriptionPlansQueryHandlerTests.Should_Hide_Prices_But_Keep_Plans_When_Payments_Disabled`, `GetTenantSubscriptionSummaryQueryHandlerTests.Handle_Should_Hide_Prices_When_Payments_Disabled`, `StartSubscriptionCheckoutCommandHandlerTests.Handle_Should_Reject_Paid_Checkout_Without_Side_Effects_When_Payments_Disabled` ve `Handle_Should_Still_Apply_Trial_Plan_Change_When_Payments_Disabled`; entegrasyon `PublicSubscriptionPlansIntegrationTests` (`paymentsEnabled` alanı).
