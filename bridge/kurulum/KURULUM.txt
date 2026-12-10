@@ -3,17 +3,23 @@
 Gerekenler: Windows 10/11 (64 bit), cihazlarla aynı yerel ağda, klinik açıkken çalışan bir bilgisayar, yönetici hesabı,
 internet (yalnız dışarıya HTTPS). Sunucudan kliniğe hiçbir bağlantı açılmaz.
 
-1. Panelde Ayarlar > Cihazlar ve köprü > "Köprü ekle" deyin, bir ad verin (ör. "Laboratuvar bilgisayarı").
-   Gösterilen anahtarı kopyalayın. Anahtar yalnız bir kez gösterilir; kaybolursa "Anahtarı yenile" deyin.
-2. Aynı sayfadaki "Kurulum paketini indir" ile bu zip'i köprü bilgisayarına indirin. Tarayıcı "sık indirilmiyor"
-   derse "Sakla" / "Yine de indir" deyin (paket henüz imzasız). Zip'i bir klasöre açın (ör. Masaüstü\VetinityKopru).
-3. Başlat menüsünde "PowerShell"e sağ tıklayın > "Yönetici olarak çalıştır".
-4. Açılan pencerede zip'i açtığınız klasöre gidin ve kurulumu başlatın:
-       cd "$env:USERPROFILE\Desktop\VetinityKopru"
+1. Köprü bilgisayarında panele girin. Hesapta birden fazla klinik varsa üstte bu kliniği seçin ("Tüm klinikler"
+   değil); tek klinik varsa bunu dikkate almayın. Ayarlar > Cihazlar ve köprü > "Köprü ekle" deyin, bir ad verin
+   (ör. "Klinik Bilgisayarı"). Üstte çıkan anahtarı "Kopyala" ile kopyalayın; sayfayı açık bırakın.
+   Anahtar yalnız bir kez gösterilir; kaybolursa "Anahtarı yenile" deyin. Anahtarı kimseye göndermeyin.
+2. Aynı sayfadaki "Kurulum paketini indir" ile bu zip'i indirin. Tarayıcı "sık indirilmiyor" derse "Sakla" /
+   "Yine de indir" deyin (paket henüz imzasız). İndirilenler'de zip'e sağ tıklayın > "Tümünü ayıkla" > "Ayıkla".
+3. PowerShell'i yönetici olarak açın: Windows tuşu + X > "Terminal (Yönetici)" > "Evet". Menüde yoksa Başlat'a
+   "PowerShell" yazın, "Windows PowerShell"e sağ tıklayıp "Yönetici olarak çalıştır" deyin.
+   "PowerShell ISE"yi açmayın: anahtar sorusu orada görünmez, kurulum takılır.
+4. Açılan pencereye şu iki komutu sırayla yapıştırın, her birinden sonra Enter'a basın:
+       cd "$env:USERPROFILE\Downloads\VetinityKopru"
        powershell -ExecutionPolicy Bypass -File .\kur.ps1
+   Zip ikinci kez indirildiyse klasörün adı "VetinityKopru (1)" olur; ilk komutta da öyle yazın.
    Betik indirme işaretini kendisi kaldırır. Windows yine "tanınmayan yayıncı" derse "Yine de çalıştır" deyin.
-5. Anahtar sorulunca panelden kopyaladığınızı yapıştırıp Enter'a basın (ekranda görünmez).
-6. Bir dakika içinde panelde köprü "Çevrimiçi" görünür.
+5. Anahtar sorulunca panelden kopyaladığınızı yapıştırıp (sağ tık ya da Ctrl+V) Enter'a basın. Anahtar ekranda
+   görünmez; bu normal. Sonunda "Kurulum tamam" yazar.
+6. Panel sayfasını yenileyin. Bir dakika içinde köprü "Çevrimiçi" görünür.
 
 Köprü bilgisayarına sabit IP verin (önemli):
 - Cihazlara köprü bilgisayarının IP adresi yazılır. Bilgisayar her gün kapanıp açıldığı için modem ona başka bir
@@ -23,9 +29,14 @@ Köprü bilgisayarına sabit IP verin (önemli):
 - Adresi "ipconfig" ile kontrol edin; IPv4 adresi aşağıdaki ayarlarda "köprü bilgisayarı" olarak geçer.
 
 Cihaz ayarları:
-- Röntgen (Konica Minolta Regius Σ II): DICOM gönderim hedefi ekleyin.
-  Hedef IP = köprü bilgisayarı, Port = 104, Hedef AE Title = VETINITY. Hastanın Vetinity cihaz numarasını
-  (6 hane, hasta kartında "Cihaz numarası") Hasta ID ya da Accession No alanına girin.
+- Hastanın Vetinity cihaz numarası: Müşteri ve Hasta > Hastalar > hastayı açın; sayfanın aşağısındaki
+  "Cihaz sonuçları" kutusunda "Cihaz numarası" yazar. Yoksa "Cihaz numarası al"a basın. 6 hanelidir, değişmez.
+- Röntgen (Konica Minolta Regius Σ II): ayarlar konsolda yapılır (görüntülerin göründüğü ve hasta bilgisinin
+  girildiği bilgisayar; kaseti okuyan kutu değil). DICOM gönderim hedefi ekleyin:
+  Hedef IP = köprü bilgisayarı, Port = 104, Hedef AE Title = VETINITY.
+  Bu hedefte sıkıştırmayı "Uncompressed / sıkıştırmasız" (Explicit VR Little Endian) yapın; köprü sıkıştırılmış
+  görüntüyü kabul etmez, gönderim hata verir. Hedefte "Echo / Test" başarılı olmalı.
+  Hastanın cihaz numarasını Hasta ID ya da Accession No alanına girin.
 - Hemogram (Hasvet VH3): cihazın arkasındaki ağ girişini (RJ45) modeme/switch'e bağlayın. Ayar menüsünde LIS/HL7
   çıkışını açın. Cihaz bağlanacaksa: IP = köprü bilgisayarı, Port = 2575. Cihaz bağlantı bekliyorsa (sunucu kipi)
   destekle görüşün; köprü ayarı "Connect" kipine alınır.
@@ -33,7 +44,8 @@ Cihaz ayarları:
   Cihaz bu alanı kendisi bir artırarak önerir ("Sonraki Kimlik"); önerilen numara hiçbir hastayla eşleşmez,
   sonuç "Eşleşmeyen sonuçlar" kutusuna düşer. Bu yüzden numarayı her seferinde yazın.
 - Biyokimya (MNCHIP Pointcare V3): cihazın LIS bağlantı ekranında "TCP SOCKET" seçin.
-  Target IP = köprü bilgisayarı, Target Port = 5100. "Bağlan"a basın; "Not connected" yazısı kalkmalı.
+  "Local IP" cihazın kendi adresidir, elle yazılmaz; köprüyle aynı ağda olmalı (ör. 192.168.1.x). Değilse cihazın
+  IP ayarında "Otomatik"i seçin. Target IP = köprü bilgisayarı, Target Port = 5100. "Bağlan"a basın; "Not connected" yazısı kalkmalı.
   Cihaz bağlantıyı açık tutar. Köprü bilgisayarı kapanıp açıldıktan sonra yine "Not connected" görünürse
   "Bağlan"a tekrar basın.
   Bu cihazın sonuçları şimdilik yalnız ham saklanır; "Eşleşmeyen sonuçlar" kutusunda görünür, hastaya bağlanamaz.
@@ -69,6 +81,8 @@ Güç ayarı önerileri (köprü bilgisayarı):
 - Dizüstü bilgisayar kullanılıyorsa prize takılı kalsın ve kapağı kapatınca "Hiçbir şey yapma" seçilsin.
 
 Sorun giderme:
+- Kurulum "2/5 Köprü eşleştiriliyor..." yazıp duruyorsa PowerShell ISE açılmıştır. Pencereyi kapatın, 3. adımdaki
+  gibi "Terminal (Yönetici)" açıp komutları yeniden çalıştırın. Yarım kalan kurulum bir şey bozmaz.
 - Durum: yönetici PowerShell'de  & "$env:ProgramFiles\Vetinity\Kopru\VetinityKopru.exe" durum
 - Hizmet: services.msc > "Vetinity Köprü" çalışıyor olmalı.
 - İnternet kesilirse sonuçlar bilgisayarda kuyrukta bekler (C:\ProgramData\Vetinity\Kopru\kuyruk) ve bağlantı
