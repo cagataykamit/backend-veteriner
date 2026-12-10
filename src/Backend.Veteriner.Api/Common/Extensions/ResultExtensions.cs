@@ -370,6 +370,12 @@ public static class ResultExtensions
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
 
+        // Kart belgeleri (CARD_DOCUMENTS_API_CONTRACT.md): kart başına sınır dolu ya da belgenin dosyası zaten yüklü.
+        if (normalized is "carddocuments.limitreached" or "carddocuments.filealreadyattached")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
         // Özel geliştirme talebi (TIER-010): açık talep sınırı dolu ya da durum akışı dışı geçiş; açık geçiş desteği talebi var (TIER-021).
         if (normalized is "customdevelopment.toomanyopen" or "customdevelopment.invalidstatustransition"
             or "customdevelopment.migrationalreadyopen")
