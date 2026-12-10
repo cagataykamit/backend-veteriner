@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.Visits;
 
 namespace Backend.Veteriner.Application.Visits.Contracts.Dtos;
@@ -19,6 +20,7 @@ public enum VisitChargeIndicator
 /// Klinik geneli açık iş sayıları. Kullanıcının okuma izni olmayan kayıt türüne bağlı alanlar null'dır.
 /// </summary>
 /// <param name="OverdueAppointmentCount">Önceki günlerden kalan, hâlâ planlı, gelişi açılmamış randevu (yalnız Bugün; <c>Appointments.Read</c>).</param>
+/// <param name="DueFollowUpCount">Günü gelmiş, "Arandı" ile kapatılmamış görüşme notu hatırlatması (yalnız Bugün; <c>Clients.Read</c>).</param>
 public sealed record OpenItemsSummaryDto(
     int? UnchargedVisitCount,
     int? OutstandingVisitCount,
@@ -28,7 +30,8 @@ public sealed record OpenItemsSummaryDto(
     int? HbsNotEnteredPrescriptionCount = null,
     int? HbsNotEnteredVaccinationCount = null,
     int? PendingChargeItemCount = null,
-    int? OverdueAppointmentCount = null);
+    int? OverdueAppointmentCount = null,
+    int? DueFollowUpCount = null);
 
 /// <summary>Listesi açılabilen özet sayısı: <c>Uncharged</c> = <see cref="OpenItemsSummaryDto.UnchargedVisitCount"/>, <c>Incomplete</c> = <see cref="OpenItemsSummaryDto.IncompleteVisitCount"/>.</summary>
 public enum OpenItemVisitKind
@@ -61,6 +64,23 @@ public sealed record OpenItemVisitsDto(
     IReadOnlyList<OpenItemVisitDto> Items,
     int Page,
     int PageSize);
+
+/// <summary>Bugün "Tekrar ara" çipinin listesindeki not; satırdan müşteri aranır ve "Arandı" ile kapatılır.</summary>
+public sealed record OpenItemFollowUpDto(
+    Guid NoteId,
+    Guid ClientId,
+    string ClientName,
+    string? ClientPhone,
+    Guid? PetId,
+    string? PetName,
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] ClientContactChannel Channel,
+    string Text,
+    DateTime ContactedAtUtc,
+    DateOnly FollowUpOn,
+    string? CreatedByName);
+
+/// <param name="TotalCount">Özetteki <see cref="OpenItemsSummaryDto.DueFollowUpCount"/> ile aynı kural; <paramref name="Items"/> yalnız istenen sayfadır.</param>
+public sealed record OpenItemFollowUpsDto(int TotalCount, IReadOnlyList<OpenItemFollowUpDto> Items, int Page, int PageSize);
 
 public static class OpenItemsDefaults
 {

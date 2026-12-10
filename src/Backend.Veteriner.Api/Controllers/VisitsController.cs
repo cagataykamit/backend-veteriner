@@ -12,6 +12,7 @@ using Backend.Veteriner.Application.Visits.Commands.Transition;
 using Backend.Veteriner.Application.Visits.Contracts.Dtos;
 using Backend.Veteriner.Application.Visits.Queries.GetById;
 using Backend.Veteriner.Application.Visits.Queries.GetCheckoutSummary;
+using Backend.Veteriner.Application.Visits.Queries.GetOpenItemFollowUps;
 using Backend.Veteriner.Application.Visits.Queries.GetOpenItemVisits;
 using Backend.Veteriner.Application.Visits.Queries.GetToday;
 using Backend.Veteriner.Domain.Visits;
@@ -241,6 +242,28 @@ public sealed class VisitsController : ControllerBase
     /// <c>Uncharged</c> için <c>fromDate</c>/<c>toDate</c> (İstanbul günü, dahil) son 30 gün penceresinin yerine geçer; liste sayfalıdır
     /// (<c>page</c>, <c>pageSize</c> en çok 200).
     /// </summary>
+    /// <summary>
+    /// Bugün "Tekrar ara" çipinin listesi: klinikte günü gelmiş, "Arandı" ile kapatılmamış görüşme notları; "tekrar ara" günü artan.
+    /// Özetteki <c>dueFollowUpCount</c> ile aynı kural. <c>Clients.Read</c> yoksa 403.
+    /// </summary>
+    [HttpGet("open-items/follow-ups")]
+    [Authorize(Policy = PermissionCatalog.Visits.Read)]
+    [ProducesResponseType(typeof(OpenItemFollowUpsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetOpenItemFollowUps(
+        [FromQuery] Guid? clinicId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = GetOpenItemVisitsQueryHandler.DefaultPageSize,
+        CancellationToken ct = default)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(new GetOpenItemFollowUpsQuery(clinicId, page, pageSize), ct);
+        return result.ToActionResult(this);
+    }
+
     [HttpGet("open-items/{kind}")]
     [Authorize(Policy = PermissionCatalog.Visits.Read)]
     [ProducesResponseType(typeof(OpenItemVisitsDto), StatusCodes.Status200OK)]
