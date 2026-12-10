@@ -2,6 +2,7 @@ using Backend.Veteriner.Application.Auth;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Time;
 using Backend.Veteriner.Application.Visits.Contracts.Dtos;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.Visits;
 
 namespace Backend.Veteriner.Application.Visits.ReadModels;
@@ -19,7 +20,8 @@ public enum OpenItemSources
     LabResults = 32,
     Charges = 64,
     Prescriptions = 128,
-    Appointments = 256
+    Appointments = 256,
+    Clients = 512
 }
 
 public sealed record OpenItemsScope(Guid TenantId, Guid ClinicId, OpenItemSources Visible)
@@ -39,6 +41,7 @@ public sealed record OpenItemsScope(Guid TenantId, Guid ClinicId, OpenItemSource
         Add(OpenItemSources.Charges, PermissionCatalog.Charges.Read);
         Add(OpenItemSources.Prescriptions, PermissionCatalog.Prescriptions.Read);
         Add(OpenItemSources.Appointments, PermissionCatalog.Appointments.Read);
+        Add(OpenItemSources.Clients, PermissionCatalog.Clients.Read);
         return new OpenItemsScope(tenantId, clinicId, visible);
 
         void Add(OpenItemSources source, string permission)
@@ -67,6 +70,7 @@ public sealed record VisitOpenItems(
 /// <param name="HbsToUtc">"HBS'e girilmedi" sayım penceresi sonu (hariç).</param>
 /// <param name="OverdueAppointmentsFromUtc">Gecikmiş randevu sayım penceresi başlangıcı (dahil); null ise sayılmaz (gün sonu).</param>
 /// <param name="OverdueAppointmentsBeforeUtc">Bu andan önceki planlı randevu gecikmiştir (içinde bulunulan günün başlangıcı).</param>
+/// <param name="FollowUpDueOn">Bu güne kadar (dahil) günü gelmiş "tekrar ara" sayılır (İstanbul günü); null ise sayılmaz (gün sonu).</param>
 public sealed record OpenItemsSummaryRequest(
     OpenItemsScope Scope,
     DateTime UnchargedFromUtc,
@@ -75,7 +79,8 @@ public sealed record OpenItemsSummaryRequest(
     DateTime? HbsFromUtc = null,
     DateTime? HbsToUtc = null,
     DateTime? OverdueAppointmentsFromUtc = null,
-    DateTime? OverdueAppointmentsBeforeUtc = null)
+    DateTime? OverdueAppointmentsBeforeUtc = null,
+    DateOnly? FollowUpDueOn = null)
 {
     /// <summary>
     /// Bugün pencereleri (tek yer): ücretsiz ziyaret, "HBS'e girilmedi" ve gecikmiş randevu son 30 İstanbul günü; tamamlanmamış geliş ve
@@ -93,7 +98,8 @@ public sealed record OpenItemsSummaryRequest(
             OperationDayBounds.ForLocalDate(todayLocal.AddDays(-OpenItemsDefaults.HbsLookbackDays)).DayStartUtc,
             nowUtc,
             OperationDayBounds.ForLocalDate(todayLocal.AddDays(-OpenItemsDefaults.OverdueAppointmentLookbackDays)).DayStartUtc,
-            todayStartUtc);
+            todayStartUtc,
+            todayLocal);
     }
 
     /// <summary>
@@ -128,6 +134,22 @@ public sealed record OpenItemVisitRow(
 /// <param name="TotalCount">Özetteki sayıyla aynı kural ve pencere; <paramref name="Rows"/> yalnız istenen sayfadır.</param>
 public sealed record OpenItemVisitsReadResult(int TotalCount, IReadOnlyList<OpenItemVisitRow> Rows);
 
+/// <summary>Günü gelmiş "tekrar ara" satırı (ham; yazan adı işleyicide eklenir).</summary>
+public sealed record OpenItemFollowUpRow(
+    Guid NoteId,
+    Guid ClientId,
+    string ClientName,
+    string? ClientPhone,
+    Guid? PetId,
+    string? PetName,
+    ClientContactChannel Channel,
+    string Text,
+    DateTime ContactedAtUtc,
+    DateOnly FollowUpOn,
+    Guid CreatedByUserId);
+
+public sealed record OpenItemFollowUpsReadResult(int TotalCount, IReadOnlyList<OpenItemFollowUpRow> Rows);
+
 /// <summary>
 /// Açık iş göstergelerinin (ücret yok, ödeme bekliyor, lab bekliyor, tamamlanmamış geliş) tek hesap yeri.
 /// Bugün ve gün sonu raporu aynı kuralı buradan alır. Yalnızca verilen kiracı ve klinikte okur.
@@ -147,4 +169,11 @@ public interface IVisitOpenItemsReader
     /// </summary>
     Task<OpenItemVisitsReadResult> ListVisitsAsync(
         OpenItemsSummaryRequest request, OpenItemVisitKind kind, int skip, int take, CancellationToken ct = default);
+
+    /// <summary>
+    /// Özetteki "tekrar ara" sayısının arkasındaki notlar: aynı sorgu parçası, "tekrar ara" günü artan (en eski önce). İstekte
+    /// <see cref="OpenItemsSummaryRequest.FollowUpDueOn"/> olmalı; <c>Clients</c> görünürlüğü çağıranda denetlenir.
+    /// </summary>
+    Task<OpenItemFollowUpsReadResult> ListDueFollowUpsAsync(
+        OpenItemsSummaryRequest request, int skip, int take, CancellationToken ct = default);
 }

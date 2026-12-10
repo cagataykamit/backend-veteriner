@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Backend.Veteriner.Domain.Shared;
 
 namespace Backend.Veteriner.Domain.ClientContactNotes;
@@ -12,6 +13,8 @@ public sealed class ClientContactNote : ITenantOwned, IClinicScoped
     public const int MaxTextLength = 2000;
     public const string ValidationCode = "ClientContactNotes.Validation";
     public const string AnonymizedText = "(anonimleştirildi)";
+    public const string NoFollowUpCode = "ClientContactNotes.NoFollowUp";
+    public const string FollowUpAlreadyDoneCode = "ClientContactNotes.FollowUpAlreadyDone";
 
     /// <summary>Saat farkına tolerans: bundan ileri görüşme zamanı gelecek sayılır.</summary>
     public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(5);
@@ -34,6 +37,11 @@ public sealed class ClientContactNote : ITenantOwned, IClinicScoped
     /// <summary>"Tekrar ara" günü (İstanbul günü); görüşme gününden önce olamaz.</summary>
     public DateOnly? FollowUpOn { get; private set; }
 
+    /// <summary>"Arandı" ile kapatıldı (Bugün açık işi düşer); "tekrar ara" günü değişirse yeniden açılır.</summary>
+    public DateTime? FollowUpDoneAtUtc { get; private set; }
+
+    public Guid? FollowUpDoneByUserId { get; private set; }
+
     public Guid CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? UpdatedByUserId { get; private set; }
@@ -42,6 +50,13 @@ public sealed class ClientContactNote : ITenantOwned, IClinicScoped
     public Guid? DeletedByUserId { get; private set; }
 
     public bool IsDeleted => DeletedAtUtc is not null;
+
+    /// <summary>
+    /// Bugün açık işi (tek yer): silinmemiş, "tekrar ara" günü verilen güne kadar gelmiş ve "Arandı" ile kapatılmamış not.
+    /// Pencere yoktur: bilinçli yazılmış hatırlatmadır, kapatılana kadar görünür.
+    /// </summary>
+    public static Expression<Func<ClientContactNote, bool>> FollowUpDueOn(DateOnly localDate)
+        => n => n.DeletedAtUtc == null && n.FollowUpOn != null && n.FollowUpOn <= localDate && n.FollowUpDoneAtUtc == null;
 
     private ClientContactNote() { }
 
@@ -103,6 +118,23 @@ public sealed class ClientContactNote : ITenantOwned, IClinicScoped
         return Result.Success();
     }
 
+    /// <summary>"Tekrar ara"yı kapatır ("Arandı"). Günü gelmeden de kapatılabilir; ikinci kapatma çakışmadır.</summary>
+    public Result MarkFollowUpDone(Guid userId, DateTime nowUtc)
+    {
+        if (IsDeleted)
+            return Result.Failure("ClientContactNotes.NotFound", "Görüşme notu bulunamadı.");
+        if (FollowUpOn is null)
+            return Result.Failure(NoFollowUpCode, "Bu notta tekrar arama günü yok.");
+        if (FollowUpDoneAtUtc is not null)
+            return Result.Failure(FollowUpAlreadyDoneCode, "Bu not zaten arandı olarak işaretlenmiş.");
+        if (userId == Guid.Empty)
+            return Result.Failure(ValidationCode, "Kullanıcı geçersiz.");
+
+        FollowUpDoneAtUtc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+        FollowUpDoneByUserId = userId;
+        return Result.Success();
+    }
+
     /// <summary>Yumuşak silme; tekrar çağrı etkisizdir.</summary>
     public void Delete(Guid deletedByUserId, DateTime nowUtc)
     {
@@ -118,6 +150,8 @@ public sealed class ClientContactNote : ITenantOwned, IClinicScoped
     {
         Text = AnonymizedText;
         FollowUpOn = null;
+        FollowUpDoneAtUtc = null;
+        FollowUpDoneByUserId = null;
         Delete(userId, nowUtc);
     }
 
@@ -153,6 +187,13 @@ public sealed class ClientContactNote : ITenantOwned, IClinicScoped
         ContactedAtUtc = contacted;
         Channel = channel;
         Text = trimmed;
+        if (followUpOn != FollowUpOn)
+        {
+            // Yeni gün yeni hatırlatmadır: "Arandı" işareti düşer.
+            FollowUpDoneAtUtc = null;
+            FollowUpDoneByUserId = null;
+        }
+
         FollowUpOn = followUpOn;
         return Result.Success();
     }

@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Visits.Contracts.Dtos;
 using Backend.Veteriner.Application.Visits.ReadModels;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.ChargeSuggestions;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.Hbs;
 using Backend.Veteriner.Domain.LabResults;
 using Backend.Veteriner.Domain.Pets;
@@ -168,9 +169,14 @@ public sealed class VisitOpenItemsReader : IVisitOpenItemsReader
                                  && !_db.Visits.Any(v => v.AppointmentId == a.Id && v.VoidedAtUtc == null), ct);
         }
 
+        // Tekrar ara (görüşme notu): günü gelmiş, kapatılmamış hatırlatma. Yalnız gün verilmişse (Bugün).
+        int? dueFollowUps = request.FollowUpDueOn is not null && scope.Sees(OpenItemSources.Clients)
+            ? await DueFollowUps(request).CountAsync(ct)
+            : null;
+
         return new OpenItemsSummaryDto(
             uncharged, outstandingVisits, outstandingAmount, awaitingLabs, incomplete, hbsPrescriptions, hbsVaccinations, pendingChargeItems,
-            overdueAppointments);
+            overdueAppointments, dueFollowUps);
     }
 
     public async Task<OpenItemVisitsReadResult> ListVisitsAsync(
@@ -215,6 +221,54 @@ public sealed class VisitOpenItemsReader : IVisitOpenItemsReader
             .ToListAsync(ct);
 
         return new OpenItemVisitsReadResult(total, rows);
+    }
+
+    public async Task<OpenItemFollowUpsReadResult> ListDueFollowUpsAsync(
+        OpenItemsSummaryRequest request, int skip, int take, CancellationToken ct = default)
+    {
+        var notes = DueFollowUps(request);
+        var total = await notes.CountAsync(ct);
+        if (total == 0)
+            return new OpenItemFollowUpsReadResult(0, []);
+
+        var rows = await (
+                from n in notes
+                join c in _db.Clients.AsNoTracking() on n.ClientId equals c.Id
+                join p in _db.Pets.AsNoTracking() on n.PetId equals p.Id into petJoin
+                from p in petJoin.DefaultIfEmpty()
+                orderby n.FollowUpOn, n.ContactedAtUtc, n.Id
+                select new OpenItemFollowUpRow(
+                    n.Id,
+                    c.Id,
+                    c.FullName,
+                    c.Phone,
+                    n.PetId,
+                    p != null ? p.Name : null,
+                    n.Channel,
+                    n.Text,
+                    n.ContactedAtUtc,
+                    n.FollowUpOn!.Value,
+                    n.CreatedByUserId))
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(ct);
+
+        return new OpenItemFollowUpsReadResult(total, rows);
+    }
+
+    /// <summary>
+    /// Günü gelmiş "tekrar ara" (OPEN_ITEMS_API_CONTRACT.md madde 11): klinikteki not kuralı <see cref="ClientContactNote.FollowUpDueOn"/>'dan; silinmiş
+    /// müşterinin notu sayılmaz (yazılamaz, kapatılamaz). Özet sayısı ve liste bu tek parçadan beslenir.
+    /// </summary>
+    private IQueryable<ClientContactNote> DueFollowUps(OpenItemsSummaryRequest request)
+    {
+        var scope = request.Scope;
+        var dueOn = request.FollowUpDueOn ?? throw new InvalidOperationException("Tekrar ara günü verilmedi.");
+        var liveClients = _db.Clients.AsNoTracking().Where(c => c.TenantId == scope.TenantId && c.DeletedAtUtc == null).Select(c => c.Id);
+        return _db.ClientContactNotes.AsNoTracking()
+            .Where(n => n.TenantId == scope.TenantId && n.ClinicId == scope.ClinicId)
+            .Where(ClientContactNote.FollowUpDueOn(dueOn))
+            .Where(n => liveClients.Contains(n.ClientId));
     }
 
     /// <summary>

@@ -30,6 +30,8 @@ public sealed record ClientContactNoteDto(
     Guid? PetId,
     string? PetName,
     DateOnly? FollowUpOn,
+    DateTime? FollowUpDoneAtUtc,
+    string? FollowUpDoneByName,
     Guid CreatedByUserId,
     string? CreatedByName,
     DateTime CreatedAtUtc,
@@ -64,6 +66,23 @@ public sealed record UpdateClientContactNoteCommand(Guid ClientId, Guid NoteId, 
 public sealed record DeleteClientContactNoteCommand(Guid ClientId, Guid NoteId) : IRequest<Result>, IAuditableRequest
 {
     public string AuditAction => "ClientContactNote.Delete";
+
+    public string? AuditTarget => $"ClientId={ClientId};ClientContactNoteId={NoteId}";
+}
+
+/// <summary>"Arandı" gövdesi: isteğe bağlı sonuç notu yeni görüşme kaydı olur; yeni "tekrar ara" günü yalnız sonuç notuyla verilir.</summary>
+public sealed record ClientContactFollowUpDoneInput(
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] ClientContactChannel? Channel,
+    string? ResultText,
+    DateOnly? NextFollowUpOn);
+
+/// <param name="ResultNote">Sonuç notu yazıldıysa eklenen yeni görüşme kaydı.</param>
+public sealed record ClientContactFollowUpDoneDto(ClientContactNoteDto Note, ClientContactNoteDto? ResultNote);
+
+public sealed record CompleteClientContactFollowUpCommand(Guid ClientId, Guid NoteId, ClientContactFollowUpDoneInput? Input)
+    : IRequest<Result<ClientContactFollowUpDoneDto>>, IAuditableRequest
+{
+    public string AuditAction => "ClientContactNote.FollowUpDone";
 
     public string? AuditTarget => $"ClientId={ClientId};ClientContactNoteId={NoteId}";
 }
@@ -292,6 +311,75 @@ public sealed class DeleteClientContactNoteCommandHandler(
     }
 }
 
+/// <summary>
+/// "Arandı": hatırlatmayı kapatır. Yazma izni olan herkes kapatır (geri aramayı çoğu zaman notu yazan değil, resepsiyon yapar); metni
+/// düzenleme kuralı (<see cref="ClientContactNoteRules.CanEdit"/>) burada aranmaz. Sonuç notu aynı klinikte, aynı hastayla, şimdiki
+/// zamanla yeni kayıt olur; kapatma ve ekleme tek kayıtta yazılır.
+/// </summary>
+public sealed class CompleteClientContactFollowUpCommandHandler(
+    ITenantContext tenantContext,
+    IClientContext clientContext,
+    IClinicContext clinicContext,
+    IClinicReadScopeResolver scopeResolver,
+    IReadRepository<Client> clients,
+    IReadRepository<Pet> pets,
+    IRepository<ClientContactNote> notes,
+    IReadRepository<User> users,
+    ICurrentUserPermissionChecker permissions,
+    TimeProvider timeProvider)
+    : IRequestHandler<CompleteClientContactFollowUpCommand, Result<ClientContactFollowUpDoneDto>>
+{
+    public async ValueTask<Result<ClientContactFollowUpDoneDto>> Handle(CompleteClientContactFollowUpCommand request, CancellationToken ct)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return ClientContactNoteRules.MissingTenant<ClientContactFollowUpDoneDto>();
+        if (clientContext.UserId is not { } userId)
+            return ClientContactNoteRules.MissingUser<ClientContactFollowUpDoneDto>();
+
+        var writable = await ClientContactNoteRules.EnsureClientWritableAsync(clients, tenantId, request.ClientId, ct);
+        if (!writable.IsSuccess)
+            return Result<ClientContactFollowUpDoneDto>.Failure(writable.Error);
+
+        var note = await ClientContactNoteRules.FindReadableAsync(
+            notes, clinicContext, scopeResolver, tenantId, request.ClientId, request.NoteId, ct);
+        if (note is null)
+            return Result<ClientContactFollowUpDoneDto>.Failure(ClientContactNoteRules.NotFound());
+
+        var input = request.Input;
+        var resultText = input?.ResultText?.Trim();
+        if (string.IsNullOrEmpty(resultText) && input?.NextFollowUpOn is not null)
+        {
+            return Result<ClientContactFollowUpDoneDto>.Failure(
+                ClientContactNote.ValidationCode, "Yeni tekrar arama günü için sonuç notu yazın.");
+        }
+
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var done = note.MarkFollowUpDone(userId, nowUtc);
+        if (!done.IsSuccess)
+            return Result<ClientContactFollowUpDoneDto>.Failure(done.Error);
+
+        ClientContactNote? resultNote = null;
+        if (!string.IsNullOrEmpty(resultText))
+        {
+            var created = ClientContactNote.Create(
+                tenantId, note.ClinicId, note.ClientId, note.PetId, nowUtc, OperationDayBounds.ToLocalDate(nowUtc),
+                input!.Channel ?? ClientContactChannel.Phone, resultText, input.NextFollowUpOn, userId, nowUtc);
+            if (!created.IsSuccess)
+                return Result<ClientContactFollowUpDoneDto>.Failure(created.Error);
+
+            resultNote = created.Value!;
+            await notes.AddAsync(resultNote, ct);
+        }
+
+        await notes.UpdateAsync(note, ct);
+        await notes.SaveChangesAsync(ct);
+
+        var dtos = await ClientContactNoteMapping.ToDtosAsync(
+            resultNote is null ? [note] : [note, resultNote], users, pets, tenantId, userId, permissions, true, ct);
+        return Result<ClientContactFollowUpDoneDto>.Success(new ClientContactFollowUpDoneDto(dtos[0], resultNote is null ? null : dtos[1]));
+    }
+}
+
 /// <summary>Müşterinin notları, görüşme zamanına göre yeniden eskiye; silinmiş müşterinin notları okunur ama düzenlenemez.</summary>
 public sealed class GetClientContactNotesQueryHandler(
     ITenantContext tenantContext,
@@ -343,6 +431,7 @@ internal static class ClientContactNoteMapping
     {
         var userIds = rows.Select(r => r.CreatedByUserId)
             .Concat(rows.Where(r => r.UpdatedByUserId is not null).Select(r => r.UpdatedByUserId!.Value))
+            .Concat(rows.Where(r => r.FollowUpDoneByUserId is not null).Select(r => r.FollowUpDoneByUserId!.Value))
             .Distinct()
             .ToArray();
         var names = (await users.ListAsync(new ClientContactNoteUsersSpec(userIds), ct))
@@ -363,6 +452,8 @@ internal static class ClientContactNoteMapping
                 r.PetId,
                 r.PetId is { } petId ? petNames.GetValueOrDefault(petId) : null,
                 r.FollowUpOn,
+                r.FollowUpDoneAtUtc,
+                r.FollowUpDoneByUserId is { } doneBy ? names.GetValueOrDefault(doneBy) : null,
                 r.CreatedByUserId,
                 names.GetValueOrDefault(r.CreatedByUserId),
                 r.CreatedAtUtc,
