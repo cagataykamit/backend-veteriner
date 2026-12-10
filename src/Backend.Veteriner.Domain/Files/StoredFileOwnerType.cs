@@ -5,5 +5,8 @@ public enum StoredFileOwnerType
 {
     ImagingRecord = 1,
     LabResult = 2,
-    Expense = 3
+    Expense = 3,
+
+    /// <summary>Hasta ya da müşteri kartı belgesi (P4-2); belge başına tek dosya.</summary>
+    CardDocument = 4
 }
