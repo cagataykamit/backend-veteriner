@@ -257,4 +257,114 @@ public sealed class ClientContactNoteFeaturesTests
 
         result.Error.Code.Should().Be("Clients.NotFound");
     }
+
+    private CompleteClientContactFollowUpCommandHandler FollowUpDoneHandler()
+        => new(_tenant.Object, _client.Object, _clinic.Object, ClinicReadScopeResolverMock.Default().Object, _clients.Object, _pets.Object,
+            _notes.Object, _users.Object, _permissions.Object, TimeProvider.System);
+
+    private ClientContactNote ExistingFollowUp(Guid? authorId = null, Guid? petId = null)
+    {
+        var note = ClientContactNote.Create(
+            _tenantId, _clinicId, _customer.Id, petId, DateTime.UtcNow.AddDays(-2), DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2)),
+            ClientContactChannel.WhatsApp, "Sonuçlar gönderildi, yanıt yok", DateOnly.FromDateTime(DateTime.UtcNow), authorId ?? _userId,
+            DateTime.UtcNow).Value!;
+        _notes.Setup(r => r.FirstOrDefaultAsync(It.IsAny<ISpecification<ClientContactNote>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(note);
+        return note;
+    }
+
+    [Fact]
+    public async Task FollowUpDone_Should_Let_Any_Writer_Close_Others_Reminder()
+    {
+        // Notu hekim yazdı; geri aramayı yönetme izni olmayan sekreter yapar.
+        var note = ExistingFollowUp(authorId: Guid.NewGuid());
+
+        var result = await FollowUpDoneHandler().Handle(
+            new CompleteClientContactFollowUpCommand(_customer.Id, note.Id, null), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        note.FollowUpDoneByUserId.Should().Be(_userId);
+        result.Value!.Note.FollowUpDoneAtUtc.Should().NotBeNull();
+        result.Value.Note.FollowUpDoneByName.Should().Be("Sekreter Ayşe");
+        result.Value.ResultNote.Should().BeNull();
+        _added.Should().BeEmpty();
+        _notes.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task FollowUpDone_With_Result_Should_Add_New_Note_For_Same_Pet()
+    {
+        var petId = Guid.NewGuid();
+        var note = ExistingFollowUp(petId: petId);
+        var next = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3);
+
+        var result = await FollowUpDoneHandler().Handle(
+            new CompleteClientContactFollowUpCommand(_customer.Id, note.Id, new ClientContactFollowUpDoneInput(null, "  Yine açmadı ", next)),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var added = _added.Should().ContainSingle().Subject;
+        added.Text.Should().Be("Yine açmadı");
+        added.Channel.Should().Be(ClientContactChannel.Phone);
+        added.PetId.Should().Be(petId);
+        added.ClinicId.Should().Be(_clinicId);
+        added.FollowUpOn.Should().Be(next);
+        added.ContactedAtUtc.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+        result.Value!.ResultNote!.Id.Should().Be(added.Id);
+        note.FollowUpDoneAtUtc.Should().NotBeNull();
+        _notes.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task FollowUpDone_Should_Reject_Next_Day_Without_Result()
+    {
+        var note = ExistingFollowUp();
+
+        var result = await FollowUpDoneHandler().Handle(
+            new CompleteClientContactFollowUpCommand(
+                _customer.Id, note.Id, new ClientContactFollowUpDoneInput(null, " ", DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))),
+            CancellationToken.None);
+
+        result.Error.Code.Should().Be(ClientContactNote.ValidationCode);
+        note.FollowUpDoneAtUtc.Should().BeNull();
+        _notes.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task FollowUpDone_Twice_Should_Conflict()
+    {
+        var note = ExistingFollowUp();
+        note.MarkFollowUpDone(Guid.NewGuid(), DateTime.UtcNow);
+
+        var result = await FollowUpDoneHandler().Handle(
+            new CompleteClientContactFollowUpCommand(_customer.Id, note.Id, new ClientContactFollowUpDoneInput(null, "Açtı", null)),
+            CancellationToken.None);
+
+        result.Error.Code.Should().Be(ClientContactNote.FollowUpAlreadyDoneCode);
+        _added.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FollowUpDone_Should_Hide_Note_Of_Other_Clinic()
+    {
+        var note = ExistingNote(clinicId: Guid.NewGuid());
+
+        var result = await FollowUpDoneHandler().Handle(
+            new CompleteClientContactFollowUpCommand(_customer.Id, note.Id, null), CancellationToken.None);
+
+        result.Error.Code.Should().Be(ClientContactNoteRules.NotFoundCode);
+    }
+
+    [Fact]
+    public async Task FollowUpDone_Should_Reject_Deleted_Client()
+    {
+        var note = ExistingFollowUp();
+        _customer.Delete(Guid.NewGuid(), DateTime.UtcNow, RecordDeletionBlockers.None);
+
+        var result = await FollowUpDoneHandler().Handle(
+            new CompleteClientContactFollowUpCommand(_customer.Id, note.Id, null), CancellationToken.None);
+
+        result.Error.Code.Should().Be("Clients.Deleted");
+        note.FollowUpDoneAtUtc.Should().BeNull();
+    }
 }

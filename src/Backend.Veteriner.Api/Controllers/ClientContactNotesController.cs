@@ -64,6 +64,22 @@ public sealed class ClientContactNotesController(IMediator mediator, ITenantCont
         return (await mediator.Send(new UpdateClientContactNoteCommand(clientId, noteId, body), ct)).ToActionResult(this);
     }
 
+    /// <summary>"Arandı": tekrar arama hatırlatmasını kapatır; isteğe bağlı sonuç notu yeni görüşme kaydı olarak eklenir.</summary>
+    [HttpPost("{noteId:guid}/follow-up-done")]
+    [Authorize(Policy = PermissionCatalog.ClientContactNotes.Create)]
+    [ProducesResponseType(typeof(ClientContactFollowUpDoneDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CompleteFollowUp(
+        [FromRoute] Guid clientId, [FromRoute] Guid noteId, [FromBody] ClientContactFollowUpDoneInput? body, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(tenantContext, out _, out var problem))
+            return problem!;
+
+        return (await mediator.Send(new CompleteClientContactFollowUpCommand(clientId, noteId, body), ct)).ToActionResult(this);
+    }
+
     [HttpDelete("{noteId:guid}")]
     [Authorize(Policy = PermissionCatalog.ClientContactNotes.Create)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
