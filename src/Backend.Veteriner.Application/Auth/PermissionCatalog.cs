@@ -90,6 +90,16 @@ public static class PermissionCatalog
         public const string Anonymize = "Clients.Anonymize";
     }
 
+    /// <summary>Müşteri görüşme notları (P4-14; CLIENT_CONTACT_NOTES_API_CONTRACT.md). Okuma <c>Clients.Read</c> ile.</summary>
+    public static class ClientContactNotes
+    {
+        /// <summary>Not yazma; kendi notunu düzenleme ve silme.</summary>
+        public const string Create = "ClientContactNotes.Create";
+
+        /// <summary>Başkasının notunu düzenleme ve silme (yönetici düzeyi).</summary>
+        public const string Manage = "ClientContactNotes.Manage";
+    }
+
     public static class Pets
     {
         public const string Read = "Pets.Read";
@@ -439,6 +449,8 @@ public static class PermissionCatalog
         new(Clients.Update, "Müşteri bilgilerini güncelleme yetkisi", "Clients"),
         new(Clients.Delete, "Müşteriyi silme, silinenleri görme ve geri yükleme yetkisi", "Clients"),
         new(Clients.Anonymize, "KVKK silme talebi için müşteri ve hayvanlarını anonimleştirme yetkisi (geri alınamaz)", "Clients"),
+        new(ClientContactNotes.Create, "Müşteri kartına görüşme notu yazma, kendi notunu düzenleme ve silme yetkisi", "Clients"),
+        new(ClientContactNotes.Manage, "Başkasının yazdığı görüşme notunu düzenleme ve silme yetkisi", "Clients"),
 
         new(Pets.Read, "Hayvan kayıtlarını listeleme ve görüntüleme yetkisi", "Pets"),
         new(Pets.Create, "Hayvan kaydı oluşturma yetkisi", "Pets"),

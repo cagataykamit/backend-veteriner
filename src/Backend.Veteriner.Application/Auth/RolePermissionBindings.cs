@@ -64,6 +64,8 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.Clients.Delete,
                 PermissionCatalog.Clients.Anonymize,
+                PermissionCatalog.ClientContactNotes.Create,
+                PermissionCatalog.ClientContactNotes.Manage,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -243,6 +245,8 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.Clients.Delete,
                 PermissionCatalog.Clients.Anonymize,
+                PermissionCatalog.ClientContactNotes.Create,
+                PermissionCatalog.ClientContactNotes.Manage,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -437,6 +441,8 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.Clients.Delete,
                 PermissionCatalog.Clients.Anonymize,
+                PermissionCatalog.ClientContactNotes.Create,
+                PermissionCatalog.ClientContactNotes.Manage,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -595,6 +601,7 @@ public static class RolePermissionBindings
 
                 PermissionCatalog.Clients.Read,
                 PermissionCatalog.Clients.Create,
+                PermissionCatalog.ClientContactNotes.Create,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -699,6 +706,7 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Read,
                 PermissionCatalog.Clients.Create,
                 PermissionCatalog.Clients.Update,
+                PermissionCatalog.ClientContactNotes.Create,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
