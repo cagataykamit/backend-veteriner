@@ -66,6 +66,9 @@ Yalnızca **Visit satırlarında** dolu olabilir; planlı (Visit'siz) randevu sa
 - **HBS (ADR-036 Dilim 2):** `hbsNotEnteredPrescriptionCount` (`Prescriptions.Read`) ve `hbsNotEnteredVaccinationCount` (`Vaccinations.Read`), son 30 İstanbul günü; ayrıntı `HBS_ASSISTANT_API_CONTRACT.md` bölüm 7. Gün sonu raporunda `null`.
 - **Gecikmiş randevu (ADR-052 K5, 2026-11-20):** `overdueAppointmentCount` (`Appointments.Read`): `Scheduled`, `ScheduledAtUtc` ∈ `[bugün başı − 30 gün, bugün başı)`, randevuya bağlı iptal edilmemiş geliş yok, hayvan bakım alıyor (vefat etmemiş). Bugünün saati geçmiş randevusu listede göründüğü için sayılmaz; gelişi açılmış randevu `incompleteVisitCount`'ta sayılır. Sabit `OpenItemsDefaults.OverdueAppointmentLookbackDays = 30`. Gün sonu raporunda `null`. Gerekçe: `REPORT_HUB_SUMMARY_API_CONTRACT.md` §7.
 - **B-02 (2026-11-23):** Gecikmiş randevu ve HBS sayıları Rapor Merkezi "Bakmanız gerekenler" bandına taşındı (`REPORT_HUB_SUMMARY_API_CONTRACT.md` §11). Panel bunları Bugün'de göstermez; alanlar geriye uyum için bu yanıtta kalır.
+- **Tekrar ara (2026-12-10):** `dueFollowUpCount` (`Clients.Read`): klinikte "tekrar ara" günü bugüne kadar (dahil, İstanbul günü)
+  gelmiş, "Arandı" ile kapatılmamış, silinmemiş görüşme notu; silinmiş müşterinin notu sayılmaz. Pencere yoktur (bilinçli yazılmış
+  hatırlatma kapatılana kadar görünür). Kural `ClientContactNote.FollowUpDueOn`; liste madde 11. Gün sonu raporunda `null`.
 - **İptal edilen randevular (2026-11-20):** `openItems` değil, `TodayDto.cancelledAppointmentCount` (seçili gün; `REPORT_HUB_SUMMARY_API_CONTRACT.md` §7.1).
 - **Pencere (yalnız `unchargedVisitCount`):** geliş zamanı `[bugünün İstanbul başlangıcı − 30 gün, şimdi)` aralığında. Gerekçe: ücret sistemi öncesi geliş kayıtlarının hiç ücreti yoktur; sınırsız sayım geçmişi sahte "kaybolan gelir" gösterir. Diğer sayılar ücret/lab sistemi sonrası verilerden oluştuğu veya gerçekten açık olduğu için pencere almaz. Sabit `OpenItemsDefaults.UnchargedLookbackDays = 30`.
 - **İzin süzmesi:** kullanıcının `Read` izni olmayan kayıt türü ne sayılır ne gösterilir; ilgili alan `null` döner. Ücretsiz-işlem sayımında yalnız görünür türler işlem sayılır (ör. `Administrations.Read` yoksa uygulama "ücret yok" nedeni olmaz); bu, yetkisiz kullanıcının yetkisi olmadığı türün varlığını çıkarsamasını önler. Varsayılan rollerin (Admin, Owner, ClinicAdmin, Veteriner, Sekreter) hepsi bu okuma izinlerine sahiptir.
@@ -153,3 +156,22 @@ Satır (`OpenItemVisitDto`):
 Performans: sayım bir `COUNT`, satırlar tek sorgu (hasta, müşteri birleşimi ve en son muayene alt sorgusu); hekim adları tek toplu okuma; `uncharged` işlem sayıları `GetForVisitsAsync` ile sabit sayıda sorgu. Yeni indeks yoktur.
 
 Frontend (karar, rakip pratiği varsayılan — K-D2-6): çip tıklanınca küçük bir panel bu ucu çağırır. `uncharged` satırı ücret eklemeye gider (`/panel/charges/new?clientId&petId&visitId&examinationId`; ücret en son muayeneye bağlanır, böylece önceki günün ziyareti de "ücret yok"tan çıkar). `incomplete` satırı gelişi kapatır: `InProgress` → mevcut `POST /visits/{id}/complete`; `Waiting` (hiç başlamamış) → mevcut geliş düzeltmesi (`POST /visits/{id}/corrections`: "Tamamlandı" ya da "Yanlış geliş", gerekçeli). Yeni yazma ucu yoktur.
+
+## 11) Tekrar ara listesi (2026-12-10)
+
+`GET /api/v1/visits/open-items/follow-ups?clinicId=&page=&pageSize=` — Bugün şeridindeki "Tekrar ara: N" çipinin açtığı listedir.
+Kural, gün ve klinik kapsamı özetteki `dueFollowUpCount` ile aynıdır (aynı sorgu parçası); `totalCount` o sayıya eşittir. Sayfalama
+madde 10 ile aynı. `Visits.Read` politikası; `Clients.Read` yoksa **403** `Visits.OpenItemsForbidden`.
+
+Yanıt `OpenItemFollowUpsDto`: `totalCount`, `items`, `page`, `pageSize`. Satır ("tekrar ara" günü artan, eşitlikte görüşme zamanı):
+
+| Alan | Tip | Not |
+|---|---|---|
+| `noteId` | guid | Görüşme notu |
+| `clientId`, `clientName`, `clientPhone` | | Müşteri (`clientPhone` null olabilir) |
+| `petId`, `petName` | guid?, string? | İlgili hasta |
+| `channel`, `text`, `contactedAtUtc` | | Notun kendisi |
+| `followUpOn` | date | "Tekrar ara" günü (bugün ya da geçmiş) |
+| `createdByName` | string? | Notu yazan |
+
+Kapatma: `POST /clients/{clientId}/contact-notes/{noteId}/follow-up-done` (`CLIENT_CONTACT_NOTES_API_CONTRACT.md`, "Arandı").

@@ -30,7 +30,8 @@ kalır. Görüşme notu ise her biri ayrı satır olan, tarihli ve yazanı belli
 
 - `text` zorunlu, kırpılır, en çok 2000 karakter.
 - `contactedAtUtc` verilmezse şimdiki zaman. Gelecek zaman (5 dakikadan ileri) reddedilir.
-- `followUpOn` (İstanbul günü, `yyyy-MM-dd`) isteğe bağlı; görüşme gününden önce olamaz.
+- `followUpOn` (İstanbul günü, `yyyy-MM-dd`) isteğe bağlı; görüşme gününden önce olamaz. Düzenlemede gün değişirse (ya da
+  temizlenirse) "Arandı" işareti düşer: yeni gün yeni hatırlatmadır.
 - `petId` isteğe bağlı; müşterinin kiracıdaki hastası olmalı (silinmiş hasta da seçilebilir).
 - Hatalar `400 ClientContactNotes.Validation` (ileti alan adını söyler).
 
@@ -41,6 +42,7 @@ kalır. Görüşme notu ise her biri ayrı satır olan, tarihli ve yazanı belli
 | Liste | `Clients.Read` |
 | Ekleme; kendi notunu düzenleme ve silme | `ClientContactNotes.Create` |
 | Başkasının notunu düzenleme ve silme | `ClientContactNotes.Create` + `ClientContactNotes.Manage` |
+| "Arandı" (kimin yazdığına bakılmaz) | `ClientContactNotes.Create` |
 
 Varsayılan roller: `Create` Admin, Owner, ClinicAdmin, Veteriner, Sekreter; `Manage` Admin, Owner, ClinicAdmin. Seed ile gelir;
 mevcut özel roller elle almalı. Yetkisi olmayan kullanıcı başkasının notunu değiştirmeye kalkarsa `403 ClientContactNotes.EditForbidden`.
@@ -65,6 +67,8 @@ Müşterinin notları, görüşme zamanına göre yeniden eskiye (eşitlikte yaz
     "petId": "…",
     "petName": "Pamuk",
     "followUpOn": "2026-12-11",
+    "followUpDoneAtUtc": null,
+    "followUpDoneByName": null,
     "createdByUserId": "…",
     "createdByName": "Ayşe Yılmaz",
     "createdAtUtc": "2026-12-10T08:41:12Z",
@@ -76,6 +80,7 @@ Müşterinin notları, görüşme zamanına göre yeniden eskiye (eşitlikte yaz
 ```
 
 - `petId`, `petName`, `followUpOn`, `updatedAtUtc`, `updatedByName` boş olabilir.
+- `followUpDoneAtUtc`, `followUpDoneByName`: "tekrar ara" "Arandı" ile kapatıldıysa zaman ve kapatan; açıksa `null`.
 - `canEdit`: isteği yapan kullanıcı bu notu düzenleyip silebilir mi (yazan + `Create`, ya da `Create` + `Manage`; müşteri silinmişse
   `false`). Arayüz düğmeleri buna göre gösterir; kural sunucudadır.
 
@@ -109,15 +114,43 @@ Hatalar: `POST` hatalarına ek olarak `403 ClientContactNotes.EditForbidden`, `4
 
 `204`. Not listeden kalkar. `403 ClientContactNotes.EditForbidden`, `404 ClientContactNotes.NotFound`, `409 Clients.Deleted`.
 
+### `POST /clients/{clientId}/contact-notes/{noteId}/follow-up-done` ("Arandı")
+
+Notun "tekrar ara" hatırlatmasını kapatır; not Bugün açık işlerinden düşer (`OPEN_ITEMS_API_CONTRACT.md` madde 11). Günü gelmeden de
+kapatılabilir. Notu yazan değil, `Create` izni olan herkes kapatır (geri aramayı çoğu zaman resepsiyon yapar).
+
+Gövde isteğe bağlıdır:
+
+```json
+{
+  "channel": "Phone",
+  "resultText": "Açtı, cumartesi aşıya gelecek.",
+  "nextFollowUpOn": null
+}
+```
+
+- `resultText` doluysa aynı klinikte, aynı hastayla, şimdiki zamanla **yeni görüşme notu** eklenir (`channel` boşsa `Phone`). Kapatma ve
+  ekleme tek kayıtta yazılır.
+- `nextFollowUpOn`: yeni notun "tekrar ara" günü ("yine açmadı, yarın tekrar"); yalnız `resultText` ile verilir.
+
+`200`:
+
+```json
+{ "note": { "...": "kapatılan not" }, "resultNote": { "...": "eklenen not ya da null" } }
+```
+
+Hatalar: `400 ClientContactNotes.NoFollowUp` (notta gün yok), `400 ClientContactNotes.Validation` (sonuç notu kuralları; sonuç notu
+olmadan `nextFollowUpOn`), `404 ClientContactNotes.NotFound`, `409 ClientContactNotes.FollowUpAlreadyDone` (zaten kapatılmış),
+`409 Clients.Deleted`, `400 Clients.WalkInReadOnly`.
+
 ## 4. Denetim ve veri
 
 - Denetim: `ClientContactNote.Create` (hedef `ClientId=…`), `ClientContactNote.Update` ve `ClientContactNote.Delete`
-  (hedef `ClientId=…;ClientContactNoteId=…`).
-- Kiracı veri dışa aktarımı: `gorusme_notlari.csv`.
+  (hedef `ClientId=…;ClientContactNoteId=…`); "Arandı" `ClientContactNote.FollowUpDone` (aynı hedef).
+- Kiracı veri dışa aktarımı: `gorusme_notlari.csv` (`Arandi` sütunu kapatma zamanıdır).
 - Örnek klinik temizliği notları kapsar.
 
 ## 5. Kapsam dışı (sonraki iş)
 
-- "Tekrar ara" günü gelen notların Bugün ekranındaki açık işlerde listelenmesi ve "arandı" olarak kapatılması.
 - Hasta kartında hastaya bağlı görüşme notlarının gösterilmesi.
 - Notun WhatsApp/SMS gönderimiyle otomatik oluşması.
