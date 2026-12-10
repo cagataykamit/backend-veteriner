@@ -2,6 +2,7 @@ using Backend.Veteriner.Application.DataExports;
 using Backend.Veteriner.Application.Users.Common;
 using Backend.Veteriner.Domain.Administrations;
 using Backend.Veteriner.Domain.Appointments;
+using Backend.Veteriner.Domain.CardDocuments;
 using Backend.Veteriner.Domain.CareInstructions;
 using Backend.Veteriner.Domain.CashCounts;
 using Backend.Veteriner.Domain.CashRegisters;
@@ -452,6 +453,19 @@ public static class DataExportTables
                 DataExportColumn<StoredFile>.Code("Durum", "Dosya durumu.", x => x.Status),
                 DataExportColumn<StoredFile>.Instant("Yukleme", "Yükleme zamanı.", x => x.CreatedAtUtc),
                 DataExportColumn<StoredFile>.Instant("Silinme", "Silinme zamanı.", x => x.DeletedAtUtc),
+            ]),
+
+        new DataExportTable<CardDocument>("kart_belgeleri.csv", "Hasta ve müşteri kartına eklenen belgeler (dosya kaydı dosyalar.csv'de)",
+            (db, t) => db.CardDocuments.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<CardDocument>.Id("Id", "Belge kimliği (dosyalar.csv SahipKayitId).", x => x.Id),
+                DataExportColumn<CardDocument>.Id("KlinikId", ClinicRef, x => x.ClinicId),
+                DataExportColumn<CardDocument>.Code("Kart", "Belgenin eklendiği kart (Pet: hasta, Client: müşteri).", x => x.Subject),
+                DataExportColumn<CardDocument>.Id("KartId", "Hasta (hastalar.csv) ya da müşteri (musteriler.csv) kimliği.", x => x.SubjectId),
+                DataExportColumn<CardDocument>.Code("Tur", "Belge türü.", x => x.Category),
+                DataExportColumn<CardDocument>.Text("Aciklama", "Açıklama.", x => x.Description),
+                DataExportColumn<CardDocument>.Instant("Ekleme", "Ekleme zamanı.", x => x.CreatedAtUtc),
+                DataExportColumn<CardDocument>.Instant("Silinme", "Silinme zamanı.", x => x.DeletedAtUtc),
             ]),
 
         new DataExportTable<Hospitalization>("yatislar.csv", "Yatışlar",

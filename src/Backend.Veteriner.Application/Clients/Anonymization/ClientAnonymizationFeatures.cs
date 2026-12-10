@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Text.Json.Serialization;
 using Ardalis.Specification;
 using Backend.Veteriner.Application.Auth;
+using Backend.Veteriner.Application.CardDocuments;
 using Backend.Veteriner.Application.Clients.Deletion;
 using Backend.Veteriner.Application.Clients.IntegrationEvents;
 using Backend.Veteriner.Application.Clients.Specs;
@@ -9,16 +10,19 @@ using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Clinics.Specs;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Examinations;
+using Backend.Veteriner.Application.Files;
 using Backend.Veteriner.Application.Notifications;
 using Backend.Veteriner.Application.OwnerPortal.DataRequests;
 using Backend.Veteriner.Application.OwnerPortal.Specs;
 using Backend.Veteriner.Application.Pets.IntegrationEvents;
 using Backend.Veteriner.Domain.AppointmentRequests;
 using Backend.Veteriner.Domain.Appointments;
+using Backend.Veteriner.Domain.CardDocuments;
 using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.EDocuments;
+using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Examinations;
 using Backend.Veteriner.Domain.Hospitalizations;
 using Backend.Veteriner.Domain.Imaging;
@@ -183,6 +187,8 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
     private readonly IRepository<WaitlistEntry> _waitlist;
     private readonly IRepository<ReminderDispatchLog> _reminderLogs;
     private readonly IRepository<WhatsAppMessage> _whatsAppMessages;
+    private readonly IRepository<CardDocument> _cardDocuments;
+    private readonly StoredFileAccessCloser _fileCloser;
     private readonly IRepository<OwnerDataRequest> _dataRequests;
     private readonly IReadRepository<OwnerAccount> _accounts;
     private readonly IReadRepository<Clinic> _clinics;
@@ -211,6 +217,8 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         IRepository<WaitlistEntry> waitlist,
         IRepository<ReminderDispatchLog> reminderLogs,
         IRepository<WhatsAppMessage> whatsAppMessages,
+        IRepository<CardDocument> cardDocuments,
+        StoredFileAccessCloser fileCloser,
         IRepository<OwnerDataRequest> dataRequests,
         IReadRepository<OwnerAccount> accounts,
         IReadRepository<Clinic> clinics,
@@ -238,6 +246,8 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         _waitlist = waitlist;
         _reminderLogs = reminderLogs;
         _whatsAppMessages = whatsAppMessages;
+        _cardDocuments = cardDocuments;
+        _fileCloser = fileCloser;
         _dataRequests = dataRequests;
         _accounts = accounts;
         _clinics = clinics;
@@ -318,6 +328,13 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
                      new AnonymizationWhereSpec<WhatsAppMessage>(m => m.TenantId == tenantId
                                                                      && (m.ClientId == client.Id || (originalPhone != null && m.RecipientPhone == originalPhone))), ct))
             message.Anonymize(utcNow);
+        // Müşteri kartı belgeleri (P4-2; imzalı form, kimlik taraması) kapanır; hasta belgeleri klinik kayıttır, lab dosyaları gibi kalır.
+        foreach (var document in await _cardDocuments.ListAsync(
+                     new CardDocumentsOpenBySubjectSpec(tenantId, CardDocumentSubject.Client, client.Id), ct))
+        {
+            document.Delete(userId, utcNow);
+            await _fileCloser.MarkOwnerFilesDeletedAsync(tenantId, StoredFileOwnerType.CardDocument, document.Id, userId, utcNow, ct);
+        }
 
         if (dataRequest.Value is { } row)
         {
