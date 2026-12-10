@@ -18,6 +18,7 @@ using Backend.Veteriner.Application.Pets.IntegrationEvents;
 using Backend.Veteriner.Domain.AppointmentRequests;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.CardDocuments;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Clinics;
@@ -188,6 +189,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
     private readonly IRepository<ReminderDispatchLog> _reminderLogs;
     private readonly IRepository<WhatsAppMessage> _whatsAppMessages;
     private readonly IRepository<CardDocument> _cardDocuments;
+    private readonly IRepository<ClientContactNote> _contactNotes;
     private readonly StoredFileAccessCloser _fileCloser;
     private readonly IRepository<OwnerDataRequest> _dataRequests;
     private readonly IReadRepository<OwnerAccount> _accounts;
@@ -218,6 +220,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         IRepository<ReminderDispatchLog> reminderLogs,
         IRepository<WhatsAppMessage> whatsAppMessages,
         IRepository<CardDocument> cardDocuments,
+        IRepository<ClientContactNote> contactNotes,
         StoredFileAccessCloser fileCloser,
         IRepository<OwnerDataRequest> dataRequests,
         IReadRepository<OwnerAccount> accounts,
@@ -247,6 +250,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         _reminderLogs = reminderLogs;
         _whatsAppMessages = whatsAppMessages;
         _cardDocuments = cardDocuments;
+        _contactNotes = contactNotes;
         _fileCloser = fileCloser;
         _dataRequests = dataRequests;
         _accounts = accounts;
@@ -335,6 +339,10 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
             document.Delete(userId, utcNow);
             await _fileCloser.MarkOwnerFilesDeletedAsync(tenantId, StoredFileOwnerType.CardDocument, document.Id, userId, utcNow, ct);
         }
+        // Görüşme notları (P4-14): metin kişisel veri içerir; silinmişler dahil metin silinir, not kapanır.
+        foreach (var note in await _contactNotes.ListAsync(
+                     new AnonymizationWhereSpec<ClientContactNote>(n => n.TenantId == tenantId && n.ClientId == client.Id), ct))
+            note.Anonymize(userId, utcNow);
 
         if (dataRequest.Value is { } row)
         {

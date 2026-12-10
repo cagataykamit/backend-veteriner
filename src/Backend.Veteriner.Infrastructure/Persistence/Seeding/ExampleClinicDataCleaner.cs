@@ -10,6 +10,7 @@ using Backend.Veteriner.Domain.AppointmentRequests;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.CardDocuments;
 using Backend.Veteriner.Domain.CareInstructions;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.ChargeSuggestions;
 using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.Clients;
@@ -122,6 +123,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
         await scope.ReminderLogs.ExecuteDeleteAsync(ct);
         await scope.StoredFiles.ExecuteDeleteAsync(ct);
         other += await scope.CardDocuments.ExecuteDeleteAsync(ct);
+        other += await scope.ContactNotes.ExecuteDeleteAsync(ct);
         await scope.OwnerResultShares.ExecuteDeleteAsync(ct);
         await scope.PaymentAllocations.ExecuteDeleteAsync(ct);
         await scope.SaleLines.ExecuteDeleteAsync(ct);
@@ -336,6 +338,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
             && ((x.OwnerType == StoredFileOwnerType.ImagingRecord && ImagingRecords.Select(i => i.Id).Contains(x.OwnerId))
                 || (x.OwnerType == StoredFileOwnerType.LabResult && LabResults.Select(l => l.Id).Contains(x.OwnerId))
                 || (x.OwnerType == StoredFileOwnerType.CardDocument && CardDocuments.Select(d => d.Id).Contains(x.OwnerId))));
+        public IQueryable<ClientContactNote> ContactNotes => db.ClientContactNotes.Where(x => x.TenantId == TenantId && ClientIds.Contains(x.ClientId));
         public IQueryable<CardDocument> CardDocuments => db.CardDocuments.Where(x => x.TenantId == TenantId
             && ((x.Subject == CardDocumentSubject.Pet && PetIds.Contains(x.SubjectId))
                 || (x.Subject == CardDocumentSubject.Client && ClientIds.Contains(x.SubjectId))));
@@ -382,6 +385,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
             yield return ct => OwnerPortalInvites.CountAsync(ct);
             yield return ct => OwnerPortalLinks.CountAsync(ct);
             yield return ct => CardDocuments.CountAsync(ct);
+            yield return ct => ContactNotes.CountAsync(ct);
         }
     }
 }

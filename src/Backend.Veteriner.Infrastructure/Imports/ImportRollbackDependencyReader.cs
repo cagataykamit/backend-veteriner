@@ -47,6 +47,7 @@ public sealed class ImportRollbackDependencyReader : IImportRollbackDependencyRe
             .Where(x => x.TenantId == t && ids.Contains(x.ClientId) && x.ImportBatchId != b).Select(x => x.ClientId)),
         (ImportRollbackReasons.HasPayments, (db, t, ids, _) => db.Payments.IgnoreQueryFilters(QueryFilterNames.Ignorable).Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
         (ImportRollbackReasons.HasSales, (db, t, ids, _) => db.Sales.Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
+        (ImportRollbackReasons.HasContactNotes, (db, t, ids, _) => db.ClientContactNotes.Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
     ];
 
     /// <summary>Ürün bağları (ADR-048 T7): stok, satış, reçete, uygulama, ücret önerisi, muayene şablonu.</summary>

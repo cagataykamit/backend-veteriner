@@ -3,6 +3,7 @@ using Backend.Veteriner.Application.Users.Common;
 using Backend.Veteriner.Domain.Administrations;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.CardDocuments;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.CareInstructions;
 using Backend.Veteriner.Domain.CashCounts;
 using Backend.Veteriner.Domain.CashRegisters;
@@ -466,6 +467,21 @@ public static class DataExportTables
                 DataExportColumn<CardDocument>.Text("Aciklama", "Açıklama.", x => x.Description),
                 DataExportColumn<CardDocument>.Instant("Ekleme", "Ekleme zamanı.", x => x.CreatedAtUtc),
                 DataExportColumn<CardDocument>.Instant("Silinme", "Silinme zamanı.", x => x.DeletedAtUtc),
+            ]),
+
+        new DataExportTable<ClientContactNote>("gorusme_notlari.csv", "Müşteri kartındaki tarihli görüşme notları",
+            (db, t) => db.ClientContactNotes.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<ClientContactNote>.Id("Id", "Görüşme notu kimliği.", x => x.Id),
+                DataExportColumn<ClientContactNote>.Id("KlinikId", ClinicRef, x => x.ClinicId),
+                DataExportColumn<ClientContactNote>.Id("MusteriId", "Müşteri (musteriler.csv).", x => x.ClientId),
+                DataExportColumn<ClientContactNote>.Id("HastaId", "İlgili hasta (hastalar.csv); boş olabilir.", x => x.PetId),
+                DataExportColumn<ClientContactNote>.Instant("Gorusme", "Görüşme zamanı.", x => x.ContactedAtUtc),
+                DataExportColumn<ClientContactNote>.Code("Kanal", "Görüşme kanalı (Phone, WhatsApp, InPerson, Other).", x => x.Channel),
+                DataExportColumn<ClientContactNote>.Text("Not", "Not metni.", x => x.Text),
+                DataExportColumn<ClientContactNote>.Date("TekrarAra", "Tekrar aranacak gün.", x => x.FollowUpOn),
+                DataExportColumn<ClientContactNote>.Instant("Yazilma", "Yazılma zamanı.", x => x.CreatedAtUtc),
+                DataExportColumn<ClientContactNote>.Instant("Silinme", "Silinme zamanı.", x => x.DeletedAtUtc),
             ]),
 
         new DataExportTable<Hospitalization>("yatislar.csv", "Yatışlar",
