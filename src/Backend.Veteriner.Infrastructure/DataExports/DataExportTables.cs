@@ -480,6 +480,7 @@ public static class DataExportTables
                 DataExportColumn<ClientContactNote>.Code("Kanal", "Görüşme kanalı (Phone, WhatsApp, InPerson, Other).", x => x.Channel),
                 DataExportColumn<ClientContactNote>.Text("Not", "Not metni.", x => x.Text),
                 DataExportColumn<ClientContactNote>.Date("TekrarAra", "Tekrar aranacak gün.", x => x.FollowUpOn),
+                DataExportColumn<ClientContactNote>.Instant("Arandi", "Tekrar arama \"Arandı\" ile kapatıldığı zaman; boş olabilir.", x => x.FollowUpDoneAtUtc),
                 DataExportColumn<ClientContactNote>.Instant("Yazilma", "Yazılma zamanı.", x => x.CreatedAtUtc),
                 DataExportColumn<ClientContactNote>.Instant("Silinme", "Silinme zamanı.", x => x.DeletedAtUtc),
             ]),

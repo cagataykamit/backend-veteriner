@@ -2527,6 +2527,12 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("FollowUpDoneAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("FollowUpDoneByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly?>("FollowUpOn")
                         .HasColumnType("date");
 
@@ -2556,9 +2562,15 @@ namespace Backend.Veteriner.Infrastructure.Migrations
                     b.HasIndex("TenantId", "ClientId", "ContactedAtUtc")
                         .HasFilter("[DeletedAtUtc] IS NULL");
 
+                    b.HasIndex("TenantId", "ClinicId", "FollowUpOn")
+                        .HasDatabaseName("IX_ClientContactNotes_DueFollowUps")
+                        .HasFilter("[DeletedAtUtc] IS NULL AND [FollowUpOn] IS NOT NULL AND [FollowUpDoneAtUtc] IS NULL");
+
                     b.ToTable("ClientContactNotes", null, t =>
                         {
                             t.HasCheckConstraint("CK_ClientContactNotes_Delete_Consistent", "([DeletedAtUtc] IS NULL AND [DeletedByUserId] IS NULL) OR ([DeletedAtUtc] IS NOT NULL AND [DeletedByUserId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ClientContactNotes_FollowUpDone_Consistent", "([FollowUpDoneAtUtc] IS NULL AND [FollowUpDoneByUserId] IS NULL) OR ([FollowUpDoneAtUtc] IS NOT NULL AND [FollowUpDoneByUserId] IS NOT NULL AND [FollowUpOn] IS NOT NULL)");
                         });
                 });
 

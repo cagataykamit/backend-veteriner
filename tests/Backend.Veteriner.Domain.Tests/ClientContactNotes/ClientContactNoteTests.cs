@@ -112,4 +112,63 @@ public sealed class ClientContactNoteTests
         note.FollowUpOn.Should().BeNull();
         note.IsDeleted.Should().BeTrue();
     }
+
+    [Fact]
+    public void MarkFollowUpDone_Should_Close_Once()
+    {
+        var note = Create(followUpOn: Today.AddDays(2)).Value!;
+        var userId = Guid.NewGuid();
+
+        note.MarkFollowUpDone(userId, Now).IsSuccess.Should().BeTrue();
+        note.FollowUpDoneAtUtc.Should().Be(Now);
+        note.FollowUpDoneByUserId.Should().Be(userId);
+
+        note.MarkFollowUpDone(userId, Now).Error.Code.Should().Be(ClientContactNote.FollowUpAlreadyDoneCode);
+    }
+
+    [Fact]
+    public void MarkFollowUpDone_Should_Require_Follow_Up_Day_And_Live_Note()
+    {
+        Create().Value!.MarkFollowUpDone(Guid.NewGuid(), Now).Error.Code.Should().Be(ClientContactNote.NoFollowUpCode);
+
+        var deleted = Create(followUpOn: Today).Value!;
+        deleted.Delete(Guid.NewGuid(), Now);
+        deleted.MarkFollowUpDone(Guid.NewGuid(), Now).Error.Code.Should().Be("ClientContactNotes.NotFound");
+    }
+
+    [Fact]
+    public void Update_Should_Reopen_Follow_Up_Only_When_Day_Changes()
+    {
+        var note = Create(followUpOn: Today).Value!;
+        note.MarkFollowUpDone(Guid.NewGuid(), Now);
+
+        note.Update(null, Now, Today, ClientContactChannel.Phone, "Metin düzeltildi", Today, Guid.NewGuid(), Now).IsSuccess.Should().BeTrue();
+        note.FollowUpDoneAtUtc.Should().NotBeNull();
+
+        note.Update(null, Now, Today, ClientContactChannel.Phone, "Yarın yine", Today.AddDays(1), Guid.NewGuid(), Now);
+        note.FollowUpDoneAtUtc.Should().BeNull();
+        note.FollowUpDoneByUserId.Should().BeNull();
+    }
+
+    [Fact]
+    public void FollowUpDueOn_Should_Match_Open_Reminders_Up_To_The_Day()
+    {
+        var due = ClientContactNote.FollowUpDueOn(Today).Compile();
+        var today = Create(followUpOn: Today).Value!;
+        var overdue = ClientContactNote.Create(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null, Now.AddDays(-5), Today.AddDays(-5), ClientContactChannel.Phone, "Eski",
+            Today.AddDays(-3), Guid.NewGuid(), Now).Value!;
+        var tomorrow = Create(followUpOn: Today.AddDays(1)).Value!;
+        var done = Create(followUpOn: Today).Value!;
+        done.MarkFollowUpDone(Guid.NewGuid(), Now);
+        var deleted = Create(followUpOn: Today).Value!;
+        deleted.Delete(Guid.NewGuid(), Now);
+
+        due(today).Should().BeTrue();
+        due(overdue).Should().BeTrue();
+        due(tomorrow).Should().BeFalse();
+        due(done).Should().BeFalse();
+        due(deleted).Should().BeFalse();
+        due(Create().Value!).Should().BeFalse();
+    }
 }
