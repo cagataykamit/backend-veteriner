@@ -131,7 +131,7 @@ public sealed class AccountantPackageTests
         var data = Data(expenses: [Expense(Rent, "Kira", 100m, PaymentMethod.Cash)]);
 
         AccountantPackageWorkbook.BuildSummary(data).Where(r => r.Item == AccountantPackageWorkbook.NoPermission)
-            .Select(r => r.Section).Should().Equal("e-Belgeler", "Tahsilatlar", "Kasa ve Banka");
+            .Select(r => r.Section).Should().Equal("e-Belgeler", "Tahsilatlar", "Tedarikçiler", "Kasa ve Banka");
 
         using var wb = new XLWorkbook(new MemoryStream(AccountantPackageWorkbook.Write(data)));
         wb.Worksheets.Select(w => w.Name).Should().Equal(AccountantPackageWorkbook.SummarySheet, AccountantPackageWorkbook.ExpensesSheet);
