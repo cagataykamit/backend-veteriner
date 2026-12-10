@@ -1,4 +1,5 @@
 using Backend.Veteriner.Domain.CardDocuments;
+using Backend.Veteriner.Domain.ClientContactNotes;
 using Backend.Veteriner.Domain.Catalog;
 using Backend.Veteriner.Domain.DataExports;
 using Backend.Veteriner.Domain.DemoRequests;
@@ -206,6 +207,7 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<ImagingRecord> ImagingRecords => Set<ImagingRecord>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<CardDocument> CardDocuments => Set<CardDocument>();
+    public DbSet<ClientContactNote> ClientContactNotes => Set<ClientContactNote>();
     public DbSet<Hospitalization> Hospitalizations => Set<Hospitalization>();
     public DbSet<HospitalizationWard> HospitalizationWards => Set<HospitalizationWard>();
     public DbSet<HospitalizationRoom> HospitalizationRooms => Set<HospitalizationRoom>();

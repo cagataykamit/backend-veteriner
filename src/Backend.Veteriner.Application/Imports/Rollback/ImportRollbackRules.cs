@@ -47,6 +47,7 @@ public static class ImportRollbackReasons
     // Müşteri
     public const string ClientModified = "ClientModified";
     public const string HasSales = "HasSales";
+    public const string HasContactNotes = "HasContactNotes";
     public const string HasOtherPets = "HasOtherPets";
     public const string HasKeptPets = "HasKeptPets";
     public const string OpeningBalanceChanged = "OpeningBalanceChanged";
