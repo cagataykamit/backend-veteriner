@@ -7,6 +7,7 @@ using Backend.Veteriner.Application.Common.Models;
 using Backend.Veteriner.Application.Products.Commands.Activate;
 using Backend.Veteriner.Application.Products.Commands.ApplyBulkPrice;
 using Backend.Veteriner.Application.Products.Commands.Create;
+using Backend.Veteriner.Application.Products.Commands.CreateWithStock;
 using Backend.Veteriner.Application.Products.Commands.Deactivate;
 using Backend.Veteriner.Application.Products.Commands.LinkLicensedProduct;
 using Backend.Veteriner.Application.Products.Commands.Update;
@@ -164,6 +165,31 @@ public sealed class ProductsController : ControllerBase
                 id = result.Value!.Id
             },
             result.Value);
+    }
+
+    /// <summary>
+    /// Satış ekranından yeni ürün (docs/PRODUCT_WITH_STOCK_API_CONTRACT.md): ürün kartı ve eldeki adet (açılış stoğu) tek işlemde, hepsi ya da
+    /// hiçbiri. Yeni kayıt 201; aynı <c>requestId</c> ile tekrar istek 200 ve <c>created: false</c>. Stok girişi ayrıca <c>StockMovements.Create</c> ister.
+    /// </summary>
+    [HttpPost("with-stock")]
+    [Authorize(Policy = PermissionCatalog.Products.Create)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(ProductWithStockCreateResult), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProductWithStockCreateResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateWithStock([FromBody] CreateProductWithStockCommand cmd, CancellationToken ct)
+    {
+        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
+            return problem!;
+
+        var result = await _mediator.Send(cmd, ct);
+        if (!result.IsSuccess)
+            return result.ToActionResult(this);
+
+        var created = result.Value!;
+        return created.Created ? StatusCode(StatusCodes.Status201Created, created) : Ok(created);
     }
 
     /// <summary>Toplu fiyat önizlemesi; hiçbir şey yazılmaz (docs/PRODUCT_BULK_PRICE_API_CONTRACT.md §3).</summary>
