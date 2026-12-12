@@ -240,6 +240,7 @@ public sealed class UserNotificationPublisher : IUserNotificationPublisher
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         foreach (var userId in userIds)
         {
+            await SupersedeEDocumentsDailySummariesAsync(tenantId, clinicId, userId, utcNow, ct);
             await _notifications.AddAsync(UserNotification.Create(
                 tenantId,
                 clinicId,
@@ -251,6 +252,18 @@ public sealed class UserNotificationPublisher : IUserNotificationPublisher
                 clinicId,
                 utcNow), ct);
         }
+    }
+
+    /// <summary>
+    /// Gün sonu özeti aynı sayfayı gösteren günlük bir durum özetidir: yenisi gelince aynı kliniğin okunmamış eski özetleri
+    /// okundu sayılır, zil her gün birikmez (2026-12-12 kullanıcı kararı).
+    /// </summary>
+    private async Task SupersedeEDocumentsDailySummariesAsync(Guid tenantId, Guid clinicId, Guid userId, DateTime utcNow, CancellationToken ct)
+    {
+        var unread = await _notifications.ListAsync(
+            new UserNotificationsSpec(tenantId, userId, UserNotificationType.EDocumentsDailySummary, unreadOnly: true), ct);
+        foreach (var row in unread.Where(n => n.ClinicId == clinicId))
+            row.MarkRead(utcNow);
     }
 
     public async Task EDocumentsAutoIssuePausedAsync(Guid tenantId, Guid clinicId, string reason, CancellationToken ct)
