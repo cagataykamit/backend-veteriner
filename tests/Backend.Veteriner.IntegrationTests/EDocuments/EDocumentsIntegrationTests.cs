@@ -399,6 +399,42 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
     }
 
     [Fact]
+    public async Task New_Daily_Summary_Should_Mark_Older_Unread_Summaries_Of_Same_Clinic_Read()
+    {
+        var ctx = await SeedAsync();
+        Guid tenantId;
+        var otherClinicId = Guid.NewGuid();
+        await using (var seedScope = _factory.Services.CreateSystemScope())
+        {
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            tenantId = (await seedDb.Clinics.AsNoTracking().SingleAsync(c => c.Id == ctx.ClinicId)).TenantId;
+            seedDb.UserNotifications.Add(Backend.Veteriner.Domain.Notifications.UserNotification.Create(
+                tenantId, otherClinicId, ctx.UserId, Backend.Veteriner.Domain.Notifications.UserNotificationType.EDocumentsDailySummary,
+                "Belgesi kesilmemiş ücretler var", "başka şube", "EDocuments", otherClinicId, DateTime.UtcNow));
+            await seedDb.SaveChangesAsync();
+        }
+
+        foreach (var undocumented in new[] { 3, 4 })
+        {
+            await using var scope = _factory.Services.CreateSystemScope();
+            using var tenant = scope.ServiceProvider.GetRequiredService<ITenantScope>().UseTenant(tenantId);
+            var publisher = scope.ServiceProvider.GetRequiredService<Backend.Veteriner.Application.Notifications.IUserNotificationPublisher>();
+            await publisher.EDocumentsDailySummaryAsync(tenantId, ctx.ClinicId, 0, 0, undocumented, CancellationToken.None);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken.None);
+        }
+
+        await using var checkScope = _factory.Services.CreateSystemScope();
+        var db = checkScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var summaries = await db.UserNotifications.AsNoTracking()
+            .Where(n => n.UserId == ctx.UserId && n.Type == Backend.Veteriner.Domain.Notifications.UserNotificationType.EDocumentsDailySummary)
+            .ToListAsync();
+        var sameClinic = summaries.Where(n => n.ClinicId == ctx.ClinicId).ToList();
+        sameClinic.Should().HaveCount(2);
+        sameClinic.Should().ContainSingle(n => n.ReadAtUtc == null).Which.Body.Should().Contain("4 ödenmiş ücretin belgesi yok");
+        summaries.Single(n => n.ClinicId == otherClinicId).ReadAtUtc.Should().BeNull("başka şubenin özeti ayrı kalır");
+    }
+
+    [Fact]
     public async Task Imported_Opening_Balance_Should_Stay_Out_Of_Every_EDocument_Flow()
     {
         var ctx = await SeedAsync();
