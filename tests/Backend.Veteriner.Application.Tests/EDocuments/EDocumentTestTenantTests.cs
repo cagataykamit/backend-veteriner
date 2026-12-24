@@ -17,14 +17,14 @@ public sealed class EDocumentTestTenantTests
 
     private static readonly IEDocumentProvider Live = Provider("nilvera", EDocumentEnvironment.Live);
     private static readonly IEDocumentProvider Test = Provider("nilvera", EDocumentEnvironment.Test);
-    private static readonly IEDocumentProvider ParasutLive = Provider("parasut", EDocumentEnvironment.Live);
+    private static readonly IEDocumentProvider OtherLive = Provider("baska", EDocumentEnvironment.Live);
 
     [Fact]
     public void All_lists_one_default_instance_per_provider()
     {
         var resolver = Resolver();
 
-        resolver.All.Should().Equal(Live, ParasutLive);
+        resolver.All.Should().Equal(Live, OtherLive);
         resolver.Find("nilvera").Should().BeSameAs(Live);
     }
 
@@ -39,7 +39,7 @@ public sealed class EDocumentTestTenantTests
 
     [Fact]
     public void FindForTenant_never_falls_back_to_live_for_listed_tenant()
-        => Resolver().FindForTenant("parasut", TestTenant).Should().BeNull();
+        => Resolver().FindForTenant("baska", TestTenant).Should().BeNull();
 
     [Fact]
     public void Gateway_opens_instance_of_connection_environment()
@@ -76,7 +76,7 @@ public sealed class EDocumentTestTenantTests
         => Microsoft.Extensions.Options.Options.Create(new EDocumentEnvironmentOptions { TestTenantIds = [TestTenant] });
 
     private static EDocumentProviderResolver Resolver()
-        => new([Live, ParasutLive, Test], [], Options());
+        => new([Live, OtherLive, Test], Options());
 
     private static EDocumentProviderGateway Gateway()
     {

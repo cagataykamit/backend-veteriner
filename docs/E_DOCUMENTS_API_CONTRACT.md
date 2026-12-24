@@ -1,6 +1,6 @@
 # e-belge (e-SMM / e-Arşiv / e-Fatura) API sözleşmesi (ADR-036 Dilim 3–4)
 
-Backend tek doğruluk kaynağıdır. Kaynak karar: ADR-036 (vetinity-product, kabul edildi) — Dilim 3 (e-belge çekirdeği), Dilim 4 (kes / iptal / PDF), AK-1 (a) klinik kendi entegratör hesabını bağlar, AK-3 (c), AK-4 v1, AK-6. İlk sağlayıcı **Paraşüt** (AK-2, 2026-11-11). Uçlar `api/v1` altında (OAuth dönüşü hariç, §3.3); hata zarfı standart `ProblemDetails` + `extensions.code`.
+Backend tek doğruluk kaynağıdır. Kaynak karar: ADR-036 (vetinity-product, kabul edildi) — Dilim 3 (e-belge çekirdeği), Dilim 4 (kes / iptal / PDF), AK-1 (a) klinik kendi entegratör hesabını bağlar, AK-3 (c), AK-4 v1, AK-6. Sağlayıcı **Nilvera**; Paraşüt desteği 2026-12-24'te kullanıcı kararıyla kaldırıldı. Uçlar `api/v1` altında; hata zarfı standart `ProblemDetails` + `extensions.code`.
 
 > **Durum:** Sözleşme + uygulama (dal `feat/e-belge-d3-d4-parasut`). Migration `AddEDocuments` (20261110234342) yalnız yerel geliştirme veritabanında uygulandı; paylaşılan/üretim veritabanına uygulanmadı.
 > **Kullanıcı kararları (2026-11-11):** ödeme ekranında "e-Belge kes", belgesiz ücret hatırlatması (menü rozeti, gün sonu bildirimi) ve tam otomatik kesme (AK-4 d, v2'den v1'e) bu işe girdi (§4.8–§4.10, §6). e-belge ekranları ve uçları sağlayıcıdan bağımsızdır; sağlayıcıya özgü her şey sağlayıcı uygulamasında kalır.
@@ -79,56 +79,37 @@ Issued (ticari e-Fatura, alıcı yanıtı bekleniyor) → RejectedByBuyer   (yal
 
 ## 3) Sağlayıcı bağlantısı (klinik başına)
 
-Klinik başına tek bağlantı (Tenant + Clinic benzersiz). Kimlik bilgileri (OAuth erişim/yenileme belirteçleri ya da API anahtarı) **ASP.NET Data Protection ile şifreli** saklanır, hiçbir yanıtta dönmez, günlüğe yazılmaz. İzin: okuma `Clinics.Read`, yazma `Clinics.Update` (Admin, Owner, ClinicAdmin). Atanmamış klinik `Clinics.AccessDenied` (403).
+Klinik başına tek bağlantı (Tenant + Clinic benzersiz). Kimlik bilgileri (API anahtarı) **ASP.NET Data Protection ile şifreli** saklanır, hiçbir yanıtta dönmez, günlüğe yazılmaz. İzin: okuma `Clinics.Read`, yazma `Clinics.Update` (Admin, Owner, ClinicAdmin). Atanmamış klinik `Clinics.AccessDenied` (403).
 
 ### 3.1 `GET /clinics/{clinicId}/e-document-connection`
 
 ```json
 {
   "clinicId": "…",
-  "provider": "parasut",
-  "providerName": "Paraşüt",
+  "provider": "nilvera",
+  "providerName": "Nilvera",
   "environment": "Test",
   "status": "Connected",
-  "accountId": "123456",
+  "accountId": "1234567801",
   "accountName": "Örnek Klinik",
   "connectedAtUtc": "2026-11-11T10:00:00Z",
   "lastVerifiedAtUtc": "2026-11-11T10:00:05Z",
   "lastVerificationOk": true,
   "lastVerificationMessage": "Bağlantı çalışıyor.",
-  "accountChoices": null,
-  "availableProviders": [ { "provider": "parasut", "providerName": "Paraşüt", "configured": true, "connectionMethod": "OAuth" } ]
+  "availableProviders": [ { "provider": "nilvera", "providerName": "Nilvera", "configured": true, "connectionMethod": "Credentials" } ]
 }
 ```
 
-- `status`: `NotConnected` (kayıt yok veya koparıldı) | `Connected` | `AccountSelectionRequired` (hesapta birden çok firma var, §3.4) | `ReauthorizationRequired` (yenileme belirteci geçersiz; yeniden bağlanmalı).
-- `environment`: `Test` | `Live` — sunucu ayarından (`EDocuments:Parasut:Environment`); belgeye de yazılır. Test ortamında kesilen belge gerçek değildir.
-- `accountChoices`: yalnız `AccountSelectionRequired` iken `[{ "accountId", "accountName", "taxNumber" }]`.
-- `connectionMethod`: `OAuth` (sağlayıcının ekranında onay, §3.2; Paraşüt) | `Credentials` (klinik sağlayıcı portalında ürettiği API anahtarını girer, §3.8; Nilvera). Panel sağlayıcı listesini ve kartı buna göre çizer; belge akışlarında sağlayıcı adı geçmez.
-- `configured: false` = sunucuda sağlayıcı ayarı eksik (Paraşüt: uygulama kimliği; Nilvera: taban adres); bağlanma `EDocuments.ProviderNotConfigured` (503) döner.
-- `environment` sağlayıcının sunucu ayarından gelir (`EDocuments:{Sağlayıcı}:Environment`).
+- `status`: `NotConnected` (kayıt yok veya koparıldı) | `Connected` | `ReauthorizationRequired` (sağlayıcı anahtarı reddetti; yeniden bağlanmalı).
+- `environment`: `Test` | `Live` — sunucu ayarından (`EDocuments:{Sağlayıcı}:Environment`); belgeye de yazılır. Test ortamında kesilen belge gerçek değildir.
+- `connectionMethod`: `Credentials` (klinik sağlayıcı portalında ürettiği API anahtarını girer, §3.8). Panel kartı buna göre çizer; belge akışlarında sağlayıcı adı geçmez.
+- `configured: false` = sunucuda sağlayıcı ayarı eksik (Nilvera: taban adres); bağlanma `EDocuments.ProviderNotConfigured` (503) döner.
 
-### 3.2 `POST /clinics/{clinicId}/e-document-connection/authorize`
-
-Gövde `{ "provider": "parasut" }`. Yanıt `{ "authorizationUrl": "https://id-staging.parasut.com/…" }`. Panel tarayıcıyı bu adrese yönlendirir. Adres OAuth 2.0 yetki kodu + PKCE (S256) içerir; `state` sunucunun Data Protection ile şifrelediği, 15 dakika geçerli değerdir (kiracı, klinik, kullanıcı, PKCE doğrulayıcı). Sunucu tarafında bekleyen kayıt tutulmaz.
-
-### 3.3 `GET /api/e-documents/parasut/callback` (sürümsüz, anonim)
-
-Paraşüt'e kayıtlı kalıcı yönlendirme adresi; **`api/v1` altında değildir**: `https://localhost:7173/api/e-documents/parasut/callback` (yerel), `https://api.vetinity.com/api/e-documents/parasut/callback` (canlı). Sorgu `code`, `state` (veya `error`). İşlem: `state` çözülür ve süresi denetlenir → kod belirteçle değiştirilir → `GET /me?include=companies` → tek firma varsa (veya klinik VKN'si tek firmayla eşleşiyorsa) bağlanır, değilse `AccountSelectionRequired` → bağlantı sınanır. Sonunda tarayıcı panele döner:
-
-`{App:FrontendBaseUrl}/panel/settings/e-documents?eDocumentConnection={connected|select-account|error}&clinicId={klinik}&reason={kod}`
-
-(Panelde tek "e-Belge" ayar sayfası; `clinicId` state çözülemezse yoktur.)
-
-`reason` yalnız hata kodudur (ör. `denied`, `expired`, `exchange-failed`); belirteç veya kişisel veri taşımaz. Denetim kaydı: `Clinic.EDocumentConnection.Connect`.
-
-### 3.4 `PUT /clinics/{clinicId}/e-document-connection/account`
-
-Gövde `{ "accountId": "123456" }`; yalnız `AccountSelectionRequired` iken. Seçilen firma bağlanır ve sınanır. Yanıt §3.1.
+> §3.2–§3.4 (OAuth yetkilendirme, sağlayıcı dönüşü, hesap seçimi) Paraşüt ile birlikte kaldırıldı.
 
 ### 3.5 `POST /clinics/{clinicId}/e-document-connection/verify`
 
-Bağlantıyı sınar (belirteç yenilenir, firma erişilebilir mi, e-belge kullanımı açık mı). Yanıt §3.1 (`lastVerification*` güncel). Bağlantı yoksa `EDocuments.NotConnected` (409).
+Bağlantıyı sınar (anahtar geçerli mi, firma erişilebilir mi, e-belge kullanımı açık mı). Yanıt §3.1 (`lastVerification*` güncel). Bağlantı yoksa `EDocuments.NotConnected` (409).
 
 ### 3.6 `DELETE /clinics/{clinicId}/e-document-connection`
 
@@ -139,7 +120,7 @@ Bağlantıyı koparır: şifreli kimlik bilgisi silinir, durum `NotConnected`. K
 API anahtarıyla bağlanan sağlayıcı (`connectionMethod: "Credentials"`). Gövde `{ "provider": "nilvera", "apiKey": "…" }`. Anahtar baştan/sondan kırpılır, en çok 500 karakter. Sunucu anahtarla sağlayıcıya bağlanır ve anahtarın ait olduğu hesabı bulur (Nilvera: `GET /general/Company`; `accountId` = firmanın VKN/TCKN'si, `accountName` = unvanı), anahtarı şifreleyip saklar, bağlantıyı sınar. Yanıt §3.1; anahtar hiçbir yanıtta dönmez, günlüğe yazılmaz, denetim kaydında maskelenir (`ApiKey` alanı). Denetim: `Clinic.EDocumentConnection.Connect`.
 
 - Mevcut bağlantı (başka sağlayıcıyla olsa da) bu anahtarla değiştirilir. Anahtarı değiştirmek için aynı uç yeniden çağrılır.
-- Hatalar: anahtar boş / çok uzun, sağlayıcı anahtarla bağlanmıyor (OAuth sağlayıcısı) veya bilinmiyor → `EDocuments.Validation` (400). Sağlayıcı anahtarı reddetti (401) → `EDocuments.Validation` (400, "API anahtarı geçersiz…"); **mevcut bağlantı değişmez**. Sağlayıcı geçici hata → `EDocuments.ProviderUnavailable` (503). Eşzamanlı yazım → `EDocuments.ConcurrencyConflict` (409).
+- Hatalar: anahtar boş / çok uzun, sağlayıcı anahtarla bağlanmıyor veya bilinmiyor → `EDocuments.Validation` (400). Sağlayıcı anahtarı reddetti (401) → `EDocuments.Validation` (400, "API anahtarı geçersiz…"); **mevcut bağlantı değişmez**. Sağlayıcı geçici hata → `EDocuments.ProviderUnavailable` (503). Eşzamanlı yazım → `EDocuments.ConcurrencyConflict` (409).
 - Bağlıyken anahtar sağlayıcıda geri alınırsa sonraki çağrı 401 alır ve bağlantı `ReauthorizationRequired` olur (§3.1); klinik yeni anahtar girer.
 
 ---
@@ -188,7 +169,7 @@ Yanıt:
   "clientName": "Ayşe Yılmaz",
   "buyer": { "kind": "Individual", "name": "Ayşe Yılmaz", "identityMasked": "100******46", "isUnknownBuyer": false, "taxOffice": null },
   "missingBuyerFields": [],
-  "connection": { "status": "Connected", "environment": "Test", "providerName": "Paraşüt" },
+  "connection": { "status": "Connected", "environment": "Test", "providerName": "Nilvera" },
   "groups": [
     { "documentType": "ESmm", "chargeIds": ["…"], "totalAmount": 1500.00, "lineCount": 2 },
     { "documentType": "EArchive", "chargeIds": ["…"], "totalAmount": 300.00, "lineCount": 1 }
@@ -230,7 +211,7 @@ Sorgu: `clinicId`, `clientId`, `status`, `documentType`, `fromUtc`, `toUtc`, `pa
 {
   "id": "…", "clinicId": "…", "clientId": "…", "clientName": "…",
   "documentType": "EArchive", "status": "Issued",
-  "provider": "parasut", "providerName": "Paraşüt", "isTest": true,
+  "provider": "nilvera", "providerName": "Nilvera", "isTest": true,
   "documentNumber": "GIB2026000000001", "documentUuid": "…",
   "buyer": { "kind": "Individual", "name": "…", "identityMasked": "100******46", "isUnknownBuyer": false, "taxOffice": null, "province": null, "district": null, "addressLine": null },
   "lines": [ { "chargeId": "…", "description": "Muayene", "quantity": 1, "grossAmount": 1200.00, "vatRate": 20, "lineKind": "Service" } ],
@@ -301,9 +282,8 @@ Bağlı her klinikte `endOfDayTime`'da (ayar yoksa 23:00, otomatik kapalı olsa 
 
 ## 5) Sağlayıcı soyutlaması (uygulama notu)
 
-- `IEDocumentProvider` (Application): mükellef sorgusu, belge gönder, durum sorgula, iptal, PDF, bağlantı sına; `IEDocumentOAuthProvider` OAuth bağlanma adımları; `IEDocumentCredentialProvider` API anahtarıyla bağlanma (anahtar → hesap). Uygulamalar `Infrastructure/EDocuments/Parasut` ve `Infrastructure/EDocuments/Nilvera`. Domain'de sağlayıcı adı geçmez; bağlantı `providerCode` metniyle sağlayıcıyı seçer. Yeni entegratör yeni bir `IEDocumentProvider` kaydı (ve bağlanma yöntemine göre OAuth ya da anahtar arayüzü) demektir.
-- Hata sınıfları adaptörde çevrilir: geçersiz veri, yetki (bağlantı `ReauthorizationRequired`), hesap askıda (Paraşüt 402) / kontör yetersiz (Nilvera 422 kod 2000), sağlayıcı reddi, geçici (otomatik yeniden deneme).
-- Paraşüt akışı: alıcı cari (`contacts`, vergi no ile aranır, yoksa oluşturulur) → satır ürünü (`products`; Paraşüt satırda ürün/hizmet ister; satır açıklamasından türetilen sabit kodla `VTN-…` aranır, yoksa oluşturulur) → satış faturası (`sales_invoices`, `external_reference_key` = belgenin dış referansı; tekrarında mevcut fatura kullanılır) → e-SMM (`e_smms`, eşzamanlı) / e-Arşiv (`e_archives`) / e-Fatura (`e_invoices`, `scenario: basic`, `to` = gelen kutusu adresi) → iş takibi (`trackable_jobs`) → `active_e_document`. İptal `DELETE sales_invoices/{id}/cancel`. PDF `…/{id}/pdf` (adres süreli, saklanmaz).
+- `IEDocumentProvider` (Application): mükellef sorgusu, belge gönder, durum sorgula, iptal, PDF, bağlantı sına; `IEDocumentCredentialProvider` API anahtarıyla bağlanma (anahtar → hesap). Uygulama `Infrastructure/EDocuments/Nilvera`. Domain'de sağlayıcı adı geçmez; bağlantı `providerCode` metniyle sağlayıcıyı seçer. Yeni entegratör yeni bir `IEDocumentProvider` kaydı (ve bağlanma arayüzü) demektir.
+- Hata sınıfları adaptörde çevrilir: geçersiz veri, yetki (bağlantı `ReauthorizationRequired`), hesap askıda / kontör yetersiz (Nilvera 422 kod 2000), sağlayıcı reddi, geçici (otomatik yeniden deneme).
 - Nilvera akışı (V1, `developer.nilvera.com`; şemalar `apitest.nilvera.com/{servis}/swagger/v1/swagger.json`, 2026-11-12 okundu). Kimlik `Authorization: Bearer {API anahtarı}`; servisler `earchive`, `einvoice`, `evoucher` (e-SMM; `esmm` değil), `general`.
   - Seri: `GET /{servis}/Series`; varsayılan ve etkin seri, yoksa ilk etkin seri (e-Arşiv'de seri zorunlu). Etkin seri yoksa `InvalidData` ("Nilvera portalında seri tanımlayın").
   - Gönderim: `POST /{servis}/Send/Model`; gövde e-Arşiv `{ArchiveInvoice:{InvoiceInfo, CustomerInfo, InvoiceLines, Notes}}`, e-Fatura `{EInvoice:{…}, CustomerAlias}` (`InvoiceProfile: TICARIFATURA` — ticari senaryo, 2026-11-13; alıcı yanıtı `GET /einvoice/Sale/{ETTN}/Status` → `Answer.AnswerCode`: `approved` / `documentAnsweredAutomatically` kabul, `rejected` red (`AnswerNote`), `waitingForApproval` / `unknown` / boş bekliyor; yanıtta `InvoiceProfile` temelse yanıt beklenmez), e-SMM `{Voucher:{VoucherInfo, CustomerInfo, VoucherLines, Notes}}`. **ETTN (`UUID`) = belgenin dış referansı**; satıcı (`CompanyInfo`) gönderilmez, Nilvera aktif firmayı doldurur. Satırlar KDV hariç birim fiyat, birim kodu UN/ECE (`C62` adet…); belge toplamları (`LineExtensionAmount`, `KdvTotal`, `GeneralKDV{oran}Total`, `PayableAmount`) gönderilir. e-SMM satırında miktar yok: `GrossWage` = satır tutarı, gelir vergisi stopajı `GVWithholdingPercent` / `GVWithholdingTotal`.
@@ -316,7 +296,7 @@ Bağlı her klinikte `endOfDayTime`'da (ayar yoksa 23:00, otomatik kapalı olsa 
   - `IssueDate` belgenin oluşturulduğu an, İstanbul saatiyle saniyesine kadar gönderilir (`yyyy-MM-ddTHH:mm:ss`; sağlayıcı isteği `IssuedAtLocal`); PDF'te "Düzenlenme Saati" bu saattir (test ortamında görüldü). Yeniden denemede değişmez.
   - Kişi alıcı adı ad + soyad olmalı, `District` zorunlu (boşsa il adı gönderilir).
   - Mükellef sorgusu: `GET /general/GlobalCompany/GetGlobalCustomerInfo/{vkn}?globalUserType=Invoice`; `Aliases[]` içinde `DeletionTime` boş ilk etiket gelen kutusu adresidir; 404 mükellef değil.
-- Ayarlar (`EDocuments:Parasut`): `ClientId`, `ClientSecret` (user-secrets / ortam değişkeni; repoda yok), `Environment` (`Test`/`Live`), `IdentityBaseUrl`, `ApiBaseUrl`, `RedirectUri`. `EDocuments:Nilvera`: `Environment`, `ApiBaseUrl` (canlı `https://api.nilvera.com`, test `https://apitest.nilvera.com`), `TimeoutSeconds`; sunucuda gizli değer yok (anahtar kliniğe ait, bağlantıda şifreli). `EDocuments:Processor`: `Enabled`, `IntervalSeconds`, `BatchSize`, `MaxAttempts`. Data Protection anahtar halkası: `DataProtection:KeysPath` (canlıda kalıcı ve yedekli dizin; boşsa varsayılan konum ve açılışta uyarı).
+- Ayarlar: `EDocuments:Nilvera`: `Environment`, `ApiBaseUrl` (canlı `https://api.nilvera.com`, test `https://apitest.nilvera.com`), `TimeoutSeconds`; sunucuda gizli değer yok (anahtar kliniğe ait, bağlantıda şifreli). `EDocuments:Processor`: `Enabled`, `IntervalSeconds`, `BatchSize`, `MaxAttempts`. Data Protection anahtar halkası: `DataProtection:KeysPath` (canlıda kalıcı ve yedekli dizin; boşsa varsayılan konum ve açılışta uyarı).
 
 ## 6) Otomatik kesme (arka plan işi)
 
@@ -332,14 +312,14 @@ Bağlı her klinikte `endOfDayTime`'da (ayar yoksa 23:00, otomatik kapalı olsa 
 - `Charge.FullyPaidAtUtc`: tahsilatın (ödeme tahsisi veya kredi mahsubu) ücreti kapattığı an; ödeme geri alınınca veya tutarı artıran düzeltmede boşalır, yeniden ödenince yeni an yazılır. Tutarı tahsis edilmiş tutara indiren düzeltmeyle kapanan ücrette an yazılmaz (otomatik kesilmez, elle kesilir). Migration `AddChargeFullyPaidAt` sütunu ekler, mevcut kapalı ücretleri son geçerli tahsilin anıyla doldurur ve `(TenantId, ClinicId, FullyPaidAtUtc)` koşullu indeksini (belgesiz, dolu) kurar; yalnız yerel geliştirme veritabanında uygulandı.
 - Migration: `AddEDocumentAutoIssuePause` (`ClinicEDocumentSettings.AutoIssuePausedAtUtc`, `AutoIssuePauseReason`; iki boş bırakılabilir sütun); yalnız yerel geliştirme veritabanında uygulandı.
 
-## 7) Çift kesim koruması (iki sağlayıcıda ortak)
+## 7) Çift kesim koruması
 
 | Risk | Koruma |
 |---|---|
 | Aynı ücrete iki etkin belge | Ücretin tek `EDocumentId` sütunu (bir ücret aynı anda tek belgeye bağlanabilir; veritabanı düzeyinde yapısal) + `Charge.MutationSequence` eşzamanlılık belirteci; belge iptal / vazgeçmede bağ çözülür. Ayrıca koşullu benzersiz indeks gerekmez: ilişki satırda tek sütun. |
 | İki sekme / iki kullanıcı / elle + otomatik aynı anda | Bağlama aynı kayıtta; kaybeden `EDocuments.ConcurrencyConflict` (409). Aynı `requestId` benzersiz indeks (`TenantId, RequestId`); otomatik ve ödemeden kesmede requestId tetikleyiciden türetilir. |
 | Arka plan işi iki örnekte çalışır | Aynı türetilmiş requestId → ikinci örnek mevcut belgeyi bulur; belge `RowVersion` ile korunur; gün sonu işareti işten önce kaydedilir. |
-| Gönderimde zaman aşımı / süreç düşmesi | Belge ve dış referans (UUID) **gönderimden önce** kaydedilir; sonuç gelmezse arka plan işi **aynı UUID** ile yeniden gönderir; sağlayıcı "zaten var" derse (Nilvera 409/1001, Paraşüt `external_reference_key`) belge eşlenir, hata sayılmaz. |
+| Gönderimde zaman aşımı / süreç düşmesi | Belge ve dış referans (UUID) **gönderimden önce** kaydedilir; sonuç gelmezse arka plan işi **aynı UUID** ile yeniden gönderir; sağlayıcı "zaten var" derse (Nilvera 409/1001) belge eşlenir, hata sayılmaz. |
 | Sağlayıcı / ortam değişimi | Belge kendi sağlayıcısında kalır (§4.5). |
 | İptalden sonra yeniden kesim | Yeni belge, yeni UUID. |
 - Migration: `AddEDocumentAutomation` (`ClinicEDocumentSettings`, `EDocuments.Origin`); yalnız yerel geliştirme veritabanında uygulandı.
@@ -356,6 +336,6 @@ Veritabanı (canlıda `__EFMigrationsHistory` kontrol edilip eksikler sırayla u
 | `20261112120019_AddChargeFullyPaidAt` | `Charges.FullyPaidAtUtc` + mevcut kapalı ücretleri doldurma + koşullu indeks (bu dal; `Charges` tablosunu bir kez günceller) |
 | `20261113150526_AddEDocumentBuyerAnswer` | `EDocuments.BuyerAnswerDueUtc`, `BuyerRejectedAtUtc`, `BuyerRejectionReason` (ticari e-Fatura alıcı yanıtı; bu dal) |
 
-**Entegratör:** canlıya yalnız Nilvera ile çıkılır (kullanıcı kararı 2026-11-13). Paraşüt kodu durur, `EDocuments:Parasut:Enabled = false` (appsettings.json) ile kapalıdır: `availableProviders` listesinde görünmez, bağlanılamaz. Açmak için `Enabled: true` ve canlı Paraşüt uygulama kimliği gerekir. Yapılandırılmamış / kapalı entegratör listede hiç gösterilmez (§3.1).
+**Entegratör:** canlıya yalnız Nilvera ile çıkılır (kullanıcı kararı 2026-11-13). Yapılandırılmamış entegratör listede hiç gösterilmez (§3.1).
 
 Sunucu yapılandırması: Nilvera için sunucuya gizli bilgi girilmez (anahtar klinik başına, panelden girilir ve veritabanında şifreli saklanır). `appsettings.json` varsayılanları canlıdır: `EDocuments:Nilvera:Environment = Live`, `ApiBaseUrl = https://api.nilvera.com`; `EDocuments:Processor:Enabled = true`. **Zorunlu:** `DataProtection:KeysPath` kalıcı ve yedekli bir dizin olmalı (anahtar halkası kaybolursa kayıtlı Nilvera anahtarları çözülemez, klinikler yeniden bağlanır). Klinik tarafı: Nilvera canlı hesabı (portal.nilvera.com), e-Arşiv / e-SMM / e-Fatura modülleri ve serileri tanımlı, kontör yüklü; API Tanımları'ndan anahtar üretilip panelde Ayarlar › e-Belge'ye girilir.

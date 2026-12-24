@@ -78,8 +78,8 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
         (await wrong.Content.ReadAsStringAsync()).Should().Contain("API anahtarı geçersiz").And.NotContain("yanlis-anahtar");
         (await ctx.GetAsync(url)).GetProperty("provider").GetString().Should().Be(FakeProvider.Code, "geçersiz anahtar mevcut bağlantıyı bozmaz");
 
-        var oauthOnly = await ctx.Http.PostAsJsonAsync($"{url}/credentials", new { provider = FakeProvider.Code, apiKey = KeyProvider.ValidKey });
-        oauthOnly.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var unsupported = await ctx.Http.PostAsJsonAsync($"{url}/credentials", new { provider = FakeProvider.Code, apiKey = KeyProvider.ValidKey });
+        unsupported.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var connected = await ctx.Http.PostAsJsonAsync($"{url}/credentials", new { provider = KeyProvider.Code, apiKey = $"  {KeyProvider.ValidKey}  " });
         var text = await connected.Content.ReadAsStringAsync();
@@ -732,7 +732,7 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
 
         public Task<ProviderResult<ProviderAccountInfo>> IdentifyAsync(string credentials, CancellationToken ct)
             => Task.FromResult(credentials == ValidKey
-                ? ProviderResult<ProviderAccountInfo>.Ok(new ProviderAccountInfo("1234567801", "Test Kurum", "1234567801"))
+                ? ProviderResult<ProviderAccountInfo>.Ok(new ProviderAccountInfo("1234567801", "Test Kurum"))
                 : ProviderResult<ProviderAccountInfo>.Fail(new ProviderError(EDocumentErrorKind.Authorization, "API anahtarı geçersiz.")));
 
         public Task<ProviderResult<ProviderAccountCheck>> VerifyAsync(EDocumentProviderAccount account, CancellationToken ct)
@@ -764,7 +764,7 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
             => throw new NotSupportedException();
     }
 
-    /// <summary>Ayarla kapatılmış entegratör (canlıda Paraşüt): listede görünmez, çağrılmaz.</summary>
+    /// <summary>Sunucuda yapılandırılmamış entegratör: listede görünmez, çağrılmaz.</summary>
     private sealed class ClosedProvider : IEDocumentProvider
     {
         public const string Code = "kapali";
@@ -790,13 +790,13 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
     /// <summary>Sağlayıcı davranışını taklit eder: e-SMM eşzamanlı kesilir, e-Arşiv / e-Fatura sonucu sonradan gelir.</summary>
     private sealed class FakeProvider : IEDocumentProvider
     {
-        public const string Code = "parasut";
+        public const string Code = "sahte";
         private int _issueCount;
 
         public int IssueCount => _issueCount;
         public string? LastRecipient { get; private set; }
 
-        /// <summary>Paraşüt e-Fatura iptal edebilir; Nilvera gibi edemeyen entegratörü taklit etmek için kapatılır.</summary>
+        /// <summary>e-Fatura iptal edebilir; Nilvera gibi edemeyen entegratörü taklit etmek için kapatılır.</summary>
         public bool CancelsEInvoice { get; set; } = true;
 
         public bool CanCancel(EDocumentType type) => type != EDocumentType.EInvoice || CancelsEInvoice;

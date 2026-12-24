@@ -39,7 +39,7 @@ public sealed class EDocument : AggregateRoot, IClinicScoped, ITenantOwned
     /// <summary>Sağlayıcı anahtarı (bağlantıdaki <c>ProviderCode</c>); domain sağlayıcı adını bilmez.</summary>
     public string ProviderCode { get; private set; } = default!;
 
-    /// <summary>Sağlayıcıya giden tekrar koruması kimliği (Paraşüt <c>external_reference_key</c>).</summary>
+    /// <summary>Sağlayıcıya giden tekrar koruması kimliği (Nilvera ETTN).</summary>
     public Guid ExternalReference { get; private set; }
 
     /// <summary>İstemci tekrar koruması; kiracıda benzersiz.</summary>

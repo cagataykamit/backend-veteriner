@@ -248,18 +248,16 @@ public sealed class EDocumentTests
     }
 
     [Fact]
-    public void Connection_Should_Require_Account_Selection_When_Account_Unknown()
+    public void Connection_Should_Lose_Credentials_On_Reauthorization_And_Disconnect()
     {
-        var connection = EDocumentConnection.Create(TenantId, ClinicId, "parasut", EDocumentEnvironment.Test, Now);
-        connection.Authorize("parasut", EDocumentEnvironment.Test, "sifreli", null, null, UserId, Now);
-        connection.Status.Should().Be(EDocumentConnectionStatus.AccountSelectionRequired);
-        connection.IsUsable.Should().BeFalse();
-
-        connection.SelectAccount("123", "Örnek Klinik", Now).IsSuccess.Should().BeTrue();
+        var connection = EDocumentConnection.Create(TenantId, ClinicId, "nilvera", EDocumentEnvironment.Test, Now);
+        connection.Authorize("nilvera", EDocumentEnvironment.Test, "sifreli", "123", "Örnek Klinik", UserId, Now);
+        connection.Status.Should().Be(EDocumentConnectionStatus.Connected);
         connection.IsUsable.Should().BeTrue();
 
         connection.RequireReauthorization("Yetki bitti", Now);
         connection.Status.Should().Be(EDocumentConnectionStatus.ReauthorizationRequired);
+        connection.IsUsable.Should().BeFalse();
         connection.ProtectedCredentials.Should().BeNull();
 
         connection.Disconnect(Now);
@@ -284,7 +282,7 @@ public sealed class EDocumentTests
             null,
             EDocumentType.ESmm,
             EDocumentEnvironment.Test,
-            "parasut",
+            "nilvera",
             Guid.NewGuid(),
             new string('A', 64),
             null,

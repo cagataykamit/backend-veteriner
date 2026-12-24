@@ -44,7 +44,7 @@ public sealed class NilveraEDocumentProvider : IEDocumentProvider, IEDocumentCre
         => RunAsync(async () =>
         {
             var company = await CompanyAsync(credentials, ct);
-            return new ProviderAccountInfo(company.TaxNumber, company.Name, company.TaxNumber);
+            return new ProviderAccountInfo(company.TaxNumber, company.Name);
         });
 
     public Task<ProviderResult<ProviderAccountCheck>> VerifyAsync(EDocumentProviderAccount account, CancellationToken ct)

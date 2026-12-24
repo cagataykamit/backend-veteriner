@@ -44,23 +44,6 @@ public sealed class ClinicEDocumentConnectionController : ControllerBase
         return result.ToActionResult(this);
     }
 
-    /// <summary>Yetkilendirme adresini üretir (OAuth 2.0 + PKCE); panel tarayıcıyı bu adrese yönlendirir.</summary>
-    [HttpPost("authorize")]
-    [Authorize(Policy = PermissionCatalog.Clinics.Update)]
-    [Consumes("application/json")]
-    [ProducesResponseType(typeof(EDocumentAuthorizationStartDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> Authorize([FromRoute] Guid clinicId, [FromBody] EDocumentAuthorizeBody body, CancellationToken ct)
-    {
-        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
-            return problem!;
-
-        var result = await _mediator.Send(new StartEDocumentAuthorizationCommand(clinicId, body.Provider), ct);
-        return result.ToActionResult(this);
-    }
-
     /// <summary>API anahtarıyla bağlanan sağlayıcı: anahtar sınanır, hesabı belirlenir, şifreli saklanır (yanıtta dönmez).</summary>
     [HttpPost("credentials")]
     [Authorize(Policy = PermissionCatalog.Clinics.Update)]
@@ -79,23 +62,7 @@ public sealed class ClinicEDocumentConnectionController : ControllerBase
         return result.ToActionResult(this);
     }
 
-    /// <summary>Kullanıcının birden çok firması varsa bağlanacak hesabı seçer.</summary>
-    [HttpPut("account")]
-    [Authorize(Policy = PermissionCatalog.Clinics.Update)]
-    [Consumes("application/json")]
-    [ProducesResponseType(typeof(EDocumentConnectionDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> SelectAccount([FromRoute] Guid clinicId, [FromBody] EDocumentAccountBody body, CancellationToken ct)
-    {
-        if (!this.TryGetResolvedTenant(_tenantContext, out _, out var problem))
-            return problem!;
-
-        var result = await _mediator.Send(new SelectEDocumentAccountCommand(clinicId, body.AccountId), ct);
-        return result.ToActionResult(this);
-    }
-
-    /// <summary>Bağlantıyı sınar (belirteç, firma erişimi, e-belge kullanımı).</summary>
+    /// <summary>Bağlantıyı sınar (kimlik bilgisi, firma erişimi, e-belge kullanımı).</summary>
     [HttpPost("verify")]
     [Authorize(Policy = PermissionCatalog.Clinics.Update)]
     [ProducesResponseType(typeof(EDocumentConnectionDto), StatusCodes.Status200OK)]
@@ -124,18 +91,8 @@ public sealed class ClinicEDocumentConnectionController : ControllerBase
     }
 }
 
-public sealed class EDocumentAuthorizeBody
-{
-    public string? Provider { get; init; }
-}
-
 public sealed class EDocumentCredentialsBody
 {
     public string? Provider { get; init; }
     public string? ApiKey { get; init; }
-}
-
-public sealed class EDocumentAccountBody
-{
-    public string? AccountId { get; init; }
 }
