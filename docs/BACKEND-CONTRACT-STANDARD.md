@@ -1774,7 +1774,7 @@ Tenant adminin kendi kurumunun adını güncelleyebileceği minimal yüzey. Glob
 ### 26.3 Tenant-scoped isolation
 
 - Endpoint yalnız JWT `tenant_id` ile çözümlenmiş kiracı üzerinde çalışır. Başka kiracıya yazma denemesi `Tenants.AccessDenied` ile kesilir — kayıt varlığı sızdırılmaz.
-- `GET /api/v1/tenants/{id}` ve `POST /api/v1/tenants` **global admin** yüzeyleri olarak kalır (`Tenants.Read` / `Tenants.Create`); tenant admin için ayrı "settings" yüzeyi açılmıştır.
+- `GET /api/v1/tenants`, `GET /api/v1/tenants/{id}` ve `POST /api/v1/tenants` **global admin** yüzeyleridir (okuma: `Platform_Admin` politikası, kiracı yöneticisine **403**, 2026-12-25; oluşturma: `Tenants.Create`); tenant admin için ayrı "settings" yüzeyi açılmıştır.
 
 ### 26.4 Hata kodları (özet)
 

@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using Backend.Veteriner.Api.Auth;
 using Backend.Veteriner.Api.Common;
 using Backend.Veteriner.Api.Common.Extensions;
 using Backend.Veteriner.Application.Auth;
@@ -736,8 +737,9 @@ public sealed class TenantsController : ControllerBase
         return result.ToActionResult(this);
     }
 
+    /// <summary>Platform yüzeyi: kiracı yöneticisinin <c>Tenants.Read</c> izni öteki kiracıları göstermez.</summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = PermissionCatalog.Tenants.Read)]
+    [Authorize(Policy = AuthorizationPolicyNames.PlatformAdmin)]
     [ProducesResponseType(typeof(TenantDetailDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
@@ -746,8 +748,9 @@ public sealed class TenantsController : ControllerBase
         return result.ToActionResult(this);
     }
 
+    /// <summary>Platform yüzeyi: platformdaki bütün kiracılar.</summary>
     [HttpGet]
-    [Authorize(Policy = PermissionCatalog.Tenants.Read)]
+    [Authorize(Policy = AuthorizationPolicyNames.PlatformAdmin)]
     [ProducesResponseType(typeof(PagedResult<TenantListItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetList([FromQuery] PageRequest req, CancellationToken ct)
     {
