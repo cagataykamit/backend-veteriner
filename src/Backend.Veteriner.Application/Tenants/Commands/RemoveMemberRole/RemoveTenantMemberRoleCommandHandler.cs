@@ -108,7 +108,7 @@ public sealed class RemoveTenantMemberRoleCommandHandler
                 "Bu operation claim tenant panelinden yönetilemez; teknik/internal roller yalnız global admin yüzeyinden yönetilir.");
         }
 
-        var access = await _memberAccess.EnsureMemberAsync(request.MemberId, ct);
+        var access = await _memberAccess.EnsureMemberWithinClinicsAsync(request.MemberId, request.TenantId, ct);
         if (access.IsSuccess)
             access = await _memberAccess.EnsureRoleAsync(claim.Name, ct);
         if (!access.IsSuccess)

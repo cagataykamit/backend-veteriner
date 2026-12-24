@@ -98,7 +98,7 @@ public sealed class AssignTenantMemberRoleCommandHandler
                 "Bu operation claim tenant panelinden atanamaz; yalnızca atanabilir rol listesindekiler seçilebilir.");
         }
 
-        var access = await _memberAccess.EnsureMemberAsync(request.MemberId, ct);
+        var access = await _memberAccess.EnsureMemberWithinClinicsAsync(request.MemberId, request.TenantId, ct);
         if (access.IsSuccess)
             access = await _memberAccess.EnsureRoleAsync(claim.Name, ct);
         if (!access.IsSuccess)

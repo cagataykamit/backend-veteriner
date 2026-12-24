@@ -1402,6 +1402,8 @@ Davet **oluşturma ve kabul** için: kiracı **aktif** olmalı; abonelik **Trial
   - İlişki **var** → **idempotent success**: yazım yapılmaz, cache düşürülmez; `alreadyAssigned = true`.
 - **Hatalar:** `Auth.PermissionDenied`, `Tenants.ContextMissing`, `Tenants.AccessDenied`, `Members.NotFound` (**404**), `Invites.OperationClaimNotFound`, `Invites.OperationClaimNotAssignable`, `Subscriptions.TenantReadOnly` / `Subscriptions.TenantCancelled` (**403**).
 
+> **Klinik yöneticisi kapsamı (2026-12-25):** rol ata/çıkar ve üye silmede klinik yöneticisi yalnız bütün klinikleri kendi kliniklerinden olan üyeyle işlem yapar; aksi hâlde **403** `Members.ClinicAccessDenied`. Başka klinikte de çalışan üyeyi yalnız kendi kliniğinden çıkarabilir (madde M).
+
 **K) Rol çıkar** — `DELETE /api/v1/tenants/{tenantId}/members/{memberId}/roles/{operationClaimId}`
 
 - **Gövde:** yok.
