@@ -234,7 +234,7 @@ Detay ve liste öğesi ayrıca `origin`: `Manual` | `Payment` | `Automatic` taş
 |---|---|---|
 | `POST /e-documents/{id}/refresh` | Read | `Sending` / `CancelRequested` belgenin durumunu hemen sağlayıcıya sorar; diğer durumlarda mevcut durumu döner |
 | `POST /e-documents/{id}/retry` | Issue | Yalnız `Failed`; aynı dış referansla yeniden gönderir (çift belge oluşmaz) |
-| `POST /e-documents/{id}/discard` | Issue | Yalnız `Failed`; `Discarded`, ücretler serbest. Gövde `{ "reason" }` (zorunlu, ≤ 500) |
+| `POST /e-documents/{id}/discard` | Issue | Yalnız `Failed`; `Discarded`, ücretler serbest. Sağlayıcı belgenin kesildiğini bildirirse `EDocuments.ProviderRejected`: belge `Failed`, ücretler bağlı kalır (yeniden denemek kesilmiş belgeyi eşler). Gövde `{ "reason" }` (zorunlu, ≤ 500) |
 | `POST /e-documents/{id}/cancel` | Cancel | Yalnız `Issued` / `CancelRejected` ve iptal süresi içinde (`EDocuments.CancelWindowExpired`, 409). Gövde `{ "reason" }` zorunlu. Başarıda `Cancelled`, sağlayıcı reddederse `CancelRejected` |
 | `GET /e-documents/{id}/pdf` | Read | Yalnız `Issued` / `CancelRequested` / `CancelRejected` / `Cancelled`; PDF sağlayıcıdan alınır, saklanmaz (`application/pdf`). Hazır değilse `EDocuments.PdfNotReady` (409) |
 

@@ -278,12 +278,20 @@ public sealed class EDocument : AggregateRoot, IClinicScoped, ITenantOwned
     /// <summary>Arka plan kontrolü sayacı; işlemci artan aralığı ve üst sınırı bununla hesaplar.</summary>
     public void CountCheck() => CheckCount++;
 
-    public Result Discard(Guid userId, string? reason, DateTime utcNow)
+    public Result EnsureDiscardable()
     {
         if (Status != EDocumentStatus.Failed)
             return InvalidState("Yalnız hatalı belgeden vazgeçilebilir.");
-        if (HasProviderDocument)
-            return InvalidState("Sağlayıcıda kesilmiş belgeden vazgeçilemez; iptal edin.");
+        return HasProviderDocument
+            ? InvalidState("Sağlayıcıda kesilmiş belgeden vazgeçilemez; iptal edin.")
+            : Result.Success();
+    }
+
+    public Result Discard(Guid userId, string? reason, DateTime utcNow)
+    {
+        var discardable = EnsureDiscardable();
+        if (!discardable.IsSuccess)
+            return discardable;
         var text = ValidateReason(reason);
         if (!text.IsSuccess)
             return Result.Failure(text.Error);

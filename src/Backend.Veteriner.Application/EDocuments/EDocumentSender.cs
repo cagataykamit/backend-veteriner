@@ -5,6 +5,7 @@ using Backend.Veteriner.Application.EDocuments.Specs;
 using Backend.Veteriner.Application.Notifications;
 using Backend.Veteriner.Domain.Charges;
 using Backend.Veteriner.Domain.EDocuments;
+using Backend.Veteriner.Domain.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Backend.Veteriner.Application.EDocuments;
@@ -264,24 +265,30 @@ public sealed class EDocumentSender
         await ReleaseChargesAsync(document, ct);
     }
 
-    /// <summary>Hatalı belgeden vazgeçmede sağlayıcıdaki taslak kayıt geri alınır (en iyi çaba; hata vazgeçmeyi durdurmaz).</summary>
-    public async Task DiscardDraftAsync(EDocument document, EDocumentConnection? connection, CancellationToken ct)
+    /// <summary>
+    /// Hatalı belgeden vazgeçmede sağlayıcıdaki taslak kayıt geri alınır. Sağlayıcının reddi (belge orada kesilmiş) vazgeçmeyi
+    /// durdurur; öteki hatalar (erişilemedi, sağlayıcı değişti) en iyi çabadır, durdurmaz.
+    /// </summary>
+    public async Task<Result> DiscardDraftAsync(EDocument document, EDocumentConnection? connection, CancellationToken ct)
     {
         var opened = _gateway.OpenFor(document, connection);
         if (!opened.IsSuccess)
-            return;
+            return Result.Success();
 
         var session = opened.Value!;
         var result = await session.Provider.DiscardDraftAsync(session.Account, Refs(document), ct);
         _gateway.Absorb(connection!, result);
-        if (!result.IsSuccess)
-        {
-            _logger.LogWarning(
-                "e-belge taslağı sağlayıcıda geri alınamadı. EDocumentId={EDocumentId}, Kind={Kind}, ProviderCode={ProviderCode}",
-                document.Id,
-                result.Error!.Kind,
-                result.Error.ProviderCode);
-        }
+        if (result.IsSuccess)
+            return Result.Success();
+
+        _logger.LogWarning(
+            "e-belge taslağı sağlayıcıda geri alınamadı. EDocumentId={EDocumentId}, Kind={Kind}, ProviderCode={ProviderCode}",
+            document.Id,
+            result.Error!.Kind,
+            result.Error.ProviderCode);
+        return result.Error.Kind == EDocumentErrorKind.ProviderRejected
+            ? Result.Failure(EDocumentErrors.FromProvider(result.Error))
+            : Result.Success();
     }
 
     public async Task ReleaseChargesAsync(EDocument document, CancellationToken ct)
