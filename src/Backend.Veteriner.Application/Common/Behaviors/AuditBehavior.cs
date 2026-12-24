@@ -52,7 +52,10 @@ public sealed class AuditBehavior<TRequest, TResponse> : IPipelineBehavior<TRequ
     /// </summary>
     private static readonly HashSet<string> IdentityNumberPayloadKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "NationalId", "TaxNumber", "TaxIdentityNumber"
+        "NationalId", "TaxNumber", "TaxIdentityNumber",
+
+        // Tedarikçinin VKN/TCKN'si; şahıs firmasında TCKN'dir.
+        "TaxIdentity"
     };
 
     /// <summary>
