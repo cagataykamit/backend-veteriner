@@ -13,6 +13,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `BILL-001`, A
 | Aylıktan yıllığa | Etkin aylık dönemde **hemen** geçilir: çekilen = yıllık fiyat − mevcut aylık dönemin kullanılmamış kısmı (aylık fiyat × kalan oran). Yeni yıllık dönem ödeme anında başlar. Aynı anda plan yükseltmesi de seçilebilir (hedef planın yıllık fiyatı). |
 | Yıllıktan aylığa | Etkin yıllık dönemde **yapılamaz** (`409`/`400`, aşağıda); dönem bitince yenilemede aylık seçilir. |
 | Yıllık dönemde yükseltme | Mevcut yıllık dönem içinde, yıllık fiyat farkı × kalan oran çekilir; dönem başlangıcı değişmez. Düşürme aylıktaki gibi dönem sonuna planlanır; dönem sonunda yalnız paket değişir, yeni dönem yenileme ödemesiyle başlar. |
+| Dönem bittikten sonra tamamlanan yükseltme | Dönem içinde başlatılıp dönem bittikten sonra ödenen yükseltme (aylık ve yıllık) yalnız kalan günlerin farkını karşılar: paket değişir, yeni dönem açılmaz; dönem yenileme ödemesiyle başlar. Eski ödeme sayfası yenileme için yeniden kullanılmaz (2026-12-25). |
 | Deneme | Deneme sırasında plan değişimi ücretsizdir (Model A); dönem seçimi ilk ücretli ödemede yapılır. |
 | Sağlayıcı | iyzico (tek seferlik Checkout Form, hesaplanan tutar çekilir) ve Manual. **Stripe yıllık desteklemez** (tekrarlayan fiyat kimliği aylık). |
 

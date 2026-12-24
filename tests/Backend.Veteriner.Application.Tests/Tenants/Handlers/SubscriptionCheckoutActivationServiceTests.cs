@@ -322,6 +322,37 @@ public sealed class SubscriptionCheckoutActivationServiceTests
         effectiveAfterRenewal.Should().Be(TenantSubscriptionStatus.Active);
     }
 
+    [Fact]
+    public async Task TryActivateAsync_Should_NotOpenNewPeriod_When_ProratedUpgradePaidAfterPeriodEnd()
+    {
+        // Dönem bitmeden başlatılan yükseltmede yalnız kalan günlerin farkı çekilir. Ödeme dönem bittikten sonra
+        // tamamlanırsa paket değişir ama yeni dönem açılmaz; yeni dönem yenileme ödemesiyle başlar.
+        var tenantId = Guid.NewGuid();
+        var utcNow = DateTime.UtcNow;
+        var periodEnd = utcNow.AddMinutes(-5);
+        var activatedAt = periodEnd.AddMonths(-1);
+        var sub = TenantSubscription.StartTrial(tenantId, SubscriptionPlanCode.Basic, activatedAt.AddDays(-14), 14);
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, activatedAt);
+        var session = BillingCheckoutSession.CreatePending(
+            tenantId, SubscriptionPlanCode.Basic, SubscriptionPlanCode.Pro, BillingProvider.Iyzico,
+            sub.PaidPeriodEndUtc!.Value.AddMinutes(-10), utcNow.AddMinutes(15));
+
+        _sessionsRead.Setup(x => x.FirstOrDefaultAsync(It.IsAny<BillingCheckoutSessionByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(session);
+        _subscriptionsRead.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var result = await CreateService().TryActivateAsync(
+            session.Id, null, BillingProvider.Iyzico, null, BillingActivationSource.Webhook, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        session.Status.Should().Be(BillingCheckoutSessionStatus.Completed);
+        sub.PlanCode.Should().Be(SubscriptionPlanCode.Pro);
+        sub.ActivatedAtUtc.Should().Be(activatedAt);
+        Backend.Veteriner.Application.Tenants.TenantSubscriptionEffectiveWriteEvaluator
+            .GetEffectiveStatus(sub, utcNow).Should().Be(TenantSubscriptionStatus.ReadOnly);
+    }
+
     [Theory]
     [InlineData(BillingProvider.Iyzico)]
     [InlineData(BillingProvider.Stripe)]
