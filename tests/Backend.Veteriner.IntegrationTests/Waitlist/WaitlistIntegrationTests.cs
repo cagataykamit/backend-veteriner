@@ -53,6 +53,32 @@ public sealed class WaitlistIntegrationTests : IClassFixture<CustomWebApplicatio
     // ---------- senaryolar ----------
 
     [Fact]
+    public async Task List_Without_Clinic_Should_Return_Only_Assigned_Clinics()
+    {
+        var ctx = await SeedAsync(SubscriptionPlanCode.Pro);
+        await ctx.AddEntryAsync("sube-a@example.com", "Findik");
+
+        await using var scope = _factory.Services.CreateSystemScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var otherClinic = new Clinic(ctx.TenantId, $"Klinik-{Guid.NewGuid():N}"[..14], "Bursa");
+        db.Clinics.Add(otherClinic);
+        await db.SaveChangesAsync();
+        async Task<int> TotalAsync(Guid clinicId)
+        {
+            var token = await IntegrationTestAuthHelper.SeedScopedClinicUserAndIssueTokenAsync(
+                db, scope.ServiceProvider.GetRequiredService<IJwtTokenService>(), scope.ServiceProvider.GetRequiredService<IPasswordHasher>(),
+                ctx.TenantId, clinicId, [PermissionCatalog.Appointments.Read]);
+            var http = _factory.CreateClient();
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return (await http.GetFromJsonAsync<JsonElement>(Url)).GetProperty("totalItems").GetInt32();
+        }
+
+        (await TotalAsync(ctx.ClinicId)).Should().Be(1);
+        (await TotalAsync(otherClinic.Id)).Should().Be(0);
+        (await ctx.Http.GetFromJsonAsync<JsonElement>(Url)).GetProperty("totalItems").GetInt32().Should().Be(1, "işletme yöneticisi bütün klinikleri görür");
+    }
+
+    [Fact]
     public async Task Cancel_Should_Offer_First_Matching_Entry_With_Single_Open_Offer_And_Email()
     {
         var ctx = await SeedAsync(SubscriptionPlanCode.Pro);

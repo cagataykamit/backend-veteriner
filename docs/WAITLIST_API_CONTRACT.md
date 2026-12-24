@@ -9,7 +9,7 @@ Backend tek doğruluk kaynağıdır. Kaynak: ürün deposu backlog `TIER-018`, A
 | Konu | Kural |
 |---|---|
 | Paket | `PlanFeature.Waitlist`: Profesyonel ve Kurumsal. Temel'de yazma uçları ve boşalan saat bilgisi 403 `Subscriptions.FeatureNotInPlan`; liste ve kayıt geçmişi her pakette okunur (paket düşünce kayıt silinmez). Paket düşünce işleyici durur, açık teklifin kabul bağlantısı 404 döner. |
-| Yetki | Okuma `Appointments.Read`, yazma (ekleme, kapatma, sıra, elle teklif) `Appointments.Create`. Klinik erişimi randevu kuralıyla aynı (atanmış klinik). |
+| Yetki | Okuma `Appointments.Read`, yazma (ekleme, kapatma, sıra, elle teklif) `Appointments.Create`. Klinik erişimi randevu kuralıyla aynı (atanmış klinik); listede `clinicId` verilmezse yalnız atanmış kliniklerin kayıtları döner (işletme yöneticisinde tümü). |
 | Ekleme | Yalnız klinik personeli panelden ekler. **Çalışma varsayımı:** bu dilimde hasta sahibinin kendi kendine ekleme yolu yok. |
 | Sıra | Önce eklenme zamanı (`SortKey` = eklenme anı). Klinik bir kaydı bir üste ya da alta kaydırabilir (komşuyla yer değiştirir) ya da kaydı kapatabilir. |
 | Saat boşalması | Yalnız **randevu iptali** (`Scheduled → Cancelled`; klinik içi ya da sahibin e-posta bağlantısı). Gelmedi saat boşaltmaz. Boşalan saat = iptal edilen randevunun saati, süresi ve hekimi. |

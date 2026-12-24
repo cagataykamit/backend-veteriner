@@ -245,9 +245,13 @@ public sealed class WaitlistAccess
         return Result<Guid>.Success(tenantId);
     }
 
+    /// <summary>Liste kapsamı: klinik verilmezse atanmış klinikler (işletme yöneticisinde kiracının tümü).</summary>
+    public Task<Result<ClinicReadScope>> ResolveScopeAsync(Guid tenantId, Guid? clinicId, CancellationToken ct)
+        => _clinicScope.ResolveAsync(tenantId, clinicId, ct);
+
     public async Task<Result> EnsureClinicAsync(Guid tenantId, Guid clinicId, CancellationToken ct)
     {
-        var scope = await _clinicScope.ResolveAsync(tenantId, clinicId, ct);
+        var scope = await ResolveScopeAsync(tenantId, clinicId, ct);
         return scope.IsSuccess ? Result.Success() : Result.Failure(scope.Error);
     }
 
@@ -338,17 +342,14 @@ public sealed class GetWaitlistEntriesQueryHandler : IRequestHandler<GetWaitlist
         var tenant = await _access.TenantAsync(requireFeature: false, ct);
         if (!tenant.IsSuccess)
             return Result<PagedResult<WaitlistEntryDto>>.Failure(tenant.Error);
-        if (request.ClinicId is { } clinicId)
-        {
-            var clinic = await _access.EnsureClinicAsync(tenant.Value, clinicId, ct);
-            if (!clinic.IsSuccess)
-                return Result<PagedResult<WaitlistEntryDto>>.Failure(clinic.Error);
-        }
+        var scope = await _access.ResolveScopeAsync(tenant.Value, request.ClinicId, ct);
+        if (!scope.IsSuccess)
+            return Result<PagedResult<WaitlistEntryDto>>.Failure(scope.Error);
 
         var page = Math.Max(1, request.Page);
         var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
         var spec = new WaitlistEntriesFilterSpec(
-            tenant.Value, request.ClinicId, request.VeterinarianUserId, request.Status, (page - 1) * pageSize, pageSize);
+            tenant.Value, scope.Value!, request.VeterinarianUserId, request.Status, (page - 1) * pageSize, pageSize);
         var total = await _entries.CountAsync(spec, ct);
         var rows = total == 0 ? [] : await _entries.ListAsync(spec, ct);
         return Result<PagedResult<WaitlistEntryDto>>.Success(
