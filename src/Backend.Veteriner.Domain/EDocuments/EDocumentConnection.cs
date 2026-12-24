@@ -6,13 +6,12 @@ public enum EDocumentConnectionStatus
 {
     NotConnected = 0,
     Connected = 1,
-    AccountSelectionRequired = 2,
     ReauthorizationRequired = 3
 }
 
 /// <summary>
 /// Kliniğin kendi entegratör hesabı bağlantısı (ADR-036 AK-1 a, ilke 6). Tenant + Clinic benzersiz.
-/// <see cref="ProtectedCredentials"/> sağlayıcıya özel gizli verinin (OAuth belirteçleri) şifreli hâlidir; çözmek
+/// <see cref="ProtectedCredentials"/> sağlayıcıya özel gizli verinin (API anahtarı) şifreli hâlidir; çözmek
 /// uygulama katmanının işidir, domain içeriğini bilmez. API yanıtında ve günlükte yer almaz.
 /// </summary>
 public sealed class EDocumentConnection : ITenantOwned
@@ -28,7 +27,7 @@ public sealed class EDocumentConnection : ITenantOwned
     public EDocumentEnvironment Environment { get; private set; }
     public EDocumentConnectionStatus Status { get; private set; }
 
-    /// <summary>Sağlayıcıdaki hesap / firma kimliği (Paraşüt şirket numarası).</summary>
+    /// <summary>Sağlayıcıdaki hesap / firma kimliği (Nilvera: VKN/TCKN).</summary>
     public string? AccountId { get; private set; }
     public string? AccountName { get; private set; }
 
@@ -68,25 +67,27 @@ public sealed class EDocumentConnection : ITenantOwned
         };
     }
 
-    /// <summary>Yetkilendirme tamamlandı; hesap belliyse bağlanır, değilse seçim beklenir.</summary>
+    /// <summary>Sağlayıcı kimlik bilgisini kabul etti ve hesabı bildirdi; bağlantı kurulur.</summary>
     public void Authorize(
         string providerCode,
         EDocumentEnvironment environment,
         string protectedCredentials,
-        string? accountId,
+        string accountId,
         string? accountName,
         Guid userId,
         DateTime utcNow)
     {
         if (string.IsNullOrWhiteSpace(protectedCredentials))
             throw new ArgumentException("Kimlik bilgisi boş olamaz.", nameof(protectedCredentials));
+        if (string.IsNullOrWhiteSpace(accountId))
+            throw new ArgumentException("Hesap kimliği boş olamaz.", nameof(accountId));
 
         ProviderCode = providerCode;
         Environment = environment;
         ProtectedCredentials = protectedCredentials;
         AccountId = Clip(accountId, MaxAccountIdLength);
         AccountName = Clip(accountName, MaxAccountNameLength);
-        Status = AccountId is null ? EDocumentConnectionStatus.AccountSelectionRequired : EDocumentConnectionStatus.Connected;
+        Status = EDocumentConnectionStatus.Connected;
         ConnectedByUserId = userId;
         ConnectedAtUtc = utcNow;
         DisconnectedAtUtc = null;
@@ -96,21 +97,7 @@ public sealed class EDocumentConnection : ITenantOwned
         UpdatedAtUtc = utcNow;
     }
 
-    public Result SelectAccount(string accountId, string? accountName, DateTime utcNow)
-    {
-        if (Status != EDocumentConnectionStatus.AccountSelectionRequired || ProtectedCredentials is null)
-            return Result.Failure("EDocuments.InvalidState", "Hesap seçimi beklenmiyor.");
-        if (string.IsNullOrWhiteSpace(accountId))
-            return Result.Failure("EDocuments.Validation", "Hesap seçilmelidir.");
-
-        AccountId = Clip(accountId, MaxAccountIdLength);
-        AccountName = Clip(accountName, MaxAccountNameLength);
-        Status = EDocumentConnectionStatus.Connected;
-        UpdatedAtUtc = utcNow;
-        return Result.Success();
-    }
-
-    /// <summary>Sağlayıcı yenilenmiş belirteç döndürdü (Paraşüt'te yenileme belirteci her seferinde değişebilir).</summary>
+    /// <summary>Sağlayıcı yenilenmiş kimlik bilgisi döndürdü.</summary>
     public void ReplaceCredentials(string protectedCredentials, DateTime utcNow)
     {
         if (string.IsNullOrWhiteSpace(protectedCredentials))
@@ -129,7 +116,7 @@ public sealed class EDocumentConnection : ITenantOwned
         UpdatedAtUtc = utcNow;
     }
 
-    /// <summary>Sağlayıcı yetkiyi reddetti (yenileme belirteci geçersiz); yeniden bağlanmak gerekir.</summary>
+    /// <summary>Sağlayıcı yetkiyi reddetti (anahtar geçersiz veya geri alınmış); yeniden bağlanmak gerekir.</summary>
     public void RequireReauthorization(string? message, DateTime utcNow)
     {
         Status = EDocumentConnectionStatus.ReauthorizationRequired;

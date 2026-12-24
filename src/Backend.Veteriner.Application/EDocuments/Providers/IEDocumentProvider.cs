@@ -46,24 +46,9 @@ public interface IEDocumentProvider
     Task<ProviderResult<ProviderPdf>> GetPdfAsync(EDocumentProviderAccount account, EDocumentProviderRefs refs, CancellationToken ct);
 }
 
-/// <summary>OAuth ile bağlanan entegratörün yetkilendirme adımları (Paraşüt). API anahtarı kullanan entegratör bunu uygulamaz.</summary>
-public interface IEDocumentOAuthProvider
-{
-    string ProviderCode { get; }
-
-    /// <summary>Tarayıcının yönlendirileceği yetki adresi (PKCE S256).</summary>
-    string BuildAuthorizationUrl(string state, string codeChallenge);
-
-    /// <summary>Yetki kodunu kimlik bilgisine (sağlayıcıya özel, şifrelenecek metin) çevirir.</summary>
-    Task<ProviderResult<string>> ExchangeCodeAsync(string code, string codeVerifier, CancellationToken ct);
-
-    /// <summary>Kullanıcının erişebildiği hesaplar (Paraşüt firmaları).</summary>
-    Task<ProviderResult<IReadOnlyList<ProviderAccountInfo>>> ListAccountsAsync(string credentials, CancellationToken ct);
-}
-
 /// <summary>
 /// API anahtarıyla bağlanan entegratör (Nilvera): klinik kendi hesabında ürettiği anahtarı girer; anahtar sağlayıcıya özel
-/// kimlik bilgisidir, şifreli saklanır. OAuth kullanan entegratör bunu uygulamaz.
+/// kimlik bilgisidir, şifreli saklanır.
 /// </summary>
 public interface IEDocumentCredentialProvider
 {
@@ -75,7 +60,7 @@ public interface IEDocumentCredentialProvider
 
 public sealed record EDocumentProviderAccount(string AccountId, string Credentials);
 
-public sealed record ProviderAccountInfo(string AccountId, string Name, string? TaxNumber);
+public sealed record ProviderAccountInfo(string AccountId, string Name);
 
 /// <param name="EDocumentsEnabled">Hesapta e-belge kullanımı açık mı; bilinmiyorsa <c>null</c>.</param>
 public sealed record ProviderAccountCheck(string AccountName, bool? EDocumentsEnabled);

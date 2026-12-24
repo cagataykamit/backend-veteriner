@@ -21,25 +21,20 @@ public interface IEDocumentProviderResolver
 
     /// <summary>Kiracının bağlanacağı örnek: test kiracısına yalnız test örneği (yoksa <c>null</c>), diğerlerine varsayılan.</summary>
     IEDocumentProvider? FindForTenant(string providerCode, Guid tenantId);
-
-    IEDocumentOAuthProvider? FindOAuth(string providerCode);
 }
 
 public sealed class EDocumentProviderResolver : IEDocumentProviderResolver
 {
     private readonly IReadOnlyList<IEDocumentProvider> _providers;
     private readonly IReadOnlyList<IEDocumentProvider> _defaults;
-    private readonly IReadOnlyList<IEDocumentOAuthProvider> _oauthProviders;
     private readonly EDocumentEnvironmentOptions _environment;
 
     public EDocumentProviderResolver(
         IEnumerable<IEDocumentProvider> providers,
-        IEnumerable<IEDocumentOAuthProvider> oauthProviders,
         IOptions<EDocumentEnvironmentOptions> environment)
     {
         _providers = providers.ToList();
         _defaults = _providers.DistinctBy(p => p.ProviderCode, StringComparer.OrdinalIgnoreCase).ToList();
-        _oauthProviders = oauthProviders.ToList();
         _environment = environment.Value;
     }
 
@@ -53,9 +48,6 @@ public sealed class EDocumentProviderResolver : IEDocumentProviderResolver
 
     public IEDocumentProvider? FindForTenant(string providerCode, Guid tenantId)
         => _environment.IsTestTenant(tenantId) ? Find(providerCode, EDocumentEnvironment.Test) : Find(providerCode);
-
-    public IEDocumentOAuthProvider? FindOAuth(string providerCode)
-        => _oauthProviders.FirstOrDefault(p => string.Equals(p.ProviderCode, providerCode, StringComparison.OrdinalIgnoreCase));
 
     private static bool Matches(IEDocumentProvider provider, string providerCode)
         => string.Equals(provider.ProviderCode, providerCode, StringComparison.OrdinalIgnoreCase);

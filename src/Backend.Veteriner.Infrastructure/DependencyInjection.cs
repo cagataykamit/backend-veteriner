@@ -1,7 +1,6 @@
 // src/Backend.Veteriner.Infrastructure/DependencyInjection.cs
 using Microsoft.AspNetCore.DataProtection;
 using Backend.Veteriner.Infrastructure.EDocuments.Nilvera;
-using Backend.Veteriner.Infrastructure.EDocuments.Parasut;
 using Backend.Veteriner.Infrastructure.EDocuments;
 using Backend.Veteriner.Infrastructure.Ai;
 using Backend.Veteriner.Infrastructure.Ai.Anthropic;
@@ -412,22 +411,13 @@ public static class DependencyInjection
         services.AddScoped<CheckoutReconciliationProcessor>();
         services.AddHostedService<CheckoutReconciliationHostedService>();
 
-        // ===== e-belge (ADR-036 Dilim 3–4): şifreli kimlik bilgisi, Paraşüt adaptörü, bekleyen belge işi =====
+        // ===== e-belge (ADR-036 Dilim 3–4): şifreli kimlik bilgisi, Nilvera adaptörü, bekleyen belge işi =====
         // Anahtar halkası kalıcı ve yedekli olmalı (DataProtection:KeysPath); kaybolursa klinikler entegratörü yeniden bağlar.
         var dataProtection = services.AddDataProtection().SetApplicationName("Vetinity");
         var dataProtectionKeysPath = configuration["DataProtection:KeysPath"];
         if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
         services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
-        services.Configure<ParasutOptions>(configuration.GetSection(ParasutOptions.SectionName));
-        // İstek adresi vergi kimliği içerebilir: varsayılan HttpClient günlükleri kapalı (ParasutClient kendi şablonunu yazar).
-        services.AddHttpClient(ParasutClient.HttpClientName, (sp, client) =>
-                client.Timeout = TimeSpan.FromSeconds(Math.Max(5, sp.GetRequiredService<IOptions<ParasutOptions>>().Value.TimeoutSeconds)))
-            .RemoveAllLoggers();
-        services.AddScoped<ParasutClient>();
-        services.AddScoped<ParasutEDocumentProvider>();
-        services.AddScoped<IEDocumentProvider>(sp => sp.GetRequiredService<ParasutEDocumentProvider>());
-        services.AddScoped<IEDocumentOAuthProvider>(sp => sp.GetRequiredService<ParasutEDocumentProvider>());
         services.Configure<NilveraOptions>(configuration.GetSection(NilveraOptions.SectionName));
         // API anahtarı başlıkta, vergi kimliği adreste: varsayılan HttpClient günlükleri kapalı (NilveraClient kendi şablonunu yazar).
         services.AddHttpClient(NilveraClient.HttpClientName, (sp, client) =>

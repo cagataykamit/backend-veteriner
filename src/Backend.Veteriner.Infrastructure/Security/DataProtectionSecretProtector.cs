@@ -27,19 +27,4 @@ public sealed class DataProtectionSecretProtector : ISecretProtector
             return null;
         }
     }
-
-    public string ProtectTimeLimited(string purpose, string plaintext, TimeSpan lifetime)
-        => _provider.CreateProtector(purpose).ToTimeLimitedDataProtector().Protect(plaintext, lifetime);
-
-    public string? UnprotectTimeLimited(string purpose, string protectedValue)
-    {
-        try
-        {
-            return _provider.CreateProtector(purpose).ToTimeLimitedDataProtector().Unprotect(protectedValue);
-        }
-        catch (CryptographicException)
-        {
-            return null;
-        }
-    }
 }
