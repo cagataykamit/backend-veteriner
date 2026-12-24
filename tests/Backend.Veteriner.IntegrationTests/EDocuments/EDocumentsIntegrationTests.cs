@@ -601,6 +601,28 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
         (await ctx.GetAsync($"/api/v1/charges/{charge}")).GetProperty("eDocumentId").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Fact]
+    public async Task Auto_Issue_Should_Not_Reissue_Charge_Of_Cancelled_Document_When_Client_Has_New_Charge()
+    {
+        var ctx = await SeedAsync();
+        await ctx.PutAsync($"/api/v1/clinics/{ctx.ClinicId}/e-document-settings", new { autoIssueMode = "OnPayment", endOfDayTime = "23:59", issueOnPaymentByDefault = false });
+        var processor = _factory.Services.GetRequiredService<Backend.Veteriner.Infrastructure.EDocuments.EDocumentAutomationProcessor>();
+        var clientId = await ctx.CreateClientAsync(new { personType = "Individual", nationalId = Tckn });
+        var cancelledCharge = await ctx.ChargeAsync(clientId, 300m, "Service");
+        await ctx.PayAsync(clientId, cancelledCharge, 300m);
+        await processor.RunOnceAsync(CancellationToken.None);
+        var documentId = (await ctx.GetAsync($"/api/v1/charges/{cancelledCharge}")).GetProperty("eDocumentId").GetGuid();
+        await ctx.PostAsync($"/api/v1/e-documents/{documentId}/cancel", new { reason = "Yanlış müşteri" });
+
+        var newCharge = await ctx.ChargeAsync(clientId, 90m, "Service");
+        await ctx.PayAsync(clientId, newCharge, 90m);
+        await processor.RunOnceAsync(CancellationToken.None);
+
+        (await ctx.GetAsync($"/api/v1/charges/{cancelledCharge}")).GetProperty("eDocumentId").ValueKind
+            .Should().Be(JsonValueKind.Null, "belgesi iptal edilen ücret yalnız elle yeniden kesilir");
+        (await ctx.GetAsync($"/api/v1/charges/{newCharge}")).GetProperty("eDocumentId").ValueKind.Should().Be(JsonValueKind.String);
+    }
+
     /// <summary>İçe aktarma partisiyle devir ücreti (ADR-048 T3); içe aktarma sihirbazının yazdığı kaydın aynısı.</summary>
     private async Task<Guid> AddOpeningBalanceAsync(TestContext ctx, Guid clientId, decimal amount)
     {

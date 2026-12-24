@@ -175,17 +175,34 @@ public sealed class SalesByChargeIdsSpec : Specification<Sale>
 /// <summary>
 /// Otomatik kesmeye uygun ücretler: iptal edilmemiş, belgesiz ve **ödemesi otomatik kesme açıkken tamamlanmış**
 /// (<c>FullyPaidAtUtc ≥ açılış</c>; ücretin ne zaman yazıldığı fark etmez). Açılışta zaten ödenmiş eski ücretler kesilmez
-/// (kullanıcı kararı 2026-11-12). Tamamlanma sırasına göre.
+/// (kullanıcı kararı 2026-11-12). Belgesi iptal edilen, vazgeçilen ya da alıcının reddettiği ücret (<see cref="ReleasedEDocumentChargeIdsSpec"/>)
+/// yalnız elle yeniden kesilir. Tamamlanma sırasına göre.
 /// </summary>
 public sealed class AutoIssueEligibleChargesSpec : Specification<Charge>
 {
-    public AutoIssueEligibleChargesSpec(Guid tenantId, Guid clinicId, DateTime sinceUtc, int take)
+    public AutoIssueEligibleChargesSpec(
+        Guid tenantId, Guid clinicId, DateTime sinceUtc, IReadOnlyCollection<Guid> releasedChargeIds, int take)
     {
         Query.AsNoTracking();
         Query.Where(c => c.TenantId == tenantId && c.ClinicId == clinicId && c.VoidedAtUtc == null && c.EDocumentId == null
                          && c.AllocatedAmount == c.Amount && c.FullyPaidAtUtc >= sinceUtc);
         Query.Where(EDocumentRules.IsDocumentableCharge);
+        if (releasedChargeIds.Count > 0)
+            Query.Where(c => !releasedChargeIds.Contains(c.Id));
         Query.OrderBy(c => c.FullyPaidAtUtc).Take(take);
+    }
+}
+
+/// <summary>Kliniğin ücret tutmayan (iptal, vazgeçme, alıcı reddi; <see cref="EDocument.HoldsCharges"/>) belgelerindeki ücretler.</summary>
+public sealed class ReleasedEDocumentChargeIdsSpec : Specification<EDocument, Guid>
+{
+    public ReleasedEDocumentChargeIdsSpec(Guid tenantId, Guid clinicId)
+    {
+        Query.AsNoTracking();
+        Query.Where(d => d.TenantId == tenantId && d.ClinicId == clinicId
+                         && (d.Status == EDocumentStatus.Discarded || d.Status == EDocumentStatus.Cancelled
+                             || d.Status == EDocumentStatus.RejectedByBuyer));
+        Query.SelectMany(d => d.Lines.Select(l => l.ChargeId));
     }
 }
 
