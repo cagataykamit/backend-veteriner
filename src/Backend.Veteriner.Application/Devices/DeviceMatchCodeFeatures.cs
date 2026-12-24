@@ -1,4 +1,5 @@
 using Ardalis.Specification;
+using Backend.Veteriner.Application.Clinics.Access;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.LabResults.Specs;
 using Backend.Veteriner.Application.Pets.Specs;
@@ -151,14 +152,20 @@ public sealed class AssignLabRequestDeviceCodeCommandHandler
     private readonly ITenantContext _tenantContext;
     private readonly IClientContext _clientContext;
     private readonly IReadRepository<LabResult> _labResults;
+    private readonly IClinicReadScopeResolver _scopes;
     private readonly DeviceMatchCodeIssuer _issuer;
 
     public AssignLabRequestDeviceCodeCommandHandler(
-        ITenantContext tenantContext, IClientContext clientContext, IReadRepository<LabResult> labResults, DeviceMatchCodeIssuer issuer)
+        ITenantContext tenantContext,
+        IClientContext clientContext,
+        IReadRepository<LabResult> labResults,
+        IClinicReadScopeResolver scopes,
+        DeviceMatchCodeIssuer issuer)
     {
         _tenantContext = tenantContext;
         _clientContext = clientContext;
         _labResults = labResults;
+        _scopes = scopes;
         _issuer = issuer;
     }
 
@@ -169,7 +176,7 @@ public sealed class AssignLabRequestDeviceCodeCommandHandler
             return Result<DeviceMatchCodeDto>.Failure(actor.Error);
 
         var lab = await _labResults.FirstOrDefaultAsync(new LabResultForUpdateByIdSpec(actor.Value.TenantId, request.LabResultId), ct);
-        if (lab is null)
+        if (lab is null || !(await _scopes.ResolveAsync(actor.Value.TenantId, lab.ClinicId, ct)).IsSuccess)
             return Result<DeviceMatchCodeDto>.Failure("LabResults.NotFound", "Laboratuvar kaydı bulunamadı.");
         if (lab.Status != LabResultStatus.Requested)
         {

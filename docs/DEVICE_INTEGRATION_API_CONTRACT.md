@@ -103,7 +103,7 @@ Kayıtlarda işlemi yapan: otomatik eşleşmede köprüyü ekleyen kullanıcı, 
 
 - 6 hane: 5 haneli sıra (10000–99999, kiracı başına artan) + Luhn denetim hanesi. İlk numara `100008`. Tek hane hatası ve cihazın kendi sıra numarası (1, 2, 3…) eşleşmeye girmez.
 - **Hasta numarası** kalıcıdır: `GET /api/v1/pets/{petId}/device-code` (`LabResults.Read`; yoksa `null`), `POST` aynı yol (`LabResults.Create`; varsa aynısını döner).
-- **Lab istemi numarası**: `POST /api/v1/lab-results/{id}/device-code` (`LabResults.Create`); yalnız "İstendi" durumunda (**409 `DeviceMatchCodes.NotRequested`**). Bu numarayla gelen sonuç o istemi doldurur.
+- **Lab istemi numarası**: `POST /api/v1/lab-results/{id}/device-code` (`LabResults.Create`); yalnız "İstendi" durumunda (**409 `DeviceMatchCodes.NotRequested`**), atanmış olunmayan kliniğin isteminde **404 `LabResults.NotFound`**. Bu numarayla gelen sonuç o istemi doldurur.
 - Cihazda girilecek yer: Hasvet VH3 hasta kimliği (HL7 PID-3), Regius konsolu hasta ID'si ya da Accession No.
 
 ## 7) Saklama ve sınırlar
