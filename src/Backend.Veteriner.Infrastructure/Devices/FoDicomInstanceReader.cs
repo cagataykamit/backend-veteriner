@@ -16,6 +16,12 @@ namespace Backend.Veteriner.Infrastructure.Devices;
 /// </summary>
 public sealed class FoDicomInstanceReader : IDicomInstanceReader
 {
+    private static readonly byte[][] DeflateSyntaxUids =
+    [
+        Encoding.ASCII.GetBytes(DicomTransferSyntax.DeflatedExplicitVRLittleEndian.UID.UID),
+        Encoding.ASCII.GetBytes(DicomTransferSyntax.JPIPReferencedDeflate.UID.UID),
+    ];
+
     private readonly ILogger<FoDicomInstanceReader> _logger;
 
     static FoDicomInstanceReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -27,6 +33,9 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
         DicomFile file;
         try
         {
+            if (await IsDeflatedAsync(content, ct))
+                return Invalid("Sıkıştırılmış (deflate) DICOM dosyası desteklenmiyor.");
+            content.Seek(0, SeekOrigin.Begin);
             file = await DicomFile.OpenAsync(content, FileReadOption.ReadAll);
         }
         catch (Exception ex) when (ex is DicomFileException or DicomDataException or EndOfStreamException or InvalidOperationException)
@@ -63,6 +72,29 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
                 ? others.Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o.Trim()).ToList()
                 : [],
             preview));
+    }
+
+    /// <summary>
+    /// Deflate sözdiziminde fo-dicom bütün veri kümesini sınırsız belleğe açar; küçük dosya API belleğini tüketebilir. Sözdizimi
+    /// kimliği dosyada düz metin durduğu için (başlığın kodlaması ne olursa olsun) dosya açılmadan aranır.
+    /// </summary>
+    private static async Task<bool> IsDeflatedAsync(Stream content, CancellationToken ct)
+    {
+        var overlap = DeflateSyntaxUids.Max(u => u.Length) - 1;
+        var buffer = new byte[81_920];
+        var kept = 0;
+        int read;
+        while ((read = await content.ReadAsync(buffer.AsMemory(kept), ct)) > 0)
+        {
+            var filled = kept + read;
+            if (DeflateSyntaxUids.Any(uid => buffer.AsSpan(0, filled).IndexOf(uid) >= 0))
+                return true;
+
+            kept = Math.Min(overlap, filled);
+            buffer.AsSpan(filled - kept, kept).CopyTo(buffer);
+        }
+
+        return false;
     }
 
     private static Result<DicomInstanceInfo> Invalid(string message)
@@ -131,10 +163,10 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
         if (bitsAllocated is not (8 or 16) || bitsStored is < 1 or > 16)
             return null;
 
-        var count = width * height;
         var bytesPerPixel = bitsAllocated / 8;
-        if (frame.Length < count * bytesPerPixel)
+        if (frame.Length < (long)width * height * bytesPerPixel)
             return null;
+        var count = width * height;
 
         var signed = pixelData.PixelRepresentation == PixelRepresentation.Signed;
         var slope = ds.GetSingleValueOrDefault(DicomTag.RescaleSlope, 1.0);
@@ -144,21 +176,15 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
 
         var mask = (1 << bitsStored) - 1;
         var signBit = 1 << (bitsStored - 1);
-        var values = new double[count];
-        double min = double.MaxValue, max = double.MinValue;
-        for (var i = 0; i < count; i++)
+
+        // Değerler diziye alınmaz (büyük filmde piksel başına 8 bayt); her geçişte çerçeveden okunur.
+        double ValueAt(int i)
         {
             int raw = bytesPerPixel == 1 ? frame[i] : frame[2 * i] | (frame[2 * i + 1] << 8);
             raw &= mask;
             if (signed && (raw & signBit) != 0)
                 raw -= 1 << bitsStored;
-
-            var v = raw * slope + intercept;
-            values[i] = v;
-            if (v < min)
-                min = v;
-            if (v > max)
-                max = v;
+            return raw * slope + intercept;
         }
 
         double lower, upper;
@@ -170,8 +196,14 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
         }
         else
         {
-            lower = min;
-            upper = max;
+            lower = double.MaxValue;
+            upper = double.MinValue;
+            for (var i = 0; i < count; i++)
+            {
+                var v = ValueAt(i);
+                lower = Math.Min(lower, v);
+                upper = Math.Max(upper, v);
+            }
         }
 
         var invert = string.Equals(
@@ -180,7 +212,7 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
         var output = new byte[count];
         for (var i = 0; i < count; i++)
         {
-            var scaled = (values[i] - lower) / range * 255.0;
+            var scaled = (ValueAt(i) - lower) / range * 255.0;
             var b = (byte)Math.Clamp((int)Math.Round(scaled), 0, 255);
             output[i] = invert ? (byte)(255 - b) : b;
         }
@@ -190,9 +222,9 @@ public sealed class FoDicomInstanceReader : IDicomInstanceReader
 
     private static byte[]? RgbToGray(DicomDataset ds, byte[] frame, int width, int height)
     {
-        var count = width * height;
-        if (frame.Length < count * 3)
+        if (frame.Length < (long)width * height * 3)
             return null;
+        var count = width * height;
 
         var planar = ds.GetSingleValueOrDefault(DicomTag.PlanarConfiguration, (ushort)0) == 1;
         var output = new byte[count];

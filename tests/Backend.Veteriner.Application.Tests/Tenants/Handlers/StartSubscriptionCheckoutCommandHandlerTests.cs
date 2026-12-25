@@ -256,6 +256,51 @@ public sealed class StartSubscriptionCheckoutCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_Should_NotReuseProratedCheckout_When_PeriodEndedMeanwhile()
+    {
+        // Açık sayfadaki tutar biten dönemin farkıdır; yenileme tam dönem fiyatıyla yeni oturumda ödenir.
+        var tid = Guid.NewGuid();
+        var tenant = new Tenant("T", DateTime.UtcNow);
+        typeof(Tenant).GetProperty(nameof(Tenant.Id))!.SetValue(tenant, tid);
+        var activatedAt = DateTime.UtcNow.AddMinutes(-5).AddMonths(-1);
+        var sub = TenantSubscription.StartTrial(tid, SubscriptionPlanCode.Basic, activatedAt.AddDays(-14), 14);
+        sub.ActivatePaidPlan(SubscriptionPlanCode.Basic, activatedAt);
+        var created = sub.PaidPeriodEndUtc!.Value.AddMinutes(-10);
+        var session = BillingCheckoutSession.CreatePending(
+            tid, SubscriptionPlanCode.Basic, SubscriptionPlanCode.Pro, BillingProvider.Manual, created, DateTime.UtcNow.AddMinutes(15));
+        session.SetRedirectReady("https://checkout/reuse", "ext-1", created);
+
+        _tenantContext.SetupGet(x => x.TenantId).Returns(tid);
+        _tenants.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantByIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tenant);
+        _subscriptionsRead.Setup(x => x.FirstOrDefaultAsync(It.IsAny<TenantSubscriptionByTenantIdSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        _planChangesRead.Setup(x => x.FirstOrDefaultAsync(It.IsAny<OpenScheduledPlanChangeByTenantSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ScheduledSubscriptionPlanChange?)null);
+        _checkoutSessionsRead.Setup(x => x.FirstOrDefaultAsync(It.IsAny<OpenBillingCheckoutSessionByTenantSpec>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(session);
+        var provider = SetupPageStateProvider(CheckoutPageState.Payable);
+        provider.Setup(x => x.PrepareCheckoutAsync(
+                It.IsAny<BillingCheckoutSession>(), It.IsAny<string?>(), It.IsAny<long?>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<CheckoutPrepareResult>.Success(new CheckoutPrepareResult(null, null, "TRY", 20_000L, 1.0m)));
+
+        var billing = new BillingOptions
+        {
+            DefaultCheckoutProvider = "Manual",
+            PlanPricesMinor = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["Basic"] = 10_000L, ["Pro"] = 20_000L },
+        };
+
+        var result = await CreateHandler(billing).Handle(new StartSubscriptionCheckoutCommand(tid, "Pro"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.CheckoutSessionId.Should().NotBe(session.Id);
+        session.Status.Should().Be(BillingCheckoutSessionStatus.Cancelled);
+        provider.Verify(
+            x => x.PrepareCheckoutAsync(It.IsAny<BillingCheckoutSession>(), It.IsAny<string?>(), 20_000L, It.IsAny<decimal?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_Should_CancelAndCreateNew_When_OpenCheckoutSameTarget_ButProviderPageNoLongerPayable()
     {
         var tid = Guid.NewGuid();

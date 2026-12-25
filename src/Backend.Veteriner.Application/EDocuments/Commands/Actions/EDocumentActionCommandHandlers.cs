@@ -53,11 +53,19 @@ public sealed class DiscardEDocumentCommandHandler : IRequestHandler<DiscardEDoc
     public async ValueTask<Result<EDocumentDto>> Handle(DiscardEDocumentCommand request, CancellationToken ct)
         => await _runner.RunAsync(request.Id, PermissionCatalog.EDocuments.Issue, async (document, connection, caller, token) =>
         {
+            var discardable = document.EnsureDiscardable();
+            if (!discardable.IsSuccess)
+                return discardable;
+
+            // Sağlayıcı "belge kesilmiş" derse ücretler serbest kalmaz: yeniden kesim ikinci gerçek belge olur.
+            var draft = await _sender.DiscardDraftAsync(document, connection, token);
+            if (!draft.IsSuccess)
+                return draft;
+
             var discarded = document.Discard(caller.UserId, request.Reason, _timeProvider.GetUtcNow().UtcDateTime);
             if (!discarded.IsSuccess)
                 return discarded;
 
-            await _sender.DiscardDraftAsync(document, connection, token);
             await _sender.ReleaseChargesAsync(document, token);
             return Result.Success();
         }, ct);

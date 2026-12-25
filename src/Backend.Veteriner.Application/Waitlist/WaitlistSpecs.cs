@@ -1,4 +1,6 @@
 using Ardalis.Specification;
+using Backend.Veteriner.Application.Clinics.Access;
+using Backend.Veteriner.Application.Common.Specifications;
 using Backend.Veteriner.Domain.Appointments;
 using Backend.Veteriner.Domain.Clients;
 using Backend.Veteriner.Domain.Pets;
@@ -21,12 +23,10 @@ public sealed class WaitingEntriesByClinicSpec : Specification<WaitlistEntry>
 public sealed class WaitlistEntriesFilterSpec : Specification<WaitlistEntry>
 {
     /// <remarks>Sayım da bu spec'le yapılır (<c>CountAsync</c> yalnız süzgeci uygular); kural tek yerde.</remarks>
-    public WaitlistEntriesFilterSpec(Guid tenantId, Guid? clinicId, Guid? veterinarianUserId, WaitlistEntryStatus? status, int skip, int take)
+    public WaitlistEntriesFilterSpec(Guid tenantId, ClinicReadScope scope, Guid? veterinarianUserId, WaitlistEntryStatus? status, int skip, int take)
     {
         Query.AsNoTracking();
-        Query.Where(e => e.TenantId == tenantId);
-        if (clinicId is { } cid)
-            Query.Where(e => e.ClinicId == cid);
+        Query.Where(e => e.TenantId == tenantId).ApplyClinicScope(scope.SingleClinicId, scope.AccessibleClinicIds);
         if (veterinarianUserId is { } vid)
             Query.Where(e => e.PreferredVeterinarianUserId == vid);
         if (status is { } s)

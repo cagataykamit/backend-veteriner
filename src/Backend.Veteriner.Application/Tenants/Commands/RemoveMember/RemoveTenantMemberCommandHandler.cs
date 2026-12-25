@@ -105,7 +105,7 @@ public sealed class RemoveTenantMemberCommandHandler
                 "Üye bu kiracıda bulunamadı.");
         }
 
-        var access = await _memberAccess.EnsureMemberAsync(request.MemberId, ct);
+        var access = await _memberAccess.EnsureMemberWithinClinicsAsync(request.MemberId, request.TenantId, ct);
         if (!access.IsSuccess)
             return Result<RemoveTenantMemberResultDto>.Failure(access.Error);
 

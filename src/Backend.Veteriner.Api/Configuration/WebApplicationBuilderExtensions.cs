@@ -63,6 +63,7 @@ public static class WebApplicationBuilderExtensions
         {
             lc.ReadFrom.Configuration(ctx.Configuration)
                 .Enrich.FromLogContext()
+                .Enrich.With<SecretRoutePathEnricher>()
                 .Enrich.WithExceptionDetails(new DestructuringOptionsBuilder()
                     .WithDefaultDestructurers()
                     .WithDestructurers([new DbUpdateExceptionDestructurer()]));

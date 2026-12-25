@@ -154,7 +154,11 @@ public sealed class SubscriptionCheckoutActivationService : ISubscriptionCheckou
         }
 
         var completionReference = ResolveCompletionReference(session, externalReference);
-        sub.ActivatePaidPlan(session.TargetPlanCode, session.BillingPeriod, utcNow);
+        if (SubscriptionUpgradeRemainder.CoversOnlyEndedPeriod(sub, session, utcNow))
+            sub.ApplyUpgradeOfEndedPeriod(session.TargetPlanCode, utcNow);
+        else
+            sub.ActivatePaidPlan(session.TargetPlanCode, session.BillingPeriod, utcNow);
+
         if (wasOpen)
         {
             session.MarkCompleted(utcNow, completionReference);

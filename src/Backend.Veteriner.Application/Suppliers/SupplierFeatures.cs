@@ -79,7 +79,8 @@ public sealed record CreateSupplierBillCommand(
     DateOnly? DueDate,
     decimal Amount,
     string? DocumentNumber,
-    string? Description)
+    string? Description,
+    Guid? RequestId = null)
     : IRequest<Result<SupplierBillDto>>, ITransactionalRollbackOnFailureRequest, IAuditableRequest
 {
     public string AuditAction => "SupplierBill.Create";
@@ -124,7 +125,11 @@ public sealed class UpdateSupplierCommandValidator : AbstractValidator<UpdateSup
 
 public sealed class CreateSupplierBillCommandValidator : AbstractValidator<CreateSupplierBillCommand>
 {
-    public CreateSupplierBillCommandValidator() => RuleFor(x => x.SupplierId).NotEmpty();
+    public CreateSupplierBillCommandValidator()
+    {
+        RuleFor(x => x.SupplierId).NotEmpty();
+        RuleFor(x => x.RequestId).NotEqual(Guid.Empty);
+    }
 }
 
 public sealed class VoidSupplierBillCommandValidator : AbstractValidator<VoidSupplierBillCommand>
@@ -465,6 +470,7 @@ public sealed class CreateSupplierBillCommandHandler(
     IRepository<Supplier> suppliers,
     IRepository<SupplierBill> bills,
     SupplierReaders readers,
+    ITransactionLock locks,
     TimeProvider timeProvider)
     : IRequestHandler<CreateSupplierBillCommand, Result<SupplierBillDto>>
 {
@@ -484,10 +490,23 @@ public sealed class CreateSupplierBillCommandHandler(
         if (!supplier.IsSuccess)
             return Result<SupplierBillDto>.Failure(supplier.Error);
 
+        if (request.RequestId is { } requestId)
+        {
+            // Aynı isteğin tekrarı ikinci borç yazmaz; aynı anda gelen iki tekrar tedarikçi kilidinde sıraya girer.
+            await SupplierRules.LockAsync(locks, tenantId, supplier.Value!.Id, ct);
+            var existing = await bills.FirstOrDefaultAsync(new SupplierBillByRequestIdSpec(tenantId, requestId), ct);
+            if (existing is not null)
+            {
+                return IsSameRequest(existing, request, scope.Value!.ClinicId!.Value)
+                    ? Result<SupplierBillDto>.Success(await SupplierBillDtos.LoadAsync(readers, existing, ct))
+                    : Result<SupplierBillDto>.Failure("SupplierBills.RequestIdConflict", "Bu alış daha önce farklı bilgilerle kaydedilmiş; ekstreyi yenileyip kontrol edin.");
+            }
+        }
+
         var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         var created = SupplierBill.Create(
             supplier.Value!, scope.Value!.ClinicId!.Value, request.BillDate, OperationDayBounds.ToLocalDate(nowUtc), request.DueDate,
-            request.Amount, request.DocumentNumber, request.Description, SupplierBillSource.Manual, null, userId, nowUtc);
+            request.Amount, request.DocumentNumber, request.Description, SupplierBillSource.Manual, request.RequestId, userId, nowUtc);
         if (!created.IsSuccess)
             return Result<SupplierBillDto>.Failure(created.Error);
 
@@ -495,6 +514,10 @@ public sealed class CreateSupplierBillCommandHandler(
         await bills.SaveChangesAsync(ct);
         return Result<SupplierBillDto>.Success(await SupplierBillDtos.LoadAsync(readers, created.Value!, ct));
     }
+
+    private static bool IsSameRequest(SupplierBill existing, CreateSupplierBillCommand request, Guid clinicId)
+        => existing.Source == SupplierBillSource.Manual && existing.SupplierId == request.SupplierId && existing.ClinicId == clinicId
+           && existing.BillDate == request.BillDate && existing.Amount == request.Amount;
 }
 
 public sealed class VoidSupplierBillCommandHandler(

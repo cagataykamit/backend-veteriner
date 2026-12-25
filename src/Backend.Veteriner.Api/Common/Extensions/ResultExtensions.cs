@@ -256,8 +256,8 @@ public static class ResultExtensions
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
 
-        // ProductStocks.ConcurrencyConflict / StockMovements.ConcurrencyConflict vb.
-        if (normalized.Contains("concurrencyconflict"))
+        // ProductStocks.ConcurrencyConflict / StockMovements.ConcurrencyConflict; SupplierBills.RequestIdConflict vb.
+        if (normalized.Contains("concurrencyconflict") || normalized.Contains("requestidconflict"))
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
