@@ -232,15 +232,23 @@ public sealed class SendPortalMessageCommandHandler(
         if (!text.IsSuccess)
             return Result<PortalConversationDetailDto>.Failure(text.Error);
 
+        if (await threads.FindByRequestIdAsync(scope.TenantId, request.RequestId, ct) is { } previous)
+        {
+            return previous.OwnerAccountId == scope.OwnerAccountId
+                ? await ReadAsync(previous.ConversationId)
+                : Result<PortalConversationDetailDto>.Failure(MessagingErrors.RequestIdConflict);
+        }
+
+        // Yazma hakkı dosyalar diske yazılmadan önce denetlenir. Kliniğin aboneliği salt okunursa sahip yalnız "kapalı" görür; iç komut
+        // genel abonelik kapısına (Subscriptions.TenantReadOnly) hiç varmaz.
+        var allowed = await gate.EnsureAsync(scope, ct);
+        if (!allowed.IsSuccess)
+            return Result<PortalConversationDetailDto>.Failure(allowed.Error);
+
         var messageId = Guid.NewGuid();
         IReadOnlyList<StoredFile> files = [];
-        // Tekrar gelen isteğin ekleri yeniden yazılmaz; yazma hakkı ve sınır dosyalar diske yazılmadan önce de denetlenir.
-        if (request.Files.Count > 0 && await threads.FindByRequestIdAsync(scope.TenantId, request.RequestId, ct) is null)
+        if (request.Files.Count > 0)
         {
-            var allowed = await gate.EnsureAsync(scope, ct);
-            if (!allowed.IsSuccess)
-                return Result<PortalConversationDetailDto>.Failure(allowed.Error);
-
             var written = await attachments.WriteAllAsync(scope.TenantId, scope.ClinicId, messageId, scope.OwnerAccountId, request.Files, request, ct);
             if (!written.IsSuccess)
                 return Result<PortalConversationDetailDto>.Failure(written.Error);
@@ -256,11 +264,11 @@ public sealed class SendPortalMessageCommandHandler(
             await attachments.DiscardAsync(files, scope.OwnerAccountId);
 
         return appended.IsSuccess
-            ? await mediator.Send(
-                new GetPortalConversationQuery(
-                    request.OwnerAccountId, request.LinkId, appended.Value!.ConversationId, null, MessagingPaging.DefaultEntries),
-                ct)
+            ? await ReadAsync(appended.Value!.ConversationId)
             : Result<PortalConversationDetailDto>.Failure(appended.Error);
+
+        ValueTask<Result<PortalConversationDetailDto>> ReadAsync(Guid conversationId) => mediator.Send(
+            new GetPortalConversationQuery(request.OwnerAccountId, request.LinkId, conversationId, null, MessagingPaging.DefaultEntries), ct);
     }
 }
 
