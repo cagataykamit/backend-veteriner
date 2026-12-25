@@ -219,6 +219,8 @@ public static class DependencyInjection
         services.AddScoped<IVisitOpenItemsReader, VisitOpenItemsReader>();
         services.AddScoped<IClinicVeterinarianReader, ClinicVeterinarianReader>();
         services.AddScoped<IUserNotificationRecipientReader, UserNotificationRecipientReader>();
+        services.AddScoped<Application.Messaging.IConversationReader, Persistence.Repositories.Messaging.ConversationReader>();
+        services.AddScoped<Application.Messaging.IMessagingStaffReader, Persistence.Repositories.Messaging.MessagingStaffReader>();
         AddPushNotifications(services, configuration);
         services.AddScoped<IDashboardFinancePaymentAggregatesReader, DashboardFinancePaymentAggregatesReader>();
         services.AddScoped<IPaymentPetCountReader, PaymentPetCountReader>();

@@ -43,6 +43,7 @@ public static class ImportRollbackReasons
     // Hasta ve müşteri
     public const string HasCharges = "HasCharges";
     public const string HasPayments = "HasPayments";
+    public const string HasConversations = "HasConversations";
 
     // Müşteri
     public const string ClientModified = "ClientModified";

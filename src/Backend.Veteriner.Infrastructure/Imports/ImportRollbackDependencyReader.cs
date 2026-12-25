@@ -38,6 +38,8 @@ public sealed class ImportRollbackDependencyReader : IImportRollbackDependencyRe
             .Where(x => x.TenantId == t && x.PetId != null && ids.Contains(x.PetId.Value)).Select(x => x.PetId!.Value)),
         (ImportRollbackReasons.HasPayments, (db, t, ids, _) => db.Payments.IgnoreQueryFilters(QueryFilterNames.Ignorable)
             .Where(x => x.TenantId == t && x.PetId != null && ids.Contains(x.PetId.Value)).Select(x => x.PetId!.Value)),
+        (ImportRollbackReasons.HasConversations, (db, t, ids, _) => db.Conversations
+            .Where(x => x.TenantId == t && x.PetId != null && ids.Contains(x.PetId.Value)).Select(x => x.PetId!.Value)),
     ];
 
     /// <summary>Müşteri bağları: neden kodu → hedef müşteriye bağlı finansal kayıtların müşteri kimlikleri (partinin devri hariç).</summary>
@@ -48,6 +50,7 @@ public sealed class ImportRollbackDependencyReader : IImportRollbackDependencyRe
         (ImportRollbackReasons.HasPayments, (db, t, ids, _) => db.Payments.IgnoreQueryFilters(QueryFilterNames.Ignorable).Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
         (ImportRollbackReasons.HasSales, (db, t, ids, _) => db.Sales.Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
         (ImportRollbackReasons.HasContactNotes, (db, t, ids, _) => db.ClientContactNotes.Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
+        (ImportRollbackReasons.HasConversations, (db, t, ids, _) => db.Conversations.Where(x => x.TenantId == t && ids.Contains(x.ClientId)).Select(x => x.ClientId)),
     ];
 
     /// <summary>Ürün bağları (ADR-048 T7): stok, satış, reçete, uygulama, ücret önerisi, muayene şablonu.</summary>

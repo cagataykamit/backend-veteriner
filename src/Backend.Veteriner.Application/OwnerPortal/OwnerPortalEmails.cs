@@ -115,6 +115,27 @@ public static class OwnerPortalEmails
             .AppendLine("Vetinity")
             .ToString());
 
+    /// <summary>
+    /// Klinik portaldan yazdı (ADR-060): klinik ve hayvan adı, konuşma bağlantısı. Mesaj metni ve ek adı e-postaya yazılmaz; sahip
+    /// yanıtı oturum açarak portalda okur.
+    /// </summary>
+    public static Message ClinicMessage(string clinicName, string? petName, string conversationUrl) => new(
+        $"{clinicName} size yazdı",
+        new StringBuilder()
+            .AppendLine("Merhaba,")
+            .AppendLine()
+            .AppendLine(petName is null
+                ? $"{clinicName} size hasta sahibi portalından bir mesaj gönderdi."
+                : $"{clinicName} size {petName} hakkında hasta sahibi portalından bir mesaj gönderdi.")
+            .AppendLine()
+            .AppendLine("Mesajı okumak ve yanıtlamak için portala giriş yapın:")
+            .AppendLine(conversationUrl)
+            .AppendLine()
+            .AppendLine("Bu e-postayı yanıtlamayın; yanıtınız kliniğe ulaşmaz. Acil durumda kliniğinizi arayın.")
+            .AppendLine()
+            .AppendLine("Vetinity")
+            .ToString());
+
     public static string DataRequestTypeLabel(OwnerDataRequestType type) => type switch
     {
         OwnerDataRequestType.Access => "Verilerime erişim",

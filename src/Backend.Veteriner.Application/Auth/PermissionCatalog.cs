@@ -100,6 +100,15 @@ public static class PermissionCatalog
         public const string Manage = "ClientContactNotes.Manage";
     }
 
+    /// <summary>Hasta sahibiyle mesajlaşma (ADR-060; MESSAGING_API_CONTRACT.md). Klinik anahtarı <c>Clinics.Update</c> ile.</summary>
+    public static class Messages
+    {
+        public const string Read = "Messages.Read";
+
+        /// <summary>Yazma, üstlenme, devretme, kapatma ve hasta bağlama.</summary>
+        public const string Reply = "Messages.Reply";
+    }
+
     public static class Pets
     {
         public const string Read = "Pets.Read";
@@ -451,6 +460,9 @@ public static class PermissionCatalog
         new(Clients.Anonymize, "KVKK silme talebi için müşteri ve hayvanlarını anonimleştirme yetkisi (geri alınamaz)", "Clients"),
         new(ClientContactNotes.Create, "Müşteri kartına görüşme notu yazma, kendi notunu düzenleme ve silme yetkisi", "Clients"),
         new(ClientContactNotes.Manage, "Başkasının yazdığı görüşme notunu düzenleme ve silme yetkisi", "Clients"),
+
+        new(Messages.Read, "Hasta sahipleriyle yazışmaları görüntüleme yetkisi", "Messages"),
+        new(Messages.Reply, "Hasta sahibine yazma, konuşmayı üstlenme, devretme ve kapatma yetkisi", "Messages"),
 
         new(Pets.Read, "Hayvan kayıtlarını listeleme ve görüntüleme yetkisi", "Pets"),
         new(Pets.Create, "Hayvan kaydı oluşturma yetkisi", "Pets"),

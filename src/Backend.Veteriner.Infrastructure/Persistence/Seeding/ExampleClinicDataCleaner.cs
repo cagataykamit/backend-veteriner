@@ -19,6 +19,7 @@ using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Hospitalizations;
 using Backend.Veteriner.Domain.Imaging;
 using Backend.Veteriner.Domain.LabResults;
+using Backend.Veteriner.Domain.Messaging;
 using Backend.Veteriner.Domain.OwnerPortal;
 using Backend.Veteriner.Domain.Payments;
 using Backend.Veteriner.Domain.Pets;
@@ -124,6 +125,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
         await scope.StoredFiles.ExecuteDeleteAsync(ct);
         other += await scope.CardDocuments.ExecuteDeleteAsync(ct);
         other += await scope.ContactNotes.ExecuteDeleteAsync(ct);
+        other += await scope.Conversations.ExecuteDeleteAsync(ct);
         await scope.OwnerResultShares.ExecuteDeleteAsync(ct);
         await scope.PaymentAllocations.ExecuteDeleteAsync(ct);
         await scope.SaleLines.ExecuteDeleteAsync(ct);
@@ -337,7 +339,12 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
         public IQueryable<StoredFile> StoredFiles => db.StoredFiles.Where(x => x.TenantId == TenantId
             && ((x.OwnerType == StoredFileOwnerType.ImagingRecord && ImagingRecords.Select(i => i.Id).Contains(x.OwnerId))
                 || (x.OwnerType == StoredFileOwnerType.LabResult && LabResults.Select(l => l.Id).Contains(x.OwnerId))
-                || (x.OwnerType == StoredFileOwnerType.CardDocument && CardDocuments.Select(d => d.Id).Contains(x.OwnerId))));
+                || (x.OwnerType == StoredFileOwnerType.CardDocument && CardDocuments.Select(d => d.Id).Contains(x.OwnerId))
+                || (x.OwnerType == StoredFileOwnerType.ConversationMessage
+                    && db.ConversationEntries.Any(e => e.Id == x.OwnerId && Conversations.Select(c => c.Id).Contains(e.ConversationId)))));
+
+        /// <summary>Örnek müşterilerin yazışmaları; kayıtları konuşmayla birlikte silinir (cascade).</summary>
+        public IQueryable<Conversation> Conversations => db.Conversations.Where(x => x.TenantId == TenantId && ClientIds.Contains(x.ClientId));
         public IQueryable<ClientContactNote> ContactNotes => db.ClientContactNotes.Where(x => x.TenantId == TenantId && ClientIds.Contains(x.ClientId));
         public IQueryable<CardDocument> CardDocuments => db.CardDocuments.Where(x => x.TenantId == TenantId
             && ((x.Subject == CardDocumentSubject.Pet && PetIds.Contains(x.SubjectId))
@@ -386,6 +393,7 @@ public sealed class ExampleClinicDataCleaner : IExampleClinicCleaner
             yield return ct => OwnerPortalLinks.CountAsync(ct);
             yield return ct => CardDocuments.CountAsync(ct);
             yield return ct => ContactNotes.CountAsync(ct);
+            yield return ct => Conversations.CountAsync(ct);
         }
     }
 }

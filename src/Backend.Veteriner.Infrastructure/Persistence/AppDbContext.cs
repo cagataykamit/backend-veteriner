@@ -208,6 +208,9 @@ public class AppDbContext : TenantIsolatedDbContext
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<CardDocument> CardDocuments => Set<CardDocument>();
     public DbSet<ClientContactNote> ClientContactNotes => Set<ClientContactNote>();
+    public DbSet<Domain.Messaging.Conversation> Conversations => Set<Domain.Messaging.Conversation>();
+    public DbSet<Domain.Messaging.ConversationEntry> ConversationEntries => Set<Domain.Messaging.ConversationEntry>();
+    public DbSet<Domain.Messaging.ClinicMessagingSettings> ClinicMessagingSettings => Set<Domain.Messaging.ClinicMessagingSettings>();
     public DbSet<Hospitalization> Hospitalizations => Set<Hospitalization>();
     public DbSet<HospitalizationWard> HospitalizationWards => Set<HospitalizationWard>();
     public DbSet<HospitalizationRoom> HospitalizationRooms => Set<HospitalizationRoom>();
