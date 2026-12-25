@@ -26,7 +26,7 @@ public sealed class AuditLogWriter : IAuditLogWriter
             targetId: entry.TargetId,
             success: entry.Success,
             failureReason: entry.FailureReason,
-            route: entry.Route,
+            route: SecretRoutePath.Mask(entry.Route),
             httpMethod: entry.HttpMethod,
             ipAddress: entry.IpAddress,
             userAgent: entry.UserAgent,

@@ -43,7 +43,10 @@ public sealed class AuditBehavior<TRequest, TResponse> : IPipelineBehavior<TRequ
         "RequestTitle", "RequestTarget", "DecisionReason",
 
         // Deneme kaydı (TRIAL-001): insan doğrulaması jetonu ve e-posta doğrulamasından dönen kayıt jetonu.
-        "TurnstileToken", "EmailVerificationToken"
+        "TurnstileToken", "EmailVerificationToken",
+
+        // Randevu bağlantısında e-postaya giden doğrulama kodu.
+        "VerificationCode"
     };
 
     /// <summary>
