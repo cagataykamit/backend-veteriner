@@ -203,6 +203,19 @@ public static class DependencyInjection
         services.AddScoped<OwnerPortal.ResultShares.OwnerResultSharedNotifier>();
         services.AddScoped<OwnerPortal.ResultShares.PortalSharedResultReader>();
 
+        // Klinik–hasta sahibi mesajlaşması (ADR-060): kapsam, açık/kapalı, konuşma yazımı, ekler ve bildirim.
+        services.AddScoped<Messaging.MessagingStaffAccess>();
+        services.AddScoped<Messaging.MessagingAvailability>();
+        services.AddScoped<Messaging.ConversationThreads>();
+        services.AddScoped<Messaging.ConversationActionRunner>();
+        services.AddScoped<Messaging.ConversationNotifier>();
+        services.AddScoped<Messaging.ConversationFileFinder>();
+        services.AddScoped<Messaging.MessageAttachmentStore>();
+        services.AddScoped<Messaging.MessagingAssigneeReader>();
+        services.AddScoped<Messaging.ClinicOpenStateReader>();
+        services.AddScoped<Messaging.OwnerMessageGate>();
+        services.AddScoped<Messaging.ClientConversationCloser>();
+
         // Dış API (TIER-009): anahtar doğrulama, kiracı bağlama ve paket kapısı.
         services.AddScoped<ExternalApiAccess>();
 
@@ -247,7 +260,9 @@ public static class DependencyInjection
         services.AddScoped<Suppliers.SupplierStatementReader>();
         services.AddScoped<IncomeExpenseLoader>();
         services.AddScoped<Reports.AccountantPackage.AccountantPackageReaders>();
+        services.AddScoped<IStoredFileOwnerAccess, Messaging.ConversationMessageFileOwnerAccess>();
         services.AddScoped<StoredFileContentReader>();
+        services.AddScoped<StoredFileWriter>();
         services.AddScoped<StoredFileAccessCloser>();
         services.AddScoped<UploadMalwareGuard>();
 

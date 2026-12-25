@@ -13,6 +13,7 @@ using Backend.Veteriner.Domain.Clinics;
 using Backend.Veteriner.Domain.Devices;
 using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Imaging;
+using Backend.Veteriner.Domain.LabResults;
 using Backend.Veteriner.Domain.Pets;
 using Backend.Veteriner.Domain.Tenants;
 using Backend.Veteriner.Domain.Users;
@@ -255,6 +256,33 @@ public sealed class DeviceIntegrationIntegrationTests : IClassFixture<CustomWebA
             },
         },
     };
+
+    [Fact]
+    public async Task Lab_Request_Code_Should_Not_Be_Given_For_Unassigned_Clinic()
+    {
+        var env = await SeedAsync();
+        Guid ownRequestId, otherRequestId;
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pet = await db.Pets.SingleAsync(p => p.Id == env.PetId);
+            var ownClinicId = await db.Clinics.Where(c => c.TenantId == pet.TenantId).Select(c => c.Id).SingleAsync();
+            var otherClinic = new Clinic(pet.TenantId, $"Dev-{Guid.NewGuid():N}"[..14], "Bursa");
+            db.Clinics.Add(otherClinic);
+            LabResult Request(Guid clinicId) => new(
+                pet.TenantId, clinicId, pet.Id, null, null, null, null, "Hemogram", null, null, null, DateTime.UtcNow);
+            var own = Request(ownClinicId);
+            var other = Request(otherClinic.Id);
+            db.AddRange(own, other);
+            await db.SaveChangesAsync();
+            (ownRequestId, otherRequestId) = (own.Id, other.Id);
+        }
+
+        (await env.Http.PostAsync($"/api/v1/lab-results/{ownRequestId}/device-code", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var denied = await env.Http.PostAsync($"/api/v1/lab-results/{otherRequestId}/device-code", null);
+        denied.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await IntegrationTestProblemDetails.ReadCodeAsync(denied)).Should().Be("LabResults.NotFound");
+    }
 
     private async Task<Env> SeedAsync()
     {

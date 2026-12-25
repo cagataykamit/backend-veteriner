@@ -16,9 +16,10 @@ internal static class SampleDicom
         string photometric = "MONOCHROME2",
         string modality = "CR",
         string? sopInstanceUid = null,
-        string? studyInstanceUid = null)
+        string? studyInstanceUid = null,
+        DicomTransferSyntax? syntax = null)
     {
-        var dataset = new DicomDataset(DicomTransferSyntax.ExplicitVRLittleEndian)
+        var dataset = new DicomDataset(syntax ?? DicomTransferSyntax.ExplicitVRLittleEndian)
         {
             { DicomTag.SOPClassUID, DicomUID.ComputedRadiographyImageStorage },
             { DicomTag.SOPInstanceUID, sopInstanceUid ?? DicomUIDGenerator.GenerateDerivedFromUUID().UID },

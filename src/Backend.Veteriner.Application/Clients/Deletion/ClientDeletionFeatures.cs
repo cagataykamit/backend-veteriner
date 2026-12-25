@@ -4,6 +4,7 @@ using Backend.Veteriner.Application.Clinics.Veterinarians;
 using Backend.Veteriner.Application.Common;
 using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Common.Models;
+using Backend.Veteriner.Application.Messaging;
 using Backend.Veteriner.Application.OwnerPortal.Specs;
 using Backend.Veteriner.Application.Pets.IntegrationEvents;
 using Backend.Veteriner.Domain.Clients;
@@ -55,6 +56,7 @@ public sealed class DeleteClientCommandHandler : IRequestHandler<DeleteClientCom
     private readonly IRepository<Pet> _pets;
     private readonly IRepository<OwnerAccountClientLink> _links;
     private readonly IRepository<OwnerPortalInvite> _invites;
+    private readonly ClientConversationCloser _conversations;
     private readonly RecordDeletionBlockerReader _blockers;
     private readonly IClientIntegrationEventOutbox _clientEvents;
     private readonly IPetIntegrationEventOutbox _petEvents;
@@ -69,6 +71,7 @@ public sealed class DeleteClientCommandHandler : IRequestHandler<DeleteClientCom
         IRepository<Pet> pets,
         IRepository<OwnerAccountClientLink> links,
         IRepository<OwnerPortalInvite> invites,
+        ClientConversationCloser conversations,
         RecordDeletionBlockerReader blockers,
         IClientIntegrationEventOutbox clientEvents,
         IPetIntegrationEventOutbox petEvents,
@@ -82,6 +85,7 @@ public sealed class DeleteClientCommandHandler : IRequestHandler<DeleteClientCom
         _pets = pets;
         _links = links;
         _invites = invites;
+        _conversations = conversations;
         _blockers = blockers;
         _clientEvents = clientEvents;
         _petEvents = petEvents;
@@ -122,6 +126,7 @@ public sealed class DeleteClientCommandHandler : IRequestHandler<DeleteClientCom
             link.CloseByClientDeletion(userId, utcNow);
         foreach (var invite in await _invites.ListAsync(new PendingOwnerPortalInvitesByClientSpec(tenantId, client.Id), ct))
             invite.Revoke(userId, utcNow);
+        await _conversations.CloseOpenAsync(tenantId, client.Id, userId, utcNow, ct);
 
         await ClientPetDeletionSupport.EnqueueClientAsync(_clientEvents, client, utcNow, ct);
 

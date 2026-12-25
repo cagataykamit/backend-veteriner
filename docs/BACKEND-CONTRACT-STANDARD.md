@@ -1402,6 +1402,8 @@ Davet **oluşturma ve kabul** için: kiracı **aktif** olmalı; abonelik **Trial
   - İlişki **var** → **idempotent success**: yazım yapılmaz, cache düşürülmez; `alreadyAssigned = true`.
 - **Hatalar:** `Auth.PermissionDenied`, `Tenants.ContextMissing`, `Tenants.AccessDenied`, `Members.NotFound` (**404**), `Invites.OperationClaimNotFound`, `Invites.OperationClaimNotAssignable`, `Subscriptions.TenantReadOnly` / `Subscriptions.TenantCancelled` (**403**).
 
+> **Klinik yöneticisi kapsamı (2026-12-25):** rol ata/çıkar ve üye silmede klinik yöneticisi yalnız bütün klinikleri kendi kliniklerinden olan üyeyle işlem yapar; aksi hâlde **403** `Members.ClinicAccessDenied`. Başka klinikte de çalışan üyeyi yalnız kendi kliniğinden çıkarabilir (madde M).
+
 **K) Rol çıkar** — `DELETE /api/v1/tenants/{tenantId}/members/{memberId}/roles/{operationClaimId}`
 
 - **Gövde:** yok.
@@ -1774,7 +1776,7 @@ Tenant adminin kendi kurumunun adını güncelleyebileceği minimal yüzey. Glob
 ### 26.3 Tenant-scoped isolation
 
 - Endpoint yalnız JWT `tenant_id` ile çözümlenmiş kiracı üzerinde çalışır. Başka kiracıya yazma denemesi `Tenants.AccessDenied` ile kesilir — kayıt varlığı sızdırılmaz.
-- `GET /api/v1/tenants/{id}` ve `POST /api/v1/tenants` **global admin** yüzeyleri olarak kalır (`Tenants.Read` / `Tenants.Create`); tenant admin için ayrı "settings" yüzeyi açılmıştır.
+- `GET /api/v1/tenants`, `GET /api/v1/tenants/{id}` ve `POST /api/v1/tenants` **global admin** yüzeyleridir (okuma: `Platform_Admin` politikası, kiracı yöneticisine **403**, 2026-12-25; oluşturma: `Tenants.Create`); tenant admin için ayrı "settings" yüzeyi açılmıştır.
 
 ### 26.4 Hata kodları (özet)
 

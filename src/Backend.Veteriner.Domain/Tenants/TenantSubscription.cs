@@ -206,6 +206,16 @@ public sealed class TenantSubscription : AggregateRoot, ITenantOwned
         UpdatedAtUtc = NormalizeUtc(utcNow);
     }
 
+    /// <summary>
+    /// Biten dönemin kalan günleri için ödenmiş yükseltme: yalnız paket değişir, dönem tarihleri değişmez. Yeni dönem yenileme
+    /// ödemesiyle (<see cref="ActivatePaidPlan(SubscriptionPlanCode, BillingPeriodKind, DateTime)"/>) başlar.
+    /// </summary>
+    public void ApplyUpgradeOfEndedPeriod(SubscriptionPlanCode targetPlanCode, DateTime utcNow)
+    {
+        PlanCode = targetPlanCode;
+        UpdatedAtUtc = NormalizeUtc(utcNow);
+    }
+
     /// <summary>Mevcut dönem türünü koruyarak planı etkinleştirir (ödemeyle yükseltme ve yenileme).</summary>
     public void ActivatePaidPlan(SubscriptionPlanCode targetPlanCode, DateTime utcNow)
         => ActivatePaidPlan(targetPlanCode, BillingPeriod, utcNow);

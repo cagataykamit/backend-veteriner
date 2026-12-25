@@ -140,7 +140,10 @@ public sealed class EDocumentAutomation
         List<EDocumentBatchSkip> skipped,
         CancellationToken ct)
     {
-        var eligible = await _charges.ListAsync(new AutoIssueEligibleChargesSpec(tenantId, clinicId, since, MaxChargesPerRun), ct);
+        // Tekrar anahtarı ücret kümesinden türer; müşterinin yeni ücreti kümeyi değiştirince iptal edilmiş belgeyi bulamaz.
+        var released = (await _documents.ListAsync(new ReleasedEDocumentChargeIdsSpec(tenantId, clinicId), ct)).Distinct().ToArray();
+        var eligible = await _charges.ListAsync(
+            new AutoIssueEligibleChargesSpec(tenantId, clinicId, since, released, MaxChargesPerRun), ct);
         foreach (var byClient in eligible.GroupBy(c => c.ClientId))
         {
             foreach (var chunk in byClient.Select(c => c.Id).Chunk(EDocumentRules.MaxChargesPerDocument))

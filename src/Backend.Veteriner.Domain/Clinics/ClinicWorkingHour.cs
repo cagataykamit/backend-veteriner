@@ -70,6 +70,30 @@ public sealed class ClinicWorkingHour : ITenantOwned
                              && !(h.BreakStartsAt <= time && time < h.BreakEndsAt));
     }
 
+    /// <summary>
+    /// Verilen yerel andan sonraki ilk açılış (gün başı ya da mola bitişi); önümüzdeki 7 günde açılış yoksa <c>null</c>. Klinik
+    /// kapalıyken çağrılır (<see cref="IsOpenAt"/>); satırı olmayan gün kapalı sayılır.
+    /// </summary>
+    public static DateTime? NextOpeningAfter(IEnumerable<ClinicWorkingHour> week, DateTime localTime)
+    {
+        var rows = week.Where(h => !h.IsClosed).ToArray();
+        for (var offset = 0; offset <= 7; offset++)
+        {
+            var date = localTime.Date.AddDays(offset);
+            var opening = rows
+                .Where(h => h.DayOfWeek == date.DayOfWeek)
+                .SelectMany(h => new[] { h.OpensAt, h.BreakEndsAt })
+                .Where(t => t is not null)
+                .Select(t => (DateTime?)date.Add(t!.Value.ToTimeSpan()))
+                .Where(t => t > localTime)
+                .Min();
+            if (opening is not null)
+                return opening;
+        }
+
+        return null;
+    }
+
     private static void ValidateSchedule(
         bool isClosed,
         TimeOnly? opensAt,

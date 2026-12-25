@@ -18,6 +18,7 @@ using Backend.Veteriner.Domain.Files;
 using Backend.Veteriner.Domain.Hospitalizations;
 using Backend.Veteriner.Domain.Imaging;
 using Backend.Veteriner.Domain.LabResults;
+using Backend.Veteriner.Domain.Messaging;
 using Backend.Veteriner.Domain.OwnerPortal;
 using Backend.Veteriner.Domain.Payments;
 using Backend.Veteriner.Domain.Pets;
@@ -483,6 +484,31 @@ public static class DataExportTables
                 DataExportColumn<ClientContactNote>.Instant("Arandi", "Tekrar arama \"Arandı\" ile kapatıldığı zaman; boş olabilir.", x => x.FollowUpDoneAtUtc),
                 DataExportColumn<ClientContactNote>.Instant("Yazilma", "Yazılma zamanı.", x => x.CreatedAtUtc),
                 DataExportColumn<ClientContactNote>.Instant("Silinme", "Silinme zamanı.", x => x.DeletedAtUtc),
+            ]),
+
+        new DataExportTable<Conversation>("konusmalar.csv", "Hasta sahibi portalındaki yazışmalar",
+            (db, t) => db.Conversations.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<Conversation>.Id("Id", "Konuşma kimliği.", x => x.Id),
+                DataExportColumn<Conversation>.Id("KlinikId", ClinicRef, x => x.ClinicId),
+                DataExportColumn<Conversation>.Id("MusteriId", "Müşteri (musteriler.csv).", x => x.ClientId),
+                DataExportColumn<Conversation>.Id("HastaId", "İlgili hasta (hastalar.csv); genel konuda boş.", x => x.PetId),
+                DataExportColumn<Conversation>.Code("Durum", "Durum (Open, Closed).", x => x.Status),
+                DataExportColumn<Conversation>.Instant("Baslangic", "Başlangıç zamanı.", x => x.CreatedAtUtc),
+                DataExportColumn<Conversation>.Instant("SonMesaj", "Son mesaj zamanı.", x => x.LastMessageAtUtc),
+                DataExportColumn<Conversation>.Instant("Kapanma", "Kapanma zamanı.", x => x.ClosedAtUtc),
+            ]),
+
+        new DataExportTable<ConversationEntry>("konusma_kayitlari.csv", "Yazışmalardaki mesajlar ve olaylar",
+            (db, t) => db.ConversationEntries.Where(x => x.TenantId == t),
+            [
+                DataExportColumn<ConversationEntry>.Id("Id", "Kayıt kimliği.", x => x.Id),
+                DataExportColumn<ConversationEntry>.Id("KonusmaId", "Konuşma (konusmalar.csv).", x => x.ConversationId),
+                DataExportColumn<ConversationEntry>.Code("Tur", "Kayıt türü (OwnerMessage, ClinicMessage, Assigned, Closed...).", x => x.Kind),
+                DataExportColumn<ConversationEntry>.Instant("Zaman", "Yazılma zamanı.", x => x.CreatedAtUtc),
+                DataExportColumn<ConversationEntry>.Text("Metin", "Mesaj metni; olaylarda boş.", x => x.Text),
+                DataExportColumn<ConversationEntry>.Text("Yazan", "Klinikten yazan ya da işlemi yapan; hasta sahibi mesajında boş.", x => x.AuthorName),
+                DataExportColumn<ConversationEntry>.Text("Devredilen", "Devredilen kişi ya da bağlanan hasta adı.", x => x.TargetName),
             ]),
 
         new DataExportTable<Hospitalization>("yatislar.csv", "Yatışlar",

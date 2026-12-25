@@ -75,6 +75,25 @@ public sealed class TenantMemberManagementAccess
             : Result.Success();
     }
 
+    /// <summary>
+    /// Rol ve üyelik kişiye bağlıdır, klinik başına değildir: klinik yöneticisi yalnız bütün klinikleri kendi yönettiği kliniklerden
+    /// olan üyenin rolünü değiştirir ya da üyeliğini siler. Başka klinikte de çalışan üyeyi yalnız kendi kliniğinden çıkarabilir.
+    /// </summary>
+    public async Task<Result> EnsureMemberWithinClinicsAsync(Guid memberId, Guid tenantId, CancellationToken ct)
+    {
+        var access = await EnsureMemberAsync(memberId, ct);
+        if (!access.IsSuccess || !await IsClinicScopedAsync(ct))
+            return access;
+
+        var managed = _clientContext.UserId is { } userId
+            ? (await _userClinics.ListAccessibleClinicsAsync(userId, tenantId, isActive: null, ct)).Select(c => c.Id).ToHashSet()
+            : [];
+        var memberClinics = await _userClinics.ListAccessibleClinicsAsync(memberId, tenantId, isActive: null, ct);
+        return memberClinics.All(c => managed.Contains(c.Id))
+            ? Result.Success()
+            : Result.Failure(ClinicAccessDeniedCode, "Başka klinikte de çalışan üyenin rolünü ve üyeliğini yalnız işletme yöneticisi değiştirebilir.");
+    }
+
     /// <summary>Kurum (kiracı) ayarları yalnız işletme yöneticisindedir.</summary>
     public async Task<Result> EnsureTenantSettingsAsync(CancellationToken ct)
         => await IsClinicScopedAsync(ct)

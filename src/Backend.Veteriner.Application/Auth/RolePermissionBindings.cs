@@ -67,6 +67,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.ClientContactNotes.Create,
                 PermissionCatalog.ClientContactNotes.Manage,
 
+                PermissionCatalog.Messages.Read,
+                PermissionCatalog.Messages.Reply,
+
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
                 PermissionCatalog.Pets.Update,
@@ -247,6 +250,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Anonymize,
                 PermissionCatalog.ClientContactNotes.Create,
                 PermissionCatalog.ClientContactNotes.Manage,
+
+                PermissionCatalog.Messages.Read,
+                PermissionCatalog.Messages.Reply,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
@@ -444,6 +450,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.ClientContactNotes.Create,
                 PermissionCatalog.ClientContactNotes.Manage,
 
+                PermissionCatalog.Messages.Read,
+                PermissionCatalog.Messages.Reply,
+
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
                 PermissionCatalog.Pets.Update,
@@ -603,6 +612,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Create,
                 PermissionCatalog.ClientContactNotes.Create,
 
+                PermissionCatalog.Messages.Read,
+                PermissionCatalog.Messages.Reply,
+
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,
                 PermissionCatalog.Pets.Update,
@@ -707,6 +719,9 @@ public static class RolePermissionBindings
                 PermissionCatalog.Clients.Create,
                 PermissionCatalog.Clients.Update,
                 PermissionCatalog.ClientContactNotes.Create,
+
+                PermissionCatalog.Messages.Read,
+                PermissionCatalog.Messages.Reply,
 
                 PermissionCatalog.Pets.Read,
                 PermissionCatalog.Pets.Create,

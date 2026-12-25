@@ -148,6 +148,19 @@ public static class ResultExtensions
             return (StatusCodes.Status422UnprocessableEntity, "https://httpstatuses.io/422");
         }
 
+        // Mesajlaşma (MESSAGING_API_CONTRACT.md §6): kapalı klinik ve durum çakışmaları 409, gönderim sınırı 429.
+        if (normalized is "messaging.disabled" or "messaging.clientnotonportal" or "messaging.conversationclosed"
+            or "messaging.newmessagearrived" or "messaging.anotherconversationopen" or "messaging.petalreadylinked"
+            or "messaging.requestidconflict" or "messaging.concurrencyconflict")
+        {
+            return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
+        }
+
+        if (normalized is "messaging.toomanymessages")
+        {
+            return (StatusCodes.Status429TooManyRequests, "https://httpstatuses.io/429");
+        }
+
         // AI (AI_HISTORY_SUMMARY_API_CONTRACT.md §5): kliniğe kapalı 403, hız/kota 429, yapılandırma/bütçe/erişim 503,
         // sağlayıcı reddi veya geçersiz çıktı 502, modelin yanıtlamaması 422. "ai.clinicnotfound" genel 404 dalına düşer.
         switch (normalized)
@@ -243,8 +256,8 @@ public static class ResultExtensions
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }
 
-        // ProductStocks.ConcurrencyConflict / StockMovements.ConcurrencyConflict vb.
-        if (normalized.Contains("concurrencyconflict"))
+        // ProductStocks.ConcurrencyConflict / StockMovements.ConcurrencyConflict; SupplierBills.RequestIdConflict vb.
+        if (normalized.Contains("concurrencyconflict") || normalized.Contains("requestidconflict"))
         {
             return (StatusCodes.Status409Conflict, "https://httpstatuses.io/409");
         }

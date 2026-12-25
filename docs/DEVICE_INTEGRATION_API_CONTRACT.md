@@ -80,7 +80,7 @@ Metinler sınıra kırpılır, bildirim reddedilmez. Yanıt `{ serverTimeUtc, up
 
 ### 4.3 `POST dicom-instances` (multipart, en çok 50 MB dosya)
 
-Alanlar: `file` (DICOM Part 10), `deviceName?`, `receivedAtUtc?`. Tekrar anahtarı **SOP Instance UID**. Adaylar: AccessionNumber, PatientID, OtherPatientIDs. Sunucu orijinali saklar ve en uzun kenarı ≤ 1600 px gri **PNG önizleme** üretir (sıkıştırılmamış sözdizimleri; sıkıştırılmışta önizleme yok, orijinal yine saklanır). Modalite: CR/DX/DR/RF/MG… → Röntgen, US → Ultrason, CT, MR, ES → Endoskopi, XC/VL → Klinik fotoğraf, diğer → Diğer. Bozuk dosya **400 `DeviceResults.InvalidDicom`**; sınır aşımı **413 `DeviceResults.TooLarge`**.
+Alanlar: `file` (DICOM Part 10), `deviceName?`, `receivedAtUtc?`. Tekrar anahtarı **SOP Instance UID**. Adaylar: AccessionNumber, PatientID, OtherPatientIDs. Sunucu orijinali saklar ve en uzun kenarı ≤ 1600 px gri **PNG önizleme** üretir (sıkıştırılmamış sözdizimleri; sıkıştırılmışta önizleme yok, orijinal yine saklanır). Modalite: CR/DX/DR/RF/MG… → Röntgen, US → Ultrason, CT, MR, ES → Endoskopi, XC/VL → Klinik fotoğraf, diğer → Diğer. Bozuk dosya ve deflate aktarım sözdizimi (`1.2.840.10008.1.2.1.99`; bellek koruması) **400 `DeviceResults.InvalidDicom`**; sınır aşımı **413 `DeviceResults.TooLarge`**.
 
 Yükleme yanıtı (iki uç): `{ id, status, duplicate, matched }`; `status` 1 Eşleşmedi, 2 Eşleşti, 3 Yok sayıldı.
 
@@ -103,7 +103,7 @@ Kayıtlarda işlemi yapan: otomatik eşleşmede köprüyü ekleyen kullanıcı, 
 
 - 6 hane: 5 haneli sıra (10000–99999, kiracı başına artan) + Luhn denetim hanesi. İlk numara `100008`. Tek hane hatası ve cihazın kendi sıra numarası (1, 2, 3…) eşleşmeye girmez.
 - **Hasta numarası** kalıcıdır: `GET /api/v1/pets/{petId}/device-code` (`LabResults.Read`; yoksa `null`), `POST` aynı yol (`LabResults.Create`; varsa aynısını döner).
-- **Lab istemi numarası**: `POST /api/v1/lab-results/{id}/device-code` (`LabResults.Create`); yalnız "İstendi" durumunda (**409 `DeviceMatchCodes.NotRequested`**). Bu numarayla gelen sonuç o istemi doldurur.
+- **Lab istemi numarası**: `POST /api/v1/lab-results/{id}/device-code` (`LabResults.Create`); yalnız "İstendi" durumunda (**409 `DeviceMatchCodes.NotRequested`**), atanmış olunmayan kliniğin isteminde **404 `LabResults.NotFound`**. Bu numarayla gelen sonuç o istemi doldurur.
 - Cihazda girilecek yer: Hasvet VH3 hasta kimliği (HL7 PID-3), Regius konsolu hasta ID'si ya da Accession No.
 
 ## 7) Saklama ve sınırlar

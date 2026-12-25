@@ -12,6 +12,7 @@ using Backend.Veteriner.Application.Common.Abstractions;
 using Backend.Veteriner.Application.Examinations;
 using Backend.Veteriner.Application.Files;
 using Backend.Veteriner.Application.Notifications;
+using Backend.Veteriner.Application.Messaging;
 using Backend.Veteriner.Application.OwnerPortal.DataRequests;
 using Backend.Veteriner.Application.OwnerPortal.Specs;
 using Backend.Veteriner.Application.Pets.IntegrationEvents;
@@ -191,6 +192,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
     private readonly IRepository<CardDocument> _cardDocuments;
     private readonly IRepository<ClientContactNote> _contactNotes;
     private readonly StoredFileAccessCloser _fileCloser;
+    private readonly ClientConversationCloser _conversations;
     private readonly IRepository<OwnerDataRequest> _dataRequests;
     private readonly IReadRepository<OwnerAccount> _accounts;
     private readonly IReadRepository<Clinic> _clinics;
@@ -222,6 +224,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         IRepository<CardDocument> cardDocuments,
         IRepository<ClientContactNote> contactNotes,
         StoredFileAccessCloser fileCloser,
+        ClientConversationCloser conversations,
         IRepository<OwnerDataRequest> dataRequests,
         IReadRepository<OwnerAccount> accounts,
         IReadRepository<Clinic> clinics,
@@ -252,6 +255,7 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         _cardDocuments = cardDocuments;
         _contactNotes = contactNotes;
         _fileCloser = fileCloser;
+        _conversations = conversations;
         _dataRequests = dataRequests;
         _accounts = accounts;
         _clinics = clinics;
@@ -343,6 +347,8 @@ public sealed class AnonymizeClientCommandHandler : IRequestHandler<AnonymizeCli
         foreach (var note in await _contactNotes.ListAsync(
                      new AnonymizationWhereSpec<ClientContactNote>(n => n.TenantId == tenantId && n.ClientId == client.Id), ct))
             note.Anonymize(userId, utcNow);
+        // Portal yazışmaları (ADR-060): metin silinir, eklere erişim kapanır, açık konuşma kapanır.
+        await _conversations.AnonymizeAsync(tenantId, client.Id, userId, utcNow, ct);
 
         if (dataRequest.Value is { } row)
         {

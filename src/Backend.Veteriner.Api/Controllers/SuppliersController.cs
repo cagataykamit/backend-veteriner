@@ -26,7 +26,8 @@ public sealed record CreateSupplierBillBody(
     DateOnly? DueDate,
     decimal Amount,
     string? DocumentNumber,
-    string? Description);
+    string? Description,
+    Guid? RequestId = null);
 
 public sealed record VoidSupplierBillBody(string? Reason);
 
@@ -130,7 +131,7 @@ public sealed class SuppliersController : ControllerBase
             return problem!;
 
         var command = new CreateSupplierBillCommand(
-            id, body.ClinicId, body.BillDate, body.DueDate, body.Amount, body.DocumentNumber, body.Description);
+            id, body.ClinicId, body.BillDate, body.DueDate, body.Amount, body.DocumentNumber, body.Description, body.RequestId);
         return (await _mediator.Send(command, ct)).ToActionResult(this);
     }
 

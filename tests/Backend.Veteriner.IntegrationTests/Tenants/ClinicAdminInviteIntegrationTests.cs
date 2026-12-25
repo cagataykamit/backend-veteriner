@@ -78,5 +78,67 @@ public sealed class ClinicAdminInviteIntegrationTests : IClassFixture<CustomWebA
         settings.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task ClinicAdmin_Should_Not_Manage_Members_Of_Other_Clinics()
+    {
+        Guid tenantId, vetClaimId, secretaryClaimId, ownVetId, otherVetId, sharedVetId;
+        var email = $"clinic-admin-{Guid.NewGuid():N}@example.com";
+        await using (var scope = _factory.Services.CreateSystemScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+            var now = DateTime.UtcNow;
+            var tenant = new Tenant($"KY Üye {Guid.NewGuid():N}"[..24], now);
+            var own = new Clinic(tenant.Id, "Merkez", "İzmir");
+            var other = new Clinic(tenant.Id, "Şube", "Bursa");
+            db.AddRange(tenant, own, other);
+            db.TenantSubscriptions.Add(TenantSubscription.StartTrial(tenant.Id, SubscriptionPlanCode.Premium, now, 14));
+            vetClaimId = (await db.OperationClaims.SingleAsync(c => c.Name == "Veteriner")).Id;
+            secretaryClaimId = (await db.OperationClaims.SingleAsync(c => c.Name == "Sekreter")).Id;
+            var clinicAdminClaimId = (await db.OperationClaims.SingleAsync(c => c.Name == "ClinicAdmin")).Id;
+
+            Guid AddMember(string mail, Guid claimId, params Guid[] clinicIds)
+            {
+                var user = new User(mail, hasher.Hash("123456"), now);
+                db.Users.Add(user);
+                db.UserTenants.Add(new UserTenant(user.Id, tenant.Id, now));
+                db.UserOperationClaims.Add(new UserOperationClaim(user.Id, claimId));
+                foreach (var clinicId in clinicIds)
+                    db.UserClinics.Add(new UserClinic(user.Id, clinicId, now));
+                return user.Id;
+            }
+
+            AddMember(email, clinicAdminClaimId, own.Id);
+            ownVetId = AddMember($"vet-{Guid.NewGuid():N}@example.com", vetClaimId, own.Id);
+            otherVetId = AddMember($"vet-{Guid.NewGuid():N}@example.com", vetClaimId, other.Id);
+            sharedVetId = AddMember($"vet-{Guid.NewGuid():N}@example.com", vetClaimId, own.Id, other.Id);
+            await db.SaveChangesAsync();
+            tenantId = tenant.Id;
+        }
+
+        var token = await IntegrationTestAuthHelper.IssueUserAccessTokenAsync(_factory.Services, email, [PermissionCatalog.Tenants.InviteCreate]);
+        var http = _factory.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        string Member(Guid id) => $"/api/v1/tenants/{tenantId}/members/{id}";
+
+        // Rol ve üyelik kişiye bağlıdır: başka klinikte de çalışan üyede işlem o kliniği de etkiler.
+        foreach (var memberId in new[] { otherVetId, sharedVetId })
+        {
+            foreach (var response in new[]
+                     {
+                         await http.PostAsync($"{Member(memberId)}/roles/{secretaryClaimId}", null),
+                         await http.DeleteAsync($"{Member(memberId)}/roles/{vetClaimId}"),
+                         await http.DeleteAsync(Member(memberId)),
+                     })
+            {
+                response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+                (await IntegrationTestProblemDetails.ReadCodeAsync(response)).Should().Be(TenantMemberManagementAccess.ClinicAccessDeniedCode);
+            }
+        }
+
+        (await http.PostAsync($"{Member(ownVetId)}/roles/{secretaryClaimId}", null)).IsSuccessStatusCode.Should().BeTrue();
+        (await http.DeleteAsync($"{Member(ownVetId)}/roles/{vetClaimId}")).IsSuccessStatusCode.Should().BeTrue();
+    }
+
     private sealed record AssignableRole(Guid OperationClaimId, string OperationClaimName);
 }

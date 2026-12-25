@@ -577,6 +577,52 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
         notice.Body.Should().Contain("SMM-1");
     }
 
+    [Fact]
+    public async Task Discard_Should_Be_Refused_When_Provider_Already_Issued_The_Document()
+    {
+        var ctx = await SeedAsync();
+        var clientId = await ctx.CreateClientAsync(null);
+        await RenameClientAsync(clientId, "Hatalı Adres Müşteri");
+        var charge = await ctx.ChargeAsync(clientId, 250m, "Service");
+        var failed = await ctx.PostAsync("/api/v1/e-documents", new { requestId = Guid.NewGuid(), clinicId = ctx.ClinicId, chargeIds = new[] { charge } });
+        failed.GetProperty("status").GetString().Should().Be("Failed");
+        var url = $"/api/v1/e-documents/{failed.GetProperty("id").GetGuid()}";
+
+        // Sağlayıcı belgeyi kesmiş ama yanıtı bize ulaşmamış: ücret serbest kalırsa ikinci gerçek belge kesilir.
+        _provider.RefusesDiscard = true;
+        var refused = await ctx.Http.PostAsJsonAsync($"{url}/discard", new { reason = "Yeniden keseceğim" });
+        refused.IsSuccessStatusCode.Should().BeFalse();
+        (await IntegrationTestProblemDetails.ReadCodeAsync(refused)).Should().Be("EDocuments.ProviderRejected");
+        (await ctx.GetAsync(url)).GetProperty("status").GetString().Should().Be("Failed");
+        (await ctx.GetAsync($"/api/v1/charges/{charge}")).GetProperty("eDocumentId").ValueKind.Should().Be(JsonValueKind.String);
+
+        _provider.RefusesDiscard = false;
+        (await ctx.PostAsync($"{url}/discard", new { reason = "Yeniden keseceğim" })).GetProperty("status").GetString().Should().Be("Discarded");
+        (await ctx.GetAsync($"/api/v1/charges/{charge}")).GetProperty("eDocumentId").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Auto_Issue_Should_Not_Reissue_Charge_Of_Cancelled_Document_When_Client_Has_New_Charge()
+    {
+        var ctx = await SeedAsync();
+        await ctx.PutAsync($"/api/v1/clinics/{ctx.ClinicId}/e-document-settings", new { autoIssueMode = "OnPayment", endOfDayTime = "23:59", issueOnPaymentByDefault = false });
+        var processor = _factory.Services.GetRequiredService<Backend.Veteriner.Infrastructure.EDocuments.EDocumentAutomationProcessor>();
+        var clientId = await ctx.CreateClientAsync(new { personType = "Individual", nationalId = Tckn });
+        var cancelledCharge = await ctx.ChargeAsync(clientId, 300m, "Service");
+        await ctx.PayAsync(clientId, cancelledCharge, 300m);
+        await processor.RunOnceAsync(CancellationToken.None);
+        var documentId = (await ctx.GetAsync($"/api/v1/charges/{cancelledCharge}")).GetProperty("eDocumentId").GetGuid();
+        await ctx.PostAsync($"/api/v1/e-documents/{documentId}/cancel", new { reason = "Yanlış müşteri" });
+
+        var newCharge = await ctx.ChargeAsync(clientId, 90m, "Service");
+        await ctx.PayAsync(clientId, newCharge, 90m);
+        await processor.RunOnceAsync(CancellationToken.None);
+
+        (await ctx.GetAsync($"/api/v1/charges/{cancelledCharge}")).GetProperty("eDocumentId").ValueKind
+            .Should().Be(JsonValueKind.Null, "belgesi iptal edilen ücret yalnız elle yeniden kesilir");
+        (await ctx.GetAsync($"/api/v1/charges/{newCharge}")).GetProperty("eDocumentId").ValueKind.Should().Be(JsonValueKind.String);
+    }
+
     /// <summary>İçe aktarma partisiyle devir ücreti (ADR-048 T3); içe aktarma sihirbazının yazdığı kaydın aynısı.</summary>
     private async Task<Guid> AddOpeningBalanceAsync(TestContext ctx, Guid clientId, decimal amount)
     {
@@ -845,8 +891,13 @@ public sealed class EDocumentsIntegrationTests : IClassFixture<CustomWebApplicat
         public Task<ProviderResult<ProviderCancelOutcome>> CancelAsync(EDocumentProviderAccount account, EDocumentProviderRefs refs, CancellationToken ct)
             => Task.FromResult(ProviderResult<ProviderCancelOutcome>.Ok(new ProviderCancelOutcome(ProviderCancelState.Cancelled)));
 
+        /// <summary>Belge sağlayıcıda oluşmuş: vazgeçme reddedilir (Nilvera davranışı).</summary>
+        public bool RefusesDiscard { get; set; }
+
         public Task<ProviderResult<bool>> DiscardDraftAsync(EDocumentProviderAccount account, EDocumentProviderRefs refs, CancellationToken ct)
-            => Task.FromResult(ProviderResult<bool>.Ok(true));
+            => Task.FromResult(RefusesDiscard
+                ? ProviderResult<bool>.Fail(new ProviderError(EDocumentErrorKind.ProviderRejected, "Belge sağlayıcıda oluşturulmuş; vazgeçilemez."))
+                : ProviderResult<bool>.Ok(true));
 
         public Task<ProviderResult<ProviderPdf>> GetPdfAsync(EDocumentProviderAccount account, EDocumentProviderRefs refs, CancellationToken ct)
             => Task.FromResult(ProviderResult<ProviderPdf>.Ok(new ProviderPdf("%PDF-1.4"u8.ToArray(), "belge.pdf")));

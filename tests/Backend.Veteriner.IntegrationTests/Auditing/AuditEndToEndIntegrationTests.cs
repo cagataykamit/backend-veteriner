@@ -94,4 +94,20 @@ public sealed class AuditEndToEndIntegrationTests
         log.Route.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public async Task AcceptPortalInvite_Should_Not_Write_Raw_Invite_Token_To_Audit()
+    {
+        var token = $"ham-{Guid.NewGuid():N}";
+        using var client = _fixture.Factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync($"/api/portal/v1/invites/{token}/accept", new { displayName = "Ayşe" });
+        response.IsSuccessStatusCode.Should().BeFalse("davet yok");
+
+        using var scope = _fixture.Factory.Services.CreateSystemScope();
+        var logs = await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.AsNoTracking()
+            .Where(a => a.Action == "Portal.Invite.Accept")
+            .ToListAsync();
+        logs.Should().Contain(a => a.Route == "/api/portal/v1/invites/***/accept");
+        logs.Should().NotContain(a => a.Route!.Contains(token) || a.RequestPayload!.Contains(token));
+    }
 }

@@ -322,7 +322,8 @@ public sealed class StartSubscriptionCheckoutCommandHandler
             && existingOpen.TargetPlanCode == targetPlanCode
             && existingOpen.BillingPeriod == requestedPeriod
             && existingOpen.IsOpen(now)
-            && openPageState == CheckoutPageState.Payable)
+            && openPageState == CheckoutPageState.Payable
+            && !SubscriptionUpgradeRemainder.CoversOnlyEndedPeriod(sub, existingOpen, now))
         {
             return Result<SubscriptionCheckoutSessionDto>.Success(
                 Map(existingOpen, now, chargeCurrency, proratedChargeMinor, prorationRatio, discountMinor));
