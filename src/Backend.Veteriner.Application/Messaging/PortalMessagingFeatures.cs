@@ -124,13 +124,15 @@ public sealed class GetPortalMessagingQueryHandler(
 
         var clinic = await clinics.FirstOrDefaultAsync(new ClinicByIdSpec(scope.TenantId, scope.ClinicId), ct);
         var state = await openState.ReadAsync(scope.TenantId, scope.ClinicId, timeProvider.GetUtcNow().UtcDateTime, ct);
+        var counts = await conversations.CountForOwnerAsync(scope.TenantId, scope.ClinicId, scope.ClientId, ct);
         return Result<PortalMessagingDto>.Success(new PortalMessagingDto(
             await availability.CanOwnerWriteAsync(scope.TenantId, scope.ClinicId, ct),
             clinic?.Name ?? string.Empty,
             clinic?.Phone,
             state.IsOpen,
             state.OpensAtUtc,
-            await conversations.CountUnreadForOwnerAsync(scope.TenantId, scope.ClinicId, scope.ClientId, ct)));
+            counts.Total > 0,
+            counts.Unread));
     }
 }
 

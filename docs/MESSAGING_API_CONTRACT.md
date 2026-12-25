@@ -156,7 +156,7 @@ kliniğin portalı açık ve paketinde var; `false` iken anahtar hasta sahibi ta
 
 | Uç | Açıklama |
 |---|---|
-| `GET /messaging` | `{ canWrite, clinicName, clinicPhone, isClinicOpen, opensAtUtc, unreadConversationCount }`. `isClinicOpen` çalışma saati girilmemişse `null` |
+| `GET /messaging` | `{ canWrite, clinicName, clinicPhone, isClinicOpen, opensAtUtc, hasConversations, unreadConversationCount }`. `isClinicOpen` çalışma saati girilmemişse `null`; portal girişi `canWrite` ya da `hasConversations` ise görünür |
 | `GET /conversations?page=&pageSize=` | Son mesaj yeniden eskiye; `{ id, petId, petName, status, lastMessageAtUtc, lastMessageText, lastMessageFromOwner, lastMessageAuthorName, lastMessageAttachmentCount, hasUnread }` |
 | `GET /conversations/{id}?before=&take=` | `{ conversation, entries, hasEarlier, lastSequence }` |
 | `POST /conversations/{id}/read` | `{ "sequence": 7 }`; geri gitmez |

@@ -45,6 +45,8 @@ public sealed record ConversationSummaryRow(
     int AwaitingClinic, int AwaitingOwner, int Mine, int Veterinarian, int WithoutPet, int ClosedSince, DateTime? OldestAwaitingSinceUtc);
 
 /// <summary>Konuşma okumaları (liste, sayılar, zaman çizgisi); toplamlar ve sayfalama veritabanında yapılır.</summary>
+public sealed record OwnerConversationCounts(int Total, int Unread);
+
 public interface IConversationReader
 {
     Task<ConversationSummaryRow> SummarizeAsync(Guid tenantId, Guid clinicId, Guid userId, DateTime closedFromUtc, CancellationToken ct);
@@ -70,8 +72,8 @@ public interface IConversationReader
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> ListReplierNamesAsync(
         Guid tenantId, IReadOnlyCollection<Guid> conversationIds, CancellationToken ct);
 
-    /// <summary>Hasta sahibinin okumadığı klinik mesajı olan konuşma sayısı.</summary>
-    Task<int> CountUnreadForOwnerAsync(Guid tenantId, Guid clinicId, Guid clientId, CancellationToken ct);
+    /// <summary>Müşterinin bu klinikteki bütün konuşmaları ve hasta sahibinin okumadığı klinik mesajı olanlar.</summary>
+    Task<OwnerConversationCounts> CountForOwnerAsync(Guid tenantId, Guid clinicId, Guid clientId, CancellationToken ct);
 
     /// <summary>Müşterinin bu klinikte verilen andan sonra yazdığı mesaj sayısı (gönderim sınırı).</summary>
     Task<int> CountOwnerMessagesSinceAsync(Guid tenantId, Guid clinicId, Guid clientId, DateTime sinceUtc, CancellationToken ct);

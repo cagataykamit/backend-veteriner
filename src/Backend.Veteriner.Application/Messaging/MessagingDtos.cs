@@ -101,12 +101,14 @@ public sealed record ClientConversationDto(
 
 public sealed record MessagingAssigneeDto(Guid UserId, string Name, string? Title, bool IsVeterinarian);
 
+/// <param name="HasConversations">Mesajlaşma sonradan kapatılsa da eski yazışma okunur; portal girişi buna göre görünür.</param>
 public sealed record PortalMessagingDto(
     bool CanWrite,
     string ClinicName,
     string? ClinicPhone,
     bool? IsClinicOpen,
     DateTime? OpensAtUtc,
+    bool HasConversations,
     int UnreadConversationCount);
 
 public sealed record PortalConversationDto(

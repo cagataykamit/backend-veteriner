@@ -198,6 +198,7 @@ public sealed partial class OwnerPortalIntegrationTests
         // Hasta sahibi görür: ad ve görev var, klinik içi olay yok
         var messaging = await JsonOkAsync(await SendAsync(HttpMethod.Get, PortalUrl(f.Portal, "messaging"), f.Portal.AccessToken));
         messaging.GetProperty("canWrite").GetBoolean().Should().BeTrue();
+        messaging.GetProperty("hasConversations").GetBoolean().Should().BeTrue();
         messaging.GetProperty("unreadConversationCount").GetInt32().Should().Be(1);
         messaging.GetProperty("isClinicOpen").ValueKind.Should().Be(JsonValueKind.Null, "çalışma saati girilmemiş");
         var portalView = await JsonOkAsync(await SendAsync(HttpMethod.Get, PortalUrl(f.Portal, $"conversations/{id}"), f.Portal.AccessToken));

@@ -119,8 +119,12 @@ public sealed class ConversationReader(AppDbContext db) : IConversationReader
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.OrderBy(r => r.First).Select(r => r.AuthorName!).ToList());
     }
 
-    public Task<int> CountUnreadForOwnerAsync(Guid tenantId, Guid clinicId, Guid clientId, CancellationToken ct)
-        => OfClinic(tenantId, clinicId).CountAsync(c => c.ClientId == clientId && c.LastClinicMessageSequence > c.OwnerLastReadSequence, ct);
+    public async Task<OwnerConversationCounts> CountForOwnerAsync(Guid tenantId, Guid clinicId, Guid clientId, CancellationToken ct)
+        => await OfClinic(tenantId, clinicId).Where(c => c.ClientId == clientId)
+               .GroupBy(_ => 1)
+               .Select(g => new OwnerConversationCounts(g.Count(), g.Count(c => c.LastClinicMessageSequence > c.OwnerLastReadSequence)))
+               .FirstOrDefaultAsync(ct)
+           ?? new OwnerConversationCounts(0, 0);
 
     public Task<int> CountOwnerMessagesSinceAsync(Guid tenantId, Guid clinicId, Guid clientId, DateTime sinceUtc, CancellationToken ct)
         => (from e in db.ConversationEntries.AsNoTracking()
