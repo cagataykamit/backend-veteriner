@@ -166,6 +166,8 @@ dosyanın sütun açıklamaları. CRLF, UTF-8 BOM'lu.
 | `hatirlatma_gunlugu.csv` | Hatırlatma gönderimleri: tür, kaynak kayıt, planlanan/hatırlatılan zaman, durum, gönderim/hata zamanı | **İleti içeriği**, alıcı adı ve adresi, hata metni, tekrar anahtarı, outbox kimliği |
 | `whatsapp_iletileri.csv` | WhatsApp gönderimleri (ADR-057): müşteri, tür, kaynak kayıt, şablon adı, durum, gönderim / teslim / okunma / hata zamanı, Meta hata kodu | **Alıcı numarası**, şablon parametreleri (hayvan adı, tarih), hata metni, tekrar anahtarı, Meta ileti kimliği; bağlantı ve belirteç |
 | `portal_baglari.csv` | Hasta sahibi portalı bağları: müşteri, durum, kurulma/kapanma, aydınlatma ve ticari ileti izni zamanları | **Portal hesabı kimliği ve giriş bilgileri** |
+| `konusmalar.csv` | Hasta sahibi portalındaki yazışmalar (ADR-060): klinik, müşteri, hasta, durum, başlangıç, son mesaj, kapanma | Okundu bilgisi, değişiklik sayacı |
+| `konusma_kayitlari.csv` | Yazışmalardaki mesajlar ve olaylar: tür, zaman, metin, klinikten yazan, devredilen kişi ya da bağlanan hasta | İstek anahtarı, portal hesabı kimliği, ek dosyaların içeriği |
 
 Kayıt defterleri (muayene, reçete vb.) bu tablolardan türetildiği için ayrı dosya değildir; rapor merkezinden alınmaya devam eder.
 
