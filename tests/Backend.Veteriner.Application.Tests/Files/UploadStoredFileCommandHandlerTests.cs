@@ -63,17 +63,20 @@ public sealed class UploadStoredFileCommandHandlerTests
             _client.Object,
             [_owner.Object],
             _files.Object,
-            storage ?? _storage,
-            new UploadMalwareGuard(
-                _scanner.Object,
-                Mock.Of<IAuditLogWriter>(),
-                _client.Object,
+            new StoredFileWriter(
+                _files.Object,
+                storage ?? _storage,
+                new UploadMalwareGuard(
+                    _scanner.Object,
+                    Mock.Of<IAuditLogWriter>(),
+                    _client.Object,
+                    TimeProvider.System,
+                    NullLogger<UploadMalwareGuard>.Instance),
+                Options.Create(_options),
                 TimeProvider.System,
-                NullLogger<UploadMalwareGuard>.Instance),
-            Options.Create(_options),
-            TimeProvider.System,
-            NullLogger<UploadStoredFileCommandHandler>.Instance,
-            TrialQuotaGuardStub.Open);
+                NullLogger<StoredFileWriter>.Instance,
+                TrialQuotaGuardStub.Open),
+            Options.Create(_options));
 
     private UploadStoredFileCommand Command(byte[] content, string fileName = "röntgen.jpg", long? length = null)
         => new(StoredFileOwnerType.ImagingRecord, _ownerId, fileName, length ?? content.Length, new MemoryStream(content));

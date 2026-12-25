@@ -248,6 +248,7 @@ public static class DependencyInjection
         services.AddScoped<IncomeExpenseLoader>();
         services.AddScoped<Reports.AccountantPackage.AccountantPackageReaders>();
         services.AddScoped<StoredFileContentReader>();
+        services.AddScoped<StoredFileWriter>();
         services.AddScoped<StoredFileAccessCloser>();
         services.AddScoped<UploadMalwareGuard>();
 
