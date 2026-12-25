@@ -19,6 +19,25 @@ namespace Backend.IntegrationTests.Reports;
 public sealed partial class DailyTransactionsReportIntegrationTests
 {
     private const string Suppliers = "/api/v1/suppliers";
+
+    [Fact]
+    public async Task Supplier_Bill_Retry_With_Same_RequestId_Should_Not_Double_The_Debt()
+    {
+        var env = await SeedTenantAsync();
+        var manager = await env.NewHttpForAnotherUserAsync(ExpenseManagerPermissions);
+        var supplier = await PostOkAsync<SupplierDto>(manager, Suppliers, new { name = $"Tekrar Ecza {Guid.NewGuid():N}"[..24] });
+        var requestId = Guid.NewGuid();
+        object Body(decimal amount) => new { clinicId = env.ClinicId, billDate = Today, amount, requestId };
+
+        var first = await PostOkAsync<SupplierBillDto>(manager, $"{Suppliers}/{supplier.Id}/bills", Body(750m));
+        var retry = await PostOkAsync<SupplierBillDto>(manager, $"{Suppliers}/{supplier.Id}/bills", Body(750m));
+
+        retry.Id.Should().Be(first.Id);
+        (await manager.GetFromJsonAsync<SupplierDto>($"{Suppliers}/{supplier.Id}"))!.Balance.Should().Be(750m);
+
+        var different = await manager.PostAsJsonAsync($"{Suppliers}/{supplier.Id}/bills", Body(900m));
+        different.StatusCode.Should().Be(HttpStatusCode.Conflict, await different.Content.ReadAsStringAsync());
+    }
     private const string GoodsReceipts = "/api/v1/goods-receipts";
     private const string ValidTaxpayerNationalId = "10000000146";
 

@@ -67,12 +67,14 @@ Tedarikçiye ödeme: `POST /api/v1/expenses` gövdesine `supplierId` (bkz. `EXPE
   "dueDate": "2027-01-07 | null",
   "amount": 2500.00,
   "documentNumber": "F-12 | null",
-  "description": "Cihaz bakımı | null"
+  "description": "Cihaz bakımı | null",
+  "requestId": "guid | null"  // tekrar koruması (2026-12-25): aynı kimlik ikinci borç yazmaz, ilk alış döner
 }
 ```
 
 Hatalar: 400 `Suppliers.Validation` (ad boş/uzun, geçersiz VKN/TCKN, uzunluklar; e-posta biçimi standart doğrulama hatası), 400 `SupplierBills.Validation` (ileri tarih,
-vade alıştan önce, tutar, uzunluk), 404 `Suppliers.NotFound`, 409 `Suppliers.DuplicateName`, 409 `Suppliers.Inactive`.
+vade alıştan önce, tutar, uzunluk), 404 `Suppliers.NotFound`, 409 `Suppliers.DuplicateName`, 409 `Suppliers.Inactive`,
+409 `SupplierBills.RequestIdConflict` (aynı `requestId` farklı tedarikçi, klinik, gün ya da tutarla).
 
 ## 4) `SupplierDto`, `SupplierListDto`, `SupplierBillDto`
 
