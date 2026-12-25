@@ -1,6 +1,7 @@
 using Backend.Veteriner.Application.Devices;
 using Backend.Veteriner.Infrastructure.Devices;
 using AwesomeAssertions;
+using FellowOakDicom;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Backend.IntegrationTests.Devices;
@@ -38,6 +39,34 @@ public sealed class FoDicomInstanceReaderTests
         var (width, height) = SampleDicom.ReadPngSize(info.PreviewPng!);
         width.Should().BeLessThanOrEqualTo(IDicomInstanceReader.PreviewMaxEdge);
         (width, height).Should().Be((1000, 500));
+    }
+
+    [Fact]
+    public async Task Should_Reject_Deflated_File_Without_Inflating_It()
+    {
+        // Birkaç yüz KB'lik deflate dosya bellekte yüzlerce MB'a açılır; yükleme sınırı açılmış boyutu görmez.
+        var bytes = await SampleDicom.CreateAsync(
+            null, width: 16_000, height: 8_000, bits: 8, syntax: DicomTransferSyntax.DeflatedExplicitVRLittleEndian);
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+
+        var result = await _reader.ReadAsync(new MemoryStream(bytes), CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Code.Should().Be("DeviceResults.InvalidDicom");
+        (GC.GetTotalAllocatedBytes(precise: true) - before).Should().BeLessThan(16 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task Should_Render_Preview_Of_Large_Image_With_Bounded_Memory()
+    {
+        // 8 bit 40 MP dosya sınırın (50 MB) altındadır; piksel başına 8 baytlık ara dizi 320 MB tutardı.
+        var bytes = await SampleDicom.CreateAsync(null, width: 8_000, height: 5_000, bits: 8);
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+
+        var info = (await _reader.ReadAsync(new MemoryStream(bytes), CancellationToken.None)).Value!;
+
+        SampleDicom.ReadPngSize(info.PreviewPng!).Should().Be((1600, 1000));
+        (GC.GetTotalAllocatedBytes(precise: true) - before).Should().BeLessThan(200L * 1024 * 1024);
     }
 
     [Fact]

@@ -80,7 +80,7 @@ Metinler sınıra kırpılır, bildirim reddedilmez. Yanıt `{ serverTimeUtc, up
 
 ### 4.3 `POST dicom-instances` (multipart, en çok 50 MB dosya)
 
-Alanlar: `file` (DICOM Part 10), `deviceName?`, `receivedAtUtc?`. Tekrar anahtarı **SOP Instance UID**. Adaylar: AccessionNumber, PatientID, OtherPatientIDs. Sunucu orijinali saklar ve en uzun kenarı ≤ 1600 px gri **PNG önizleme** üretir (sıkıştırılmamış sözdizimleri; sıkıştırılmışta önizleme yok, orijinal yine saklanır). Modalite: CR/DX/DR/RF/MG… → Röntgen, US → Ultrason, CT, MR, ES → Endoskopi, XC/VL → Klinik fotoğraf, diğer → Diğer. Bozuk dosya **400 `DeviceResults.InvalidDicom`**; sınır aşımı **413 `DeviceResults.TooLarge`**.
+Alanlar: `file` (DICOM Part 10), `deviceName?`, `receivedAtUtc?`. Tekrar anahtarı **SOP Instance UID**. Adaylar: AccessionNumber, PatientID, OtherPatientIDs. Sunucu orijinali saklar ve en uzun kenarı ≤ 1600 px gri **PNG önizleme** üretir (sıkıştırılmamış sözdizimleri; sıkıştırılmışta önizleme yok, orijinal yine saklanır). Modalite: CR/DX/DR/RF/MG… → Röntgen, US → Ultrason, CT, MR, ES → Endoskopi, XC/VL → Klinik fotoğraf, diğer → Diğer. Bozuk dosya ve deflate aktarım sözdizimi (`1.2.840.10008.1.2.1.99`; bellek koruması) **400 `DeviceResults.InvalidDicom`**; sınır aşımı **413 `DeviceResults.TooLarge`**.
 
 Yükleme yanıtı (iki uç): `{ id, status, duplicate, matched }`; `status` 1 Eşleşmedi, 2 Eşleşti, 3 Yok sayıldı.
 
