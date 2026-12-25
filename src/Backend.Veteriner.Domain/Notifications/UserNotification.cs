@@ -46,6 +46,12 @@ public enum UserNotificationType
 
     /// <summary>Kliniğin AI kredisi bitti; AI özellikleri ay yenilenene kadar durdu (ADR-044 madde 7; ayda bir kez).</summary>
     AiQuotaExhausted = 13,
+
+    /// <summary>Hasta sahibi portaldan yazdı, sıra klinikte (ADR-060; üstlenene, yoksa yanıtlama yetkisi olanlara). Metin yazılmaz.</summary>
+    OwnerMessageReceived = 14,
+
+    /// <summary>Konuşma kullanıcıya devredildi ("Hekime sor"; ADR-060).</summary>
+    ConversationAssigned = 15,
 }
 
 /// <summary>

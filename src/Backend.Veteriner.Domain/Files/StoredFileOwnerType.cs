@@ -8,5 +8,8 @@ public enum StoredFileOwnerType
     Expense = 3,
 
     /// <summary>Hasta ya da müşteri kartı belgesi (P4-2); belge başına tek dosya.</summary>
-    CardDocument = 4
+    CardDocument = 4,
+
+    /// <summary>Klinik–hasta sahibi mesajının eki (ADR-060); sahibi mesaj kaydıdır.</summary>
+    ConversationMessage = 5
 }

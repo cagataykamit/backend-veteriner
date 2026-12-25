@@ -36,6 +36,9 @@ public enum OwnerNotificationType
     /// yalnız hayvan adı ve portal bağlantısı.
     /// </summary>
     ResultShared = 17,
+
+    /// <summary>Klinik portaldan mesaj yazdı (ADR-060). İşlemsel iletidir; mesaj metni yazılmaz, yalnız klinik adı ve portal bağlantısı.</summary>
+    ClinicMessage = 18,
 }
 
 /// <summary>Bildirim kategorisi: kanal kuralını belirler.</summary>

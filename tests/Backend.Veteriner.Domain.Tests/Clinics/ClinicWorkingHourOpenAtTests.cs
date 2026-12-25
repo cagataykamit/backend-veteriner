@@ -34,6 +34,20 @@ public sealed class ClinicWorkingHourOpenAtTests
     public void IsOpenAt_Should_Follow_The_Clinic_Week(string local, bool expected)
         => ClinicWorkingHour.IsOpenAt(Week, DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture)).Should().Be(expected);
 
+    /// <summary>Kapanıştan sonra, molada, kapalı günde ve satırı olmayan günde sıradaki açılış.</summary>
+    [Theory]
+    [InlineData("2026-11-09T07:00", "2026-11-09T09:00")]
+    [InlineData("2026-11-09T12:30", "2026-11-09T13:00")]
+    [InlineData("2026-11-09T20:00", "2026-11-14T10:00")]
+    [InlineData("2026-11-14T15:00", "2026-11-16T09:00")]
+    public void NextOpeningAfter_Should_Find_The_Next_Opening(string local, string expected)
+        => ClinicWorkingHour.NextOpeningAfter(Week, DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture))
+            .Should().Be(DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+
+    [Fact]
+    public void NextOpeningAfter_Should_Be_Null_Without_Open_Days()
+        => ClinicWorkingHour.NextOpeningAfter([Week[2]], new DateTime(2026, 11, 9, 11, 0, 0)).Should().BeNull();
+
     [Fact]
     public void IsOpenAt_Should_Be_False_Without_Rows()
         => ClinicWorkingHour.IsOpenAt([], new DateTime(2026, 11, 9, 11, 0, 0)).Should().BeFalse();
